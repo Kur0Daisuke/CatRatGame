@@ -41,6 +41,7 @@ import { initMobileDisplay, requestMobilePlayMode } from './ui/mobileDisplay.js'
 import { createPwaInstallPrompt } from './ui/pwaInstall.js';
 import { registerSW } from 'virtual:pwa-register';
 import { bindVisualViewportLayout, refreshVisualViewportLayout } from './ui/visualViewport.js';
+import { createGameMusic } from './systems/gameMusic.js';
 
 bindVisualViewportLayout();
 
@@ -122,6 +123,15 @@ const pounce = new PounceSystem({ camera, renderer, player, rats, eatVfx });
 const dog = new Dog(scene, player.container.position.x, player.container.position.z);
 setHuntDog(dog);
 
+const gameMusic = createGameMusic();
+const unlockGameMusic = () => {
+    void gameMusic.unlock();
+    window.removeEventListener('pointerdown', unlockGameMusic);
+    window.removeEventListener('keydown', unlockGameMusic);
+};
+window.addEventListener('pointerdown', unlockGameMusic);
+window.addEventListener('keydown', unlockGameMusic);
+
 const treeClimb = new TreeClimbSystem({ player, trees, camera });
 
 const soundVisual = new CatSoundVisual(scene);
@@ -170,6 +180,8 @@ function refillRats() {
 }
 
 function startDrop() {
+    void gameMusic.unlock();
+    gameMusic.onGameplayStart();
     void requestMobilePlayMode(renderer.domElement).then(() => refreshVisualViewportLayout());
     refreshVisualViewportLayout();
     pounce.cancelForReset();
@@ -196,6 +208,7 @@ function startDrop() {
 }
 
 function returnToMenu() {
+    gameMusic.onMenu();
     pounce.cancelForReset();
     treeClimb.cancelForReset();
     dogCatch.abort();
@@ -226,7 +239,13 @@ const settings = createSettings({
     }
 });
 
-const menu = createMenu({ player, onStart() { startDrop(); } });
+const menu = createMenu({
+    player,
+    onStart() {
+        void gameMusic.unlock();
+        startDrop();
+    }
+});
 const pwaInstall = createPwaInstallPrompt();
 if (pwaInstall.root) {
     menu.element.querySelector('.menu-content')?.appendChild(pwaInstall.root);
@@ -370,6 +389,8 @@ function animate(time) {
     const delta = Math.min(clock.getDelta(), 0.05);
 
     touchControls.sync();
+
+    void gameMusic.update(delta, { phase, player, dog, dogCatch });
 
     menu.update(delta);
 

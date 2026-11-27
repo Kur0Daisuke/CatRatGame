@@ -1,0 +1,211 @@
+import menuUrl from '../music/Menu.mp3';
+import bgUrl from '../music/Bg.mp3';
+import chaseUrl from '../music/Chase.mp3';
+
+const BG_VOLUME = 0.5;
+const BG_BUSH_VOLUME = 0.3;
+const MENU_VOLUME = 0.55;
+const CHASE_VOLUME = 0.65;
+const BG_DUCK_DURING_CHASE = 0.12;
+const CHASE_TAIL_SECONDS = 3;
+
+const FILTER_OPEN_HZ = 14000;
+const FILTER_BUSH_HZ = 520;
+
+function lerp(a, b, t) {
+    return a + (b - a) * t;
+}
+
+function makeLoopingAudio(url) {
+    const el = new Audio(url);
+    el.loop = true;
+    el.preload = 'auto';
+    return el;
+}
+
+/**
+ * Menu, garden BGM, and chase stingers. Bush cover muffles BGM via a low-pass filter.
+ */
+export function createGameMusic() {
+    const menuEl = makeLoopingAudio(menuUrl);
+    const bgEl = makeLoopingAudio(bgUrl);
+    const chaseEl = makeLoopingAudio(chaseUrl);
+
+    let ctx = null;
+    let unlocked = false;
+    let bgGain = null;
+    let bushFilter = null;
+    let menuGain = null;
+    let chaseGain = null;
+
+    let mode = 'menu';
+    let chaseTail = 0;
+    let wasHunting = false;
+    let dogCatchWasActive = false;
+
+    function wireGraph() {
+        if (ctx) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        ctx = new Ctx();
+
+        menuGain = ctx.createGain();
+        chaseGain = ctx.createGain();
+        bgGain = ctx.createGain();
+        bushFilter = ctx.createBiquadFilter();
+        bushFilter.type = 'lowpass';
+        bushFilter.Q.value = 0.85;
+        bushFilter.frequency.value = FILTER_OPEN_HZ;
+
+        const menuSrc = ctx.createMediaElementSource(menuEl);
+        const bgSrc = ctx.createMediaElementSource(bgEl);
+        const chaseSrc = ctx.createMediaElementSource(chaseEl);
+
+        menuSrc.connect(menuGain).connect(ctx.destination);
+        bgSrc.connect(bushFilter).connect(bgGain).connect(ctx.destination);
+        chaseSrc.connect(chaseGain).connect(ctx.destination);
+
+        menuGain.gain.value = 0;
+        bgGain.gain.value = 0;
+        chaseGain.gain.value = 0;
+    }
+
+    async function ensureRunning() {
+        wireGraph();
+        if (!ctx) return;
+        if (ctx.state === 'suspended') await ctx.resume();
+    }
+
+    async function unlock() {
+        if (unlocked) return;
+        unlocked = true;
+        await ensureRunning();
+    }
+
+    function playIfPaused(el) {
+        if (!el.paused) return;
+        const p = el.play();
+        if (p?.catch) p.catch(() => {});
+    }
+
+    function rampGain(node, target, delta, rate = 6) {
+        if (!node) return;
+        const t = 1 - Math.exp(-rate * delta);
+        node.gain.value += (target - node.gain.value) * t;
+    }
+
+    function rampFilter(freq, delta) {
+        if (!bushFilter) return;
+        const t = 1 - Math.exp(-8 * delta);
+        bushFilter.frequency.value += (freq - bushFilter.frequency.value) * t;
+    }
+
+    function onMenu() {
+        mode = 'menu';
+        chaseTail = 0;
+        wasHunting = false;
+        dogCatchWasActive = false;
+    }
+
+    function onGameplayStart() {
+        mode = 'game';
+        chaseTail = 0;
+        wasHunting = false;
+        dogCatchWasActive = false;
+    }
+
+    function updateChaseState(dog, dogCatch, delta) {
+        const hunting = dog?.state === 'hunt';
+        const catchActive = dogCatch?.isActive?.() ?? false;
+
+        if (hunting) {
+            chaseTail = 0;
+        } else if (wasHunting && !hunting) {
+            chaseTail = Math.max(chaseTail, CHASE_TAIL_SECONDS);
+        }
+        if (catchActive && !dogCatchWasActive) {
+            chaseTail = Math.max(chaseTail, CHASE_TAIL_SECONDS);
+        }
+        if (chaseTail > 0) {
+            chaseTail = Math.max(0, chaseTail - delta);
+        }
+
+        wasHunting = hunting;
+        dogCatchWasActive = catchActive;
+
+        return hunting || chaseTail > 0;
+    }
+
+    function bushMix(player) {
+        if (!player?.isDeployed) return { volMul: 1, sneak: 0 };
+        const latched = player.bushCoverActive === true;
+        const blend = Math.min(1, Math.max(0, player.bushBlend ?? 0));
+        const sneak = latched ? Math.max(blend, 0.55) : blend * 0.65;
+        const volMul = latched
+            ? BG_BUSH_VOLUME / BG_VOLUME
+            : lerp(1, BG_BUSH_VOLUME / BG_VOLUME, sneak);
+        return { volMul, sneak };
+    }
+
+    async function update(delta, { phase, player, dog, dogCatch }) {
+        if (!unlocked) return;
+        await ensureRunning();
+
+        const inGame = phase === 'playing' || phase === 'dropping';
+        if (phase === 'menu') mode = 'menu';
+        else if (inGame && mode === 'menu') mode = 'game';
+
+        const chaseOn = inGame && updateChaseState(dog, dogCatch, delta);
+        const { volMul: bushVolMul, sneak } = inGame ? bushMix(player) : { volMul: 1, sneak: 0 };
+
+        if (mode === 'menu') {
+            playIfPaused(menuEl);
+            rampGain(menuGain, MENU_VOLUME, delta);
+            rampGain(bgGain, 0, delta, 8);
+            rampGain(chaseGain, 0, delta, 10);
+            if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
+            if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
+            return;
+        }
+
+        if (!menuEl.paused) {
+            rampGain(menuGain, 0, delta, 10);
+            if (menuGain && menuGain.gain.value < 0.02) menuEl.pause();
+        }
+
+        if (inGame) {
+            playIfPaused(bgEl);
+            const bgTarget = chaseOn
+                ? BG_VOLUME * BG_DUCK_DURING_CHASE * bushVolMul
+                : BG_VOLUME * bushVolMul;
+            rampGain(bgGain, bgTarget, delta);
+            rampFilter(
+                sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
+                delta
+            );
+
+            if (chaseOn) {
+                playIfPaused(chaseEl);
+                rampGain(chaseGain, CHASE_VOLUME, delta);
+            } else {
+                rampGain(chaseGain, 0, delta, 10);
+                if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) {
+                    chaseEl.pause();
+                    chaseEl.currentTime = 0;
+                }
+            }
+        } else {
+            rampGain(bgGain, 0, delta, 8);
+            rampGain(chaseGain, 0, delta, 10);
+            if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
+            if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
+        }
+    }
+
+    return {
+        unlock,
+        onMenu,
+        onGameplayStart,
+        update
+    };
+}

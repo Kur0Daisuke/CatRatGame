@@ -5,6 +5,8 @@
   "main": "src/main.js",
   "scripts": {
     "dev": "vite",
+    "dev:local": "node scripts/dev-local.mjs",
+    "dev:netlify": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "icons": "node scripts/generate-pwa-icons.mjs",

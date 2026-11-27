@@ -2,9 +2,20 @@ import { defineConfig } from 'vite';
 import netlify from '@netlify/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** When the site is linked (.netlify/state.json), the plugin calls Netlify's API on dev start.
+ *  If that fails (offline, firewall, expired login), use: npm run dev:local  */
+const useNetlifyPlugin = process.env.SKIP_NETLIFY !== '1';
+
 export default defineConfig({
     plugins: [
-        netlify(),
+        ...(useNetlifyPlugin
+            ? [
+                  netlify({
+                      // This repo has no edge functions; Deno startup fails on some setups (e.g. --allow-scripts).
+                      edgeFunctions: { enabled: false }
+                  })
+              ]
+            : []),
         VitePWA({
             registerType: 'autoUpdate',
             includeAssets: ['icons/**/*.png', 'icons/**/*.svg', 'grass.jpg'],
@@ -41,7 +52,8 @@ export default defineConfig({
             },
             workbox: {
                 navigateFallback: '/index.html',
-                globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webmanifest,woff2}'],
+                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+                globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,mp3,webmanifest,woff2}'],
                 globIgnores: ['**/models/**', '**/*.glb'],
                 runtimeCaching: [
                     {
