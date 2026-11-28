@@ -17,13 +17,13 @@ export function createHuntSession({ onEnd, getCatLabel }) {
 
     const livesEl = document.createElement('div');
     livesEl.className = 'pounce-score hud-stat--lives';
-    livesEl.textContent = `Lives ${START_LIVES}`;
+    livesEl.setAttribute('aria-label', `Lives ${START_LIVES}`);
 
     const overlayEl = document.createElement('div');
     overlayEl.className = 'hunt-end-overlay';
     overlayEl.hidden = true;
     overlayEl.innerHTML = `
-        <div class="hunt-end-card" role="dialog" aria-labelledby="hunt-end-title">
+        <div class="hunt-end-card wood-board" role="dialog" aria-labelledby="hunt-end-title">
             <p class="eyebrow" id="hunt-end-eyebrow">HUNT OVER</p>
             <h2 id="hunt-end-title">Title</h2>
             <p class="hunt-end-detail"></p>
@@ -55,7 +55,11 @@ export function createHuntSession({ onEnd, getCatLabel }) {
 
     function syncHud() {
         timerEl.textContent = `Time ${formatHuntTime(elapsed)}`;
-        livesEl.textContent = `Lives ${lives}`;
+        livesEl.setAttribute('aria-label', `Lives ${lives}`);
+        livesEl.innerHTML = Array.from({ length: START_LIVES }, (_, i) => {
+            const lost = i >= lives;
+            return `<span class="hud-heart${lost ? ' is-broken' : ''}" aria-hidden="true">${lost ? '💔' : '❤'}</span>`;
+        }).join('');
     }
 
     function begin(total) {
@@ -146,6 +150,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
 
         onEnd?.({ reason, elapsed, lives, ratsRemaining, totalRats, rank });
     }
+
+    syncHud();
 
     return {
         timerEl,

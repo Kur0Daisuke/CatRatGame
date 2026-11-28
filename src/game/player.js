@@ -6,13 +6,21 @@ import { resolveTreeTrunkOverlapXZ } from '../world/trees.js';
 import { computeCatSourceDecibels } from '../systems/catSound.js';
 import { findPuddleAtPosition } from '../world/puddles.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
+import { gameSfx } from '../systems/gameSfx.js';
 
 export const CAT_MODELS = [
-    { id: 'original', label: 'Original', url: '/car.glb' },
-    { id: 'orange', label: 'Orange', url: '/models/cat-orange.glb' },
-    { id: 'white', label: 'White', url: '/models/cat-white.glb' },
-    { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb' }
+    { id: 'original', label: 'Original', url: '/car.glb', swatch: '#75695d' },
+    { id: 'orange', label: 'Orange', url: '/models/cat-orange.glb', swatch: '#df9755' },
+    { id: 'white', label: 'White', url: '/models/cat-white.glb', swatch: '#e8e6df' },
+    { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb', swatch: '#6f8eaa' }
 ];
+
+/** Three coat colors shown on the menu; original stays the default until a swatch is picked. */
+export const CAT_SWATCHES = CAT_MODELS.filter((cat) => cat.id !== 'original');
+
+export function getCatLabel(id) {
+    return CAT_MODELS.find((model) => model.id === id)?.label || 'Cat';
+}
 
 export class Player {
     constructor(scene) {
@@ -213,9 +221,10 @@ export class Player {
         if (!this.isStunned && !this.isRecovering) {
             this.isStunned = true;
             this.stunTimer = duration;
-            this.stunEntryProgress = 0; 
+            this.stunEntryProgress = 0;
             this.walkDirectionX = 0;
             this.walkDirectionZ = 0;
+            gameSfx.playStun();
         }
     }
 

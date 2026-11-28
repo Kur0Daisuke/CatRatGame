@@ -20,6 +20,7 @@ import {
 import { updateScoutEscort, getAllCouncilResponsePhrases } from './ratCouncilResponse.js';
 import { getAllKillPanicPhrases } from './ratKillPanic.js';
 import { debugSettings } from '../core/debugSettings.js';
+import { gameSfx } from '../systems/gameSfx.js';
 import { isPointInVisionCone, createVisionConeHelper } from './ratVision.js';
 import { getRatKindConfig } from './ratConfig.js';
 import {
@@ -697,6 +698,8 @@ export class Rat {
             this.ratContainer.remove(this.chatBubbleSprite);
             this.chatBubbleSprite = null;
         }
+
+        gameSfx.playRatSqueak(this.ratContainer.position);
 
         const texture = this.ensureChatTexture(text);
         const spriteMaterial = new THREE.SpriteMaterial({ map: texture, transparent: true });

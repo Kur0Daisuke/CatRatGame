@@ -26,19 +26,17 @@ export class StaminaVisual {
 
         if (player.isDrinking) {
             this.meterHint.textContent = 'Drinking…';
-        } else if (exhausted) {
+        } else if (exhausted || ratio <= 0.25) {
             this.meterHint.textContent = 'Find a puddle';
-        } else if (ratio < 0.35) {
-            this.meterHint.textContent = 'Low — drink water';
         } else {
             this.meterHint.textContent = '';
         }
 
         this.meterFill.style.background =
-            exhausted
-                ? 'linear-gradient(90deg, #c45c5c, #8a3030)'
-                : ratio < 0.35
-                  ? 'linear-gradient(90deg, #ffe58a, #e8a838)'
-                  : 'linear-gradient(90deg, #8bcc28, #cdff45)';
+            ratio > 0.75
+                ? 'linear-gradient(90deg, #3d9a2a, #7dff45)'
+                : ratio > 0.25
+                  ? 'linear-gradient(90deg, #e0b025, #f0d45a)'
+                  : 'linear-gradient(90deg, #c43c3c, #8a1818)';
     }
 }

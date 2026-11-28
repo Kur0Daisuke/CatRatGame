@@ -19,6 +19,7 @@ import {
     RAT_GREET,
     pickLine
 } from './dogLines.js';
+import { gameSfx } from '../systems/gameSfx.js';
 
 const MODEL_URL = '/models/shiba_inu.glb';
 const TARGET_HEIGHT = 0.95;
@@ -51,7 +52,7 @@ export class Dog {
         this.walkBob = createWalkBob();
         this.playTime = 0;
         this.seeingCat = false;
-        this.speech = new SpeechBubble(this.container, { y: 1.15, color: '#f3d2a4' });
+        this.speech = new SpeechBubble(this.container, { y: 1.15, color: '#f3d2a4', voice: 'dog' });
 
         this.state = 'wander';
         this.wanderX = spawn.x;
@@ -134,6 +135,7 @@ export class Dog {
         if (starting) {
             this.say(pickLine(fromReport ? DOG_ACK : DOG_CHASE));
             this.barkCooldown = 2.6;
+            gameSfx.startChaseBark(this.container.position);
             this.onHuntStart?.();
         }
     }
@@ -145,6 +147,7 @@ export class Dog {
         this.state = 'hunt';
         this.greetRat = null;
         this.barkCooldown = 1.6;
+        gameSfx.startChaseBark(this.container.position);
     }
 
     clearHunt() {
@@ -157,6 +160,7 @@ export class Dog {
         const spawn = farSideFrom(catX, catZ);
         this.container.position.set(spawn.x, 0, spawn.z);
         this.headingYaw = Math.atan2(-spawn.x, -spawn.z);
+        gameSfx.stopChaseBark();
         this.clearHunt();
         this.state = 'wander';
         this.idleLeft = 0.4;
@@ -178,6 +182,7 @@ export class Dog {
         this.stunEntry = 0;
         this.recover = 0;
         this.greetRat = null;
+        gameSfx.playDogStun(this.container.position);
         this.say(pickLine(DOG_ESCAPE));
     }
 
@@ -323,6 +328,7 @@ export class Dog {
         if (left < 0.8 && !catNear) {
             this.hasHuntPoint = false;
             this.state = 'wander';
+            gameSfx.stopChaseBark();
             this.idleLeft = 0.35;
             this.say(pickLine(DOG_LOST));
             return false;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { sampleTerrainHeight, applyTerrainPose } from '../core/collision.js';
 import { findNearestClimbableTree, getTreeTrunkPoint } from '../world/trees.js';
+import { gameSfx } from './gameSfx.js';
 
 const CLIMB_DURATION = 1.35;
 const DESCEND_DURATION = 0.65;
@@ -103,6 +104,7 @@ export class TreeClimbSystem {
     }
 
     beginClimb(tree) {
+        gameSfx.playClimb();
         this.activeTree = tree;
         this.state = 'climbing';
         this.elapsed = 0;

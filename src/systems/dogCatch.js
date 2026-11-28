@@ -10,6 +10,14 @@ import {
     pickLine
 } from '../game/dogLines.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
+import { gameSfx } from './gameSfx.js';
+import {
+    applySkillQteVisuals,
+    initSkillQteRound,
+    isSkillQteMarkerInZone,
+    skillQteTimedOut,
+    stepSkillQteMarker
+} from './skillQteRound.js';
 
 const GRAB_SECONDS = 0.42;
 const FAIL_CAT_STUN = 1.35;
@@ -23,7 +31,7 @@ const DOG_QTE = { speed: 0.94, zoneWidth: 0.16, speedJitter: 0.08 };
  * Clearing every round stuns the dog for 5 seconds.
  */
 export class DogCatchSystem {
-    constructor({ camera, renderer, player, dog, isPounceActive, onQteStart, isHuntEnded }) {
+    constructor({ camera, renderer, player, dog, isPounceActive, onQteStart, isHuntEnded, onCatFreed }) {
         this.camera = camera;
         this.renderer = renderer;
         this.player = player;
@@ -31,6 +39,7 @@ export class DogCatchSystem {
         this.isPounceActive = isPounceActive ?? (() => false);
         this.onQteStart = onQteStart ?? null;
         this.isHuntEnded = isHuntEnded ?? (() => false);
+        this.onCatFreed = onCatFreed ?? null;
 
         this.state = 'idle';
         this.elapsed = 0;
@@ -39,13 +48,15 @@ export class DogCatchSystem {
         this.qteZoneStart = 0.35;
         this.qteConfig = null;
         this.qteRound = 1;
+        this.qteDirection = 1;
+        this.qteRoundZoneWidth = 0.16;
 
         this._camTarget = new THREE.Vector3();
         this._camLook = new THREE.Vector3();
         this._behind = new THREE.Vector3();
         this._side = new THREE.Vector3();
 
-        this.catSpeech = new SpeechBubble(player.container, { y: 0.95, color: '#f7f1e4' });
+        this.catSpeech = new SpeechBubble(player.container, { y: 0.95, color: '#f7f1e4', voice: 'cat' });
         dog.onHuntStart = () => {
             if (!player.isDeployed) return;
             this.catSpeech.say(pickLine(CAT_CHASE));
@@ -171,36 +182,28 @@ export class DogCatchSystem {
     startQteRound() {
         const cfg = this.qteConfig;
         if (!cfg) return;
-        this.elapsed = 0;
-        this.resolved = false;
-        this.qteMarker = 0;
-        const margin = 0.34;
-        const maxStart = 1 - cfg.zoneWidth - 0.08;
-        this.qteZoneStart = margin + Math.random() * Math.max(maxStart - margin, 0.05);
+        initSkillQteRound(this, cfg);
         if (this.qteLabelEl) {
+            const arrow = this.qteDirection > 0 ? '→' : '←';
             this.qteLabelEl.innerHTML =
-                `Round ${this.qteRound}/${cfg.rounds} — press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
+                `Round ${this.qteRound}/${cfg.rounds} ${arrow} — press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
         }
         this.applyQteVisuals();
     }
 
     applyQteVisuals() {
-        const cfg = this.qteConfig;
-        if (!cfg) return;
-        this.zoneEl.style.width = `${cfg.zoneWidth * 100}%`;
-        this.zoneEl.style.left = `${this.qteZoneStart * 100}%`;
-        this.markerEl.style.left = `${this.qteMarker * 100}%`;
-        const zoneEnd = this.qteZoneStart + cfg.zoneWidth;
-        const remaining = 1 - THREE.MathUtils.clamp(this.qteMarker / Math.max(zoneEnd, 0.01), 0, 1);
-        this.timerFillEl.style.transform = `scaleX(${remaining})`;
+        applySkillQteVisuals(this, {
+            zoneEl: this.zoneEl,
+            markerEl: this.markerEl,
+            timerFillEl: this.timerFillEl
+        });
     }
 
     updateQte(delta) {
         const cfg = this.qteConfig;
         if (!cfg || this.resolved) return;
-        this.qteMarker += cfg.speed * delta;
-        const zoneEnd = this.qteZoneStart + cfg.zoneWidth + 0.012;
-        if (this.qteMarker > zoneEnd) {
+        stepSkillQteMarker(this, cfg, delta);
+        if (skillQteTimedOut(this)) {
             this.resolveRound(false);
             return;
         }
@@ -208,21 +211,18 @@ export class DogCatchSystem {
     }
 
     isMarkerInZone() {
-        const cfg = this.qteConfig;
-        if (!cfg) return false;
-        const pad = 0.012;
-        return (
-            this.qteMarker >= this.qteZoneStart - pad &&
-            this.qteMarker <= this.qteZoneStart + cfg.zoneWidth + pad
-        );
+        return isSkillQteMarkerInZone(this);
     }
 
     resolveRound(success) {
         if (this.resolved || this.state !== 'qte') return;
-        if (success && this.qteRound < this.qteConfig.rounds) {
-            this.qteRound += 1;
-            this.startQteRound();
-            return;
+        if (success) {
+            gameSfx.playSkillHit(this.qteRound);
+            if (this.qteRound < this.qteConfig.rounds) {
+                this.qteRound += 1;
+                this.startQteRound();
+                return;
+            }
         }
         this.finish(success);
     }
@@ -236,6 +236,7 @@ export class DogCatchSystem {
 
         if (success) {
             this.knockCatFree();
+            this.onCatFreed?.();
             this.dog.clearHunt();
             this.dog.catchImmunity = 1.15;
             this.dog.stun(5);

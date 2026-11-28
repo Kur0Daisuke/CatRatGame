@@ -1,0 +1,367 @@
+import jumpUrl from '../sfx/jump.mp3';
+import landUrl from '../sfx/land.mp3';
+import mouseHitUrl from '../sfx/mouse_hit.mp3';
+import biteUrl from '../sfx/bite.mp3';
+import drinkUrl from '../sfx/drink.mp3';
+import bushUrl from '../sfx/bush.mp3';
+import climbUrl from '../sfx/climb.mp3';
+import barkUrl from '../sfx/bark.mp3';
+import stunUrl from '../sfx/stun.mp3';
+import dogStunUrl from '../sfx/dog_stun.mp3';
+import skillHitUrl from '../sfx/skill_hit.mp3';
+import squeak1Url from '../sfx/squeak_1.mp3';
+import squeak2Url from '../sfx/squeak_2.mp3';
+import squeak3Url from '../sfx/squeak_3.mp3';
+import squeak4Url from '../sfx/squeak_4.mp3';
+import squeak5Url from '../sfx/squeak_5.mp3';
+import dogSpeak1Url from '../sfx/dog_speak_1.mp3';
+import dogSpeak2Url from '../sfx/dog_speak_2.mp3';
+import dogSpeak3Url from '../sfx/dog_speak_3.mp3';
+import dogSpeak4Url from '../sfx/dog_speak_4.mp3';
+import dogSpeak5Url from '../sfx/dog_speak_5.mp3';
+import meow1Url from '../sfx/meow_1.mp3';
+import meow2Url from '../sfx/meow_2.mp3';
+import meow3Url from '../sfx/meow_3.mp3';
+import meow4Url from '../sfx/meow_4.mp3';
+import meow5Url from '../sfx/meow_5.mp3';
+import { audioSettings, onAudioChange } from '../core/audioSettings.js';
+
+const SQUEAK_URLS = [squeak1Url, squeak2Url, squeak3Url, squeak4Url, squeak5Url];
+const DOG_SPEAK_URLS = [dogSpeak1Url, dogSpeak2Url, dogSpeak3Url, dogSpeak4Url, dogSpeak5Url];
+const MEOW_URLS = [meow1Url, meow2Url, meow3Url, meow4Url, meow5Url];
+
+const VOLUMES = {
+    jump: 0.72,
+    land: 0.78,
+    mouse_hit: 0.82,
+    bite: 0.75,
+    drink: 0.42,
+    bush: 0.62,
+    climb: 0.68,
+    stun: 0.68,
+    dog_stun: 0.72,
+    skill_hit: 0.42,
+    chase_bark: 0.48
+};
+
+const RAT_NEAR = { refDistance: 1.8, maxDistance: 16, rolloff: 1 };
+const DOG_NEAR = { refDistance: 2.4, maxDistance: 22, rolloff: 1 };
+const BARK_NEAR = { refDistance: 3, maxDistance: 26, rolloff: 1 };
+
+function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function setNodePos(node, x, y, z) {
+    if (node.positionX) {
+        node.positionX.value = x;
+        node.positionY.value = y;
+        node.positionZ.value = z;
+    } else if (node.setPosition) {
+        node.setPosition(x, y, z);
+    }
+}
+
+function setListenerPose(listener, x, y, z, fx, fy, fz) {
+    if (listener.positionX) {
+        listener.positionX.value = x;
+        listener.positionY.value = y;
+        listener.positionZ.value = z;
+        listener.forwardX.value = fx;
+        listener.forwardY.value = fy;
+        listener.forwardZ.value = fz;
+        listener.upX.value = 0;
+        listener.upY.value = 1;
+        listener.upZ.value = 0;
+    } else if (listener.setPosition && listener.setOrientation) {
+        listener.setPosition(x, y, z);
+        listener.setOrientation(fx, fy, fz, 0, 1, 0);
+    }
+}
+
+export function createGameSfx() {
+    let ctx = null;
+    let masterGain = null;
+    let unlocked = false;
+    const buffers = new Map();
+    let loadPromise = null;
+
+    let wasDrinking = false;
+    let wasBushCover = false;
+
+    let chaseBarkLoop = null;
+    let drinkLoop = null;
+    const listenerPos = { x: 0, y: 0, z: 0 };
+
+    function applyMasterMute() {
+        if (!masterGain) return;
+        masterGain.gain.value = audioSettings.soundEnabled ? audioSettings.sfxVolume : 0;
+    }
+
+    function wireCtx() {
+        if (ctx) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        ctx = new Ctx();
+        masterGain = ctx.createGain();
+        masterGain.connect(ctx.destination);
+        applyMasterMute();
+    }
+
+    onAudioChange(applyMasterMute);
+
+    async function ensureReady() {
+        wireCtx();
+        if (!ctx) return;
+        if (ctx.state === 'suspended') await ctx.resume();
+        if (!loadPromise) {
+            const entries = [
+                ['jump', jumpUrl],
+                ['land', landUrl],
+                ['mouse_hit', mouseHitUrl],
+                ['bite', biteUrl],
+                ['drink', drinkUrl],
+                ['bush', bushUrl],
+                ['climb', climbUrl],
+                ['bark', barkUrl],
+                ['stun', stunUrl],
+                ['dog_stun', dogStunUrl],
+                ['skill_hit', skillHitUrl],
+                ...SQUEAK_URLS.map((url, i) => [`squeak_${i + 1}`, url]),
+                ...DOG_SPEAK_URLS.map((url, i) => [`dog_speak_${i + 1}`, url]),
+                ...MEOW_URLS.map((url, i) => [`meow_${i + 1}`, url])
+            ];
+            loadPromise = Promise.all(
+                entries.map(async ([key, url]) => {
+                    const res = await fetch(url);
+                    const data = await res.arrayBuffer();
+                    const buf = await ctx.decodeAudioData(data);
+                    buffers.set(key, buf);
+                    buffers.set(url, buf);
+                })
+            ).catch(() => {});
+        }
+        await loadPromise;
+    }
+
+    async function unlock() {
+        if (unlocked) return;
+        unlocked = true;
+        await ensureReady();
+    }
+
+    function distXZ(pos) {
+        if (!pos) return 0;
+        const dx = pos.x - listenerPos.x;
+        const dz = pos.z - listenerPos.z;
+        return Math.hypot(dx, dz);
+    }
+
+    function makePanner(spatial, pos) {
+        const panner = ctx.createPanner();
+        panner.panningModel = 'HRTF';
+        panner.distanceModel = 'linear';
+        panner.refDistance = spatial.refDistance;
+        panner.maxDistance = spatial.maxDistance;
+        panner.rolloffFactor = spatial.rolloff;
+        setNodePos(panner, pos.x, pos.y ?? 0.4, pos.z);
+        return panner;
+    }
+
+    function playBuffer(buffer, volume = 1, when = 0, playbackRate = 1, spatial = null, worldPos = null) {
+        if (!ctx || !masterGain || !buffer || !audioSettings.soundEnabled) return null;
+        if (spatial && worldPos && distXZ(worldPos) > spatial.maxDistance) return null;
+        const src = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        src.buffer = buffer;
+        src.playbackRate.value = playbackRate;
+        gain.gain.value = volume;
+        if (spatial && worldPos) {
+            const panner = makePanner(spatial, worldPos);
+            src.connect(gain).connect(panner).connect(masterGain);
+            const t = when > 0 ? when : ctx.currentTime;
+            src.start(t);
+            return { source: src, gain, panner };
+        }
+        src.connect(gain).connect(masterGain);
+        const t = when > 0 ? when : ctx.currentTime;
+        src.start(t);
+        return { source: src, gain };
+    }
+
+    function playNamed(name, spatial, worldPos) {
+        const vol = VOLUMES[name] ?? 0.7;
+        const buffer = buffers.get(name);
+        if (buffer) playBuffer(buffer, vol, 0, 1, spatial, worldPos);
+    }
+
+    function playUrlVaried(url, volMin, volMax, rateMin, rateMax, spatial, worldPos) {
+        const buffer = buffers.get(url);
+        if (!buffer) return;
+        const vol = volMin + Math.random() * (volMax - volMin);
+        const rate = rateMin + Math.random() * (rateMax - rateMin);
+        playBuffer(buffer, vol, 0, rate, spatial, worldPos);
+    }
+
+    function updateListener(player, lookYaw) {
+        if (!ctx || !player?.container) return;
+        const p = player.container.position;
+        listenerPos.x = p.x;
+        listenerPos.y = p.y;
+        listenerPos.z = p.z;
+        const yaw = lookYaw ?? player.headingYaw ?? 0;
+        setListenerPose(ctx.listener, p.x, p.y + 0.45, p.z, -Math.sin(yaw), 0, -Math.cos(yaw));
+    }
+
+    function placeChaseBark(worldPos) {
+        if (!chaseBarkLoop?.panner || !worldPos) return;
+        setNodePos(chaseBarkLoop.panner, worldPos.x, (worldPos.y ?? 0) + 0.5, worldPos.z);
+    }
+
+    return {
+        unlock,
+        ensureReady,
+
+        playJump() {
+            playNamed('jump');
+        },
+
+        playLand() {
+            playNamed('land');
+        },
+
+        playMouseHit() {
+            playNamed('mouse_hit');
+        },
+
+        playPounceLand() {
+            playNamed('land');
+            playNamed('mouse_hit');
+        },
+
+        playBite() {
+            playNamed('bite');
+        },
+
+        playBush() {
+            playNamed('bush');
+        },
+
+        playClimb() {
+            playNamed('climb');
+        },
+
+        playStun() {
+            playNamed('stun');
+        },
+
+        playDogStun(worldPos) {
+            playNamed('dog_stun', DOG_NEAR, worldPos);
+        },
+
+        /** @param {number} hitIndex — 1-based successful hit in a multi-round check */
+        playSkillHit(hitIndex = 1) {
+            const n = Math.max(1, hitIndex);
+            const buffer = buffers.get('skill_hit');
+            if (!buffer) return;
+            const vol = Math.min(0.95, VOLUMES.skill_hit + (n - 1) * 0.13);
+            const rate = Math.min(1.38, 0.9 + (n - 1) * 0.09);
+            playBuffer(buffer, vol, 0, rate);
+        },
+
+        playRatSqueak(worldPos) {
+            playUrlVaried(pickRandom(SQUEAK_URLS), 0.18, 0.42, 0.88, 1.22, RAT_NEAR, worldPos);
+        },
+
+        playDogSpeak(worldPos) {
+            playUrlVaried(pickRandom(DOG_SPEAK_URLS), 0.28, 0.55, 0.86, 1.14, DOG_NEAR, worldPos);
+        },
+
+        playMeow() {
+            playUrlVaried(pickRandom(MEOW_URLS), 0.2, 0.45, 0.9, 1.2);
+        },
+
+        startChaseBark(worldPos) {
+            if (!audioSettings.soundEnabled || chaseBarkLoop || !ctx) return;
+            const buffer = buffers.get('bark');
+            if (!buffer) return;
+            const src = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            const panner = makePanner(BARK_NEAR, worldPos ?? listenerPos);
+            src.buffer = buffer;
+            src.loop = true;
+            gain.gain.value = VOLUMES.chase_bark;
+            src.connect(gain).connect(panner).connect(masterGain);
+            src.start(0);
+            chaseBarkLoop = { source: src, gain, panner };
+        },
+
+        stopChaseBark() {
+            if (!chaseBarkLoop) return;
+            try {
+                chaseBarkLoop.source.stop();
+            } catch {
+                /* already stopped */
+            }
+            chaseBarkLoop = null;
+        },
+
+        startDrinkLoop() {
+            if (!audioSettings.soundEnabled || drinkLoop || !ctx) return;
+            const buffer = buffers.get('drink');
+            if (!buffer) return;
+            const src = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            src.buffer = buffer;
+            src.loop = true;
+            gain.gain.value = VOLUMES.drink;
+            src.connect(gain).connect(masterGain);
+            src.start(0);
+            drinkLoop = { source: src, gain };
+        },
+
+        stopDrinkLoop() {
+            if (!drinkLoop) return;
+            try {
+                drinkLoop.source.stop();
+            } catch {
+                /* already stopped */
+            }
+            drinkLoop = null;
+        },
+
+        tickEnvironment({ player, dog, lookYaw, delta, phase }) {
+            void delta;
+            if (phase !== 'playing' || !player?.isDeployed) {
+                if (wasDrinking) this.stopDrinkLoop();
+                wasDrinking = false;
+                wasBushCover = false;
+                return;
+            }
+
+            updateListener(player, lookYaw);
+            if (dog?.container) placeChaseBark(dog.container.position);
+
+            const drinking = player.isDrinking === true;
+            if (drinking && !wasDrinking) {
+                this.startDrinkLoop();
+            } else if (!drinking && wasDrinking) {
+                this.stopDrinkLoop();
+            }
+            wasDrinking = drinking;
+
+            const inBush = player.bushCoverActive === true;
+            if (inBush && !wasBushCover) this.playBush();
+            wasBushCover = inBush;
+        },
+
+        resetEnvironment() {
+            wasDrinking = false;
+            wasBushCover = false;
+            this.stopDrinkLoop();
+            this.stopChaseBark();
+        }
+    };
+}
+
+export const gameSfx = createGameSfx();

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { setupScene } from './scene/sceneSetup.js';
 
-import { Player } from './game/player.js';
+import { getCatLabel, Player } from './game/player.js';
 
 import { spawnRats } from './game/ratSpawn.js';
 
@@ -42,6 +42,7 @@ import { createPwaInstallPrompt } from './ui/pwaInstall.js';
 import { registerSW } from 'virtual:pwa-register';
 import { bindVisualViewportLayout, refreshVisualViewportLayout } from './ui/visualViewport.js';
 import { createGameMusic } from './systems/gameMusic.js';
+import { gameSfx } from './systems/gameSfx.js';
 
 bindVisualViewportLayout();
 
@@ -126,6 +127,7 @@ setHuntDog(dog);
 const gameMusic = createGameMusic();
 const unlockGameMusic = () => {
     void gameMusic.unlock();
+    void gameSfx.unlock();
     window.removeEventListener('pointerdown', unlockGameMusic);
     window.removeEventListener('keydown', unlockGameMusic);
 };
@@ -146,20 +148,23 @@ hud.className = 'game-hud';
 
 hud.setAttribute('aria-label', 'Hunter status');
 
-hud.innerHTML = '<div class="hud-bars"></div>';
+hud.innerHTML = '';
 
 document.body.appendChild(hud);
 
-const bushCoverHud = createBushCoverHud();
 const hudStats = document.createElement('div');
 hudStats.className = 'hud-stats';
-hud.appendChild(hudStats);
+const hudBars = document.createElement('div');
+hudBars.className = 'hud-bars';
+hud.append(hudStats, hudBars);
+
+const bushCoverHud = createBushCoverHud();
 hudStats.append(pounce.scoreEl, bushCoverHud.el, treeClimb.hudEl);
 
 const bushVignette = createBushVignette();
 const bushCoverDebug = createBushCoverDebug(scene, () => bushes);
 
-hud.querySelector('.hud-bars').append(staminaVisual.meterEl, soundVisual.meterEl);
+hudBars.append(staminaVisual.meterEl, soundVisual.meterEl);
 
 const staminaValue = document.createElement('span');
 
@@ -181,6 +186,8 @@ function refillRats() {
 
 function startDrop() {
     void gameMusic.unlock();
+    void gameSfx.unlock();
+    gameSfx.resetEnvironment();
     gameMusic.onGameplayStart();
     void requestMobilePlayMode(renderer.domElement).then(() => refreshVisualViewportLayout());
     refreshVisualViewportLayout();
@@ -209,6 +216,7 @@ function startDrop() {
 
 function returnToMenu() {
     gameMusic.onMenu();
+    gameSfx.resetEnvironment();
     pounce.cancelForReset();
     treeClimb.cancelForReset();
     dogCatch.abort();
@@ -243,17 +251,17 @@ const menu = createMenu({
     player,
     onStart() {
         void gameMusic.unlock();
+        void gameSfx.unlock();
         startDrop();
     }
 });
 const pwaInstall = createPwaInstallPrompt();
 if (pwaInstall.root) {
-    menu.element.querySelector('.menu-content')?.appendChild(pwaInstall.root);
+    menu.element.querySelector('.menu-extras')?.appendChild(pwaInstall.root);
 }
 
 function selectedCatLabel() {
-    const pressed = document.querySelector('.cat-option[aria-pressed="true"]');
-    return pressed?.textContent?.trim() || 'Cat';
+    return getCatLabel(player.catModelId);
 }
 
 const huntSession = createHuntSession({
@@ -285,11 +293,24 @@ const dogCatch = new DogCatchSystem({
     dog,
     isPounceActive: () => pounce.isActive() || huntSession.isEnded(),
     isHuntEnded: () => huntSession.isEnded(),
-    onQteStart: () => huntSession.loseLifeFromDog()
+    onQteStart: () => huntSession.loseLifeFromDog(),
+    onCatFreed: () => {
+        gameSfx.stopChaseBark();
+        gameMusic.onCatFreed();
+    }
 });
 
-hudStats.prepend(huntSession.livesEl);
-hudStats.prepend(huntSession.timerEl);
+const chaseStartSpeech = dog.onHuntStart;
+dog.onHuntStart = () => {
+    gameMusic.onChaseStart();
+    chaseStartSpeech?.();
+};
+
+hudBars.prepend(huntSession.livesEl);
+const hudGoal = document.createElement('div');
+hudGoal.className = 'hud-goal';
+hudStats.insertBefore(hudGoal, pounce.scoreEl);
+hudGoal.append(pounce.scoreEl, huntSession.timerEl);
 
 function applyLook(dx, dy, sensitivity) {
     if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || huntSession.isEnded()) return;
@@ -407,6 +428,8 @@ function animate(time) {
             if (!huntSession.isEnded()) {
                 player.update(delta, bushes, look.yaw, puddles, trees);
 
+                gameSfx.tickEnvironment({ player, dog, lookYaw: look.yaw, delta, phase });
+
                 treeClimb.update(delta);
 
                 if (player.confuseLookDrift) {
@@ -449,6 +472,7 @@ function animate(time) {
                 if (!landingSmokeSpawned) {
                     landingSmokeSpawned = true;
                     catVfx.spawnLandingSmoke(player.container.position);
+                    gameSfx.playLand();
                 }
 
                 const t = Math.min((dropTime - duration) / 0.4, 1);

@@ -4,6 +4,14 @@ import { triggerKillPanic } from '../game/ratKillPanic.js';
 import { interruptRatConversation } from '../game/ratConversation.js';
 import { onCatAttacksRat } from '../game/ratCouncilResponse.js';
 import { RATS_TO_WIN } from './huntSession.js';
+import { gameSfx } from './gameSfx.js';
+import {
+    applySkillQteVisuals,
+    initSkillQteRound,
+    isSkillQteMarkerInZone,
+    skillQteTimedOut,
+    stepSkillQteMarker
+} from './skillQteRound.js';
 
 const POUNCE_RANGE = 2.85;
 const POUNCE_ARM_DELAY = 0.78;
@@ -45,6 +53,8 @@ export class PounceSystem {
         this.qteSpeed = 1;
         this.qteRound = 1;
         this.qteRoundsTotal = 1;
+        this.qteDirection = 1;
+        this.qteRoundZoneWidth = 0.15;
 
         this._world = new THREE.Vector3();
         this._screen = new THREE.Vector3();
@@ -71,7 +81,7 @@ export class PounceSystem {
 
     buildUI() {
         this.scoreEl = document.createElement('div');
-        this.scoreEl.className = 'pounce-score';
+        this.scoreEl.className = 'pounce-score hud-stat--goal';
         this.scoreEl.textContent = 'Rats 0 / 0';
         document.body.appendChild(this.scoreEl);
 
@@ -207,6 +217,7 @@ export class PounceSystem {
         onCatAttacksRat(rat, this.player.container.position, this.rats);
         rat.beginPin();
         rat.markAlerted?.(5);
+        gameSfx.playJump();
         this.player.beginLeap(this.landingSpot(rat), LEAP_DURATION);
     }
 
@@ -246,6 +257,7 @@ export class PounceSystem {
             if (!this.player.leapActive) {
                 this.state = 'pinning';
                 this.elapsed = 0;
+                gameSfx.playPounceLand();
                 rat.playFlip();
             }
             return;
@@ -294,38 +306,30 @@ export class PounceSystem {
     startQteRound() {
         const cfg = this.qteConfig;
         if (!cfg) return;
-        this.elapsed = 0;
-        this.resolved = false;
-        this.qteMarker = 0;
-        const margin = 0.34;
-        const maxStart = 1 - cfg.zoneWidth - 0.08;
-        this.qteZoneStart = margin + Math.random() * Math.max(maxStart - margin, 0.05);
+        initSkillQteRound(this, cfg);
         if (this.qteLabelEl) {
             const kindLabel = this.targetRat?.kind ? ` · ${this.targetRat.kind}` : '';
+            const arrow = this.qteDirection > 0 ? '→' : '←';
             this.qteLabelEl.innerHTML =
-                `Round ${this.qteRound}/${this.qteRoundsTotal}${kindLabel} — press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
+                `Round ${this.qteRound}/${this.qteRoundsTotal}${kindLabel} ${arrow} — press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
         }
         this.applyQteVisuals();
     }
 
     applyQteVisuals() {
-        const cfg = this.qteConfig;
-        if (!cfg) return;
-        this.zoneEl.style.width = `${cfg.zoneWidth * 100}%`;
-        this.zoneEl.style.left = `${this.qteZoneStart * 100}%`;
-        this.markerEl.style.left = `${this.qteMarker * 100}%`;
-        const zoneEnd = this.qteZoneStart + cfg.zoneWidth;
-        const remaining = 1 - THREE.MathUtils.clamp(this.qteMarker / Math.max(zoneEnd, 0.01), 0, 1);
-        this.timerFillEl.style.transform = `scaleX(${remaining})`;
+        applySkillQteVisuals(this, {
+            zoneEl: this.zoneEl,
+            markerEl: this.markerEl,
+            timerFillEl: this.timerFillEl
+        });
     }
 
     updateQte(delta) {
         const cfg = this.qteConfig;
         if (!cfg || this.resolved) return;
 
-        this.qteMarker += cfg.speed * delta;
-        const zoneEnd = this.qteZoneStart + cfg.zoneWidth + 0.012;
-        if (this.qteMarker > zoneEnd) {
+        stepSkillQteMarker(this, cfg, delta);
+        if (skillQteTimedOut(this)) {
             this.resolveQte(false);
             return;
         }
@@ -334,23 +338,20 @@ export class PounceSystem {
     }
 
     isMarkerInZone() {
-        const cfg = this.qteConfig;
-        if (!cfg) return false;
-        const pad = 0.012;
-        return (
-            this.qteMarker >= this.qteZoneStart - pad &&
-            this.qteMarker <= this.qteZoneStart + cfg.zoneWidth + pad
-        );
+        return isSkillQteMarkerInZone(this);
     }
 
     resolveQte(success) {
         if (this.resolved || this.state !== 'qte') return;
 
         const rat = this.targetRat;
-        if (success && rat && this.qteRound < this.qteRoundsTotal) {
-            this.qteRound += 1;
-            this.startQteRound();
-            return;
+        if (success && rat) {
+            gameSfx.playSkillHit(this.qteRound);
+            if (this.qteRound < this.qteRoundsTotal) {
+                this.qteRound += 1;
+                this.startQteRound();
+                return;
+            }
         }
 
         this.resolved = true;
@@ -366,6 +367,7 @@ export class PounceSystem {
             this.eatVfx?.spawnFromRat(rat);
             this.state = 'consuming';
             this.elapsed = 0;
+            gameSfx.playBite();
             rat.beginConsume();
             this.relockPointer();
             return;

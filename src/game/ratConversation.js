@@ -5,7 +5,6 @@ import {
     isCouncilThreatenedByCat,
     scatterCouncilMembers
 } from './ratCouncilResponse.js';
-
 export const RAT_KIND_DEBUG_COLOR = {
     dumb: 0x44dd88,
     scout: 0x5599ff,

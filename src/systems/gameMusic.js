@@ -1,6 +1,7 @@
 import menuUrl from '../music/Menu.mp3';
 import bgUrl from '../music/Bg.mp3';
 import chaseUrl from '../music/Chase.mp3';
+import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const BG_VOLUME = 0.5;
 const BG_BUSH_VOLUME = 0.3;
@@ -37,6 +38,7 @@ export function createGameMusic() {
     let bushFilter = null;
     let menuGain = null;
     let chaseGain = null;
+    let masterGain = null;
 
     let mode = 'menu';
     let chaseTail = 0;
@@ -52,6 +54,7 @@ export function createGameMusic() {
         menuGain = ctx.createGain();
         chaseGain = ctx.createGain();
         bgGain = ctx.createGain();
+        masterGain = ctx.createGain();
         bushFilter = ctx.createBiquadFilter();
         bushFilter.type = 'lowpass';
         bushFilter.Q.value = 0.85;
@@ -61,14 +64,23 @@ export function createGameMusic() {
         const bgSrc = ctx.createMediaElementSource(bgEl);
         const chaseSrc = ctx.createMediaElementSource(chaseEl);
 
-        menuSrc.connect(menuGain).connect(ctx.destination);
-        bgSrc.connect(bushFilter).connect(bgGain).connect(ctx.destination);
-        chaseSrc.connect(chaseGain).connect(ctx.destination);
+        menuSrc.connect(menuGain).connect(masterGain);
+        bgSrc.connect(bushFilter).connect(bgGain).connect(masterGain);
+        chaseSrc.connect(chaseGain).connect(masterGain);
+        masterGain.connect(ctx.destination);
 
         menuGain.gain.value = 0;
         bgGain.gain.value = 0;
         chaseGain.gain.value = 0;
+        applyMasterMute();
     }
+
+    function applyMasterMute() {
+        if (!masterGain) return;
+        masterGain.gain.value = audioSettings.soundEnabled ? audioSettings.musicVolume : 0;
+    }
+
+    onAudioChange(applyMasterMute);
 
     async function ensureRunning() {
         wireGraph();
@@ -112,6 +124,28 @@ export function createGameMusic() {
         chaseTail = 0;
         wasHunting = false;
         dogCatchWasActive = false;
+    }
+
+    /** Cat slipped the dog — cut chase stinger immediately (no tail). */
+    function onCatFreed() {
+        wireGraph();
+        chaseTail = 0;
+        wasHunting = false;
+        dogCatchWasActive = false;
+        if (chaseGain) chaseGain.gain.value = 0;
+        if (chaseEl && !chaseEl.paused) {
+            chaseEl.pause();
+            chaseEl.currentTime = 0;
+        }
+    }
+
+    /** Start chase BGM on the same beat as the opening bark. */
+    function onChaseStart() {
+        wireGraph();
+        wasHunting = true;
+        chaseTail = 0;
+        if (chaseGain) chaseGain.gain.value = CHASE_VOLUME;
+        playIfPaused(chaseEl);
     }
 
     function updateChaseState(dog, dogCatch, delta) {
@@ -206,6 +240,8 @@ export function createGameMusic() {
         unlock,
         onMenu,
         onGameplayStart,
+        onChaseStart,
+        onCatFreed,
         update
     };
 }

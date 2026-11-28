@@ -11,7 +11,7 @@ export class CatSoundVisual {
 
         this.rings = [];
         const ringMat = new THREE.MeshBasicMaterial({
-            color: 0xfff0a8,
+            color: 0x5eb4f0,
             transparent: true,
             opacity: 0.45,
             depthWrite: false,
@@ -30,7 +30,7 @@ export class CatSoundVisual {
         this.ambientRing = new THREE.Mesh(
             new THREE.RingGeometry(0.94, 1, 48),
             new THREE.MeshBasicMaterial({
-                color: 0xfff0a8,
+                color: 0x4a9de0,
                 transparent: true,
                 opacity: 0.18,
                 depthWrite: false,
@@ -64,12 +64,7 @@ export class CatSoundVisual {
 
         const fill = dbToMeterFill(db);
         this.meterFill.style.width = `${(fill * 100).toFixed(1)}%`;
-        this.meterFill.style.background =
-            fill > 0.72
-                ? 'linear-gradient(90deg, #ff9a62, #ff4d4d)'
-                : fill > 0.35
-                  ? 'linear-gradient(90deg, #ffe58a, #f0b429)'
-                  : 'linear-gradient(90deg, #a078ca, #d4a6ed)';
+        this.meterFill.style.background = 'linear-gradient(90deg, #1e4e9a, #4a9de0, #7ad0ff)';
         this.meterValue.textContent = `${Math.round(db)} dB`;
         this.meterEl.classList.toggle('noise-meter--loud', fill > 0.65);
 

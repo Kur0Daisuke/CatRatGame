@@ -1,4 +1,5 @@
 import { debugSettings, onWireframesChange, setWireframesVisible } from '../core/debugSettings.js';
+import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
 
 export function createSettings({ rats, onChange, onRestart, onMenu }) {
     const touch = document.body.classList.contains('touch-ui');
@@ -11,19 +12,26 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
     const root = document.createElement('div');
     root.className = 'settings';
     root.hidden = true;
-    root.innerHTML = `<section class="settings-panel" id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <p class="eyebrow">TAKE A BREATHER</p><h2 id="settings-title">Settings</h2>
-        <label class="debug-toggle"><input type="checkbox" id="wireframe-toggle"> Show debug wireframes (rats, bush cover rings)</label>
+    root.innerHTML = `<section class="settings-panel wood-board" id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <p class="wood-kicker">Take a breather</p>
+        <h2 id="settings-title">Settings</h2>
+        <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> Game sound</label>
+        <label class="wood-slider"><span>Music</span><input type="range" id="music-volume" min="0" max="100" step="1"></label>
+        <label class="wood-slider"><span>Effects</span><input type="range" id="sfx-volume" min="0" max="100" step="1"></label>
+        <label class="wood-toggle"><input type="checkbox" id="wireframe-toggle"> Show debug wireframes</label>
         <div class="settings-controls">${controls}</div>
         <div class="settings-actions">
-            <button class="resume-game" type="button">RESUME <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
-            <button class="settings-secondary" type="button" data-settings="restart">RESTART HUNT</button>
-            <button class="settings-secondary" type="button" data-settings="menu">MAIN MENU</button>
+            <button class="resume-game wood-btn" type="button">RESUME <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
+            <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="restart">RESTART HUNT</button>
+            <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="menu">MAIN MENU</button>
         </div>
         <p class="settings-help">${help}</p>
     </section>`;
     document.body.appendChild(root);
-    const resume = root.querySelector('button');
+    const resume = root.querySelector('.resume-game');
+    const soundToggle = root.querySelector('#sound-toggle');
+    const musicSlider = root.querySelector('#music-volume');
+    const sfxSlider = root.querySelector('#sfx-volume');
     let previousFocus;
     const settings = {
         get isOpen() { return !root.hidden; },
@@ -49,7 +57,19 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     });
-    const wireframe = root.querySelector('input');
+
+    function syncAudioUi() {
+        soundToggle.checked = audioSettings.soundEnabled;
+        musicSlider.value = String(Math.round(audioSettings.musicVolume * 100));
+        sfxSlider.value = String(Math.round(audioSettings.sfxVolume * 100));
+    }
+    syncAudioUi();
+    soundToggle.addEventListener('change', () => setSoundEnabled(soundToggle.checked));
+    musicSlider.addEventListener('input', () => setMusicVolume(Number(musicSlider.value) / 100));
+    sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
+    onAudioChange(syncAudioUi);
+
+    const wireframe = root.querySelector('#wireframe-toggle');
     wireframe.checked = debugSettings.showWireframes;
     wireframe.addEventListener('change', () => setWireframesVisible(wireframe.checked));
     onWireframesChange(visible => {

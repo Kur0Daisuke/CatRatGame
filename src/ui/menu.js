@@ -1,37 +1,133 @@
 import { loadLeaderboard, renderHighScoresHtml } from '../systems/highScores.js';
 import * as THREE from 'three';
-import { CAT_MODELS } from '../game/player.js';
+import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
+import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
+import { debugSettings, onWireframesChange, setWireframesVisible } from '../core/debugSettings.js';
 
-export function createMenu({ player, onStart }) {
+const POPUPS = ['leaderboard', 'settings', 'about', 'exit'];
+
+export function createMenu({ player, onStart, onExit }) {
     const touch = document.body.classList.contains('touch-ui');
     const controlsHint = touch
         ? 'Stick to move · drag to look · RUN · SNEAK · POUNCE · TREE · TAP skill checks'
-        : 'WASD move · SHIFT run · C sneak · E pounce · F tree climb · SPACE skill check · ESC settings';
+        : 'WASD move · SHIFT run · C sneak · E pounce · F tree · SPACE skill check · ESC pause';
+
     const root = document.createElement('main');
     root.className = 'main-menu';
     root.innerHTML = `
-        <header class="menu-brand"><span class="brand-mark">C/R</span><span>CAT & RATS<small>A LITTLE HUNT. A LOT OF TROUBLE.</small></span></header>
-        <section class="menu-content" aria-labelledby="menu-title">
-            <p class="eyebrow">THE GARDEN IS ALIVE</p>
-            <h1 id="menu-title">Quiet paws.<br><em>Big trouble.</em></h1>
-            <p class="menu-intro">Catch 30 of the 50 rats before you run out of time or lives. You start with nine — lose one each time the dog’s skill check begins.</p>
-            <div class="cat-picker">
-                <div class="section-heading"><h2>01 / CHOOSE YOUR CAT</h2><span class="selected-cat">Original</span></div>
-                <div class="cat-preview" aria-label="Selected cat model preview"></div>
-                <div class="cat-options">${CAT_MODELS.map((cat, i) => `<button type="button" class="cat-option" data-cat="${cat.id}" aria-pressed="${i === 0}"><span class="coat coat--${cat.id}" aria-hidden="true"></span>${cat.label}</button>`).join('')}</div>
-            </div>
-            <button class="start-game" type="button" disabled><span>LOADING YOUR CAT…</span><span aria-hidden="true">↗</span></button>
+        <svg class="menu-noise-svg" aria-hidden="true" width="0" height="0">
+            <filter id="menu-noise-filter">
+                <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="4" stitchTiles="stitch"/>
+            </filter>
+        </svg>
+        <div class="menu-grain" aria-hidden="true"></div>
+        <aside class="menu-rail">
+            <h1 class="menu-title" id="menu-title">
+                <span class="menu-title-main">Cats</span>
+                <span class="menu-title-sub">&amp; Rats</span>
+            </h1>
+            <nav class="menu-nav" aria-label="Main menu">
+                <button type="button" class="menu-item is-active" data-menu="start" disabled>
+                    Start<span class="menu-item-arrow" aria-hidden="true">▶</span>
+                </button>
+                <button type="button" class="menu-item" data-menu="leaderboard">Leaderboard</button>
+                <button type="button" class="menu-item" data-menu="settings">Settings</button>
+                <button type="button" class="menu-item" data-menu="about">About</button>
+                <button type="button" class="menu-item" data-menu="exit">Exit</button>
+            </nav>
             <p class="menu-status" role="status">Getting your paws ready.</p>
-        </section>
-        <aside class="rat-guide high-scores-panel" aria-labelledby="guide-title">
-            <p class="eyebrow">FIELD NOTES / HIGH SCORES</p>
-            <h2 id="guide-title">Fastest clears.</h2>
-            <div class="high-scores-body"></div>
-            <div class="field-tip"><span>THE HUNT</span>Timer runs from landing until you hit 30 catches. Fastest clears with more lives left rank higher.</div>
+            <div class="menu-extras"></div>
+            <p class="menu-credit">A little hunt. A lot of trouble.</p>
         </aside>
-            <footer class="menu-footer"><span><i></i> LIVE GARDEN</span><span>${controlsHint}</span></footer>`;
+        <section class="menu-stage">
+            <div class="cat-preview" aria-label="Selected cat"></div>
+            <div class="cat-swatches" role="group" aria-label="Cat coat">
+                ${CAT_SWATCHES.map((cat) => `
+                    <button type="button" class="cat-swatch" data-cat="${cat.id}"
+                        style="--swatch:${cat.swatch}"
+                        aria-label="${cat.label} coat" aria-pressed="false" disabled></button>
+                `).join('')}
+            </div>
+        </section>
+        <div class="menu-popup" hidden data-popup="leaderboard">
+            <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-leaderboard-title">
+                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
+                <p class="wood-kicker">Field notes</p>
+                <h2 id="board-leaderboard-title">Fastest clears</h2>
+                <div class="high-scores-body wood-body"></div>
+                <p class="wood-foot">Timer starts when you land. Fastest clears with more lives rank higher.</p>
+            </div>
+        </div>
+        <div class="menu-popup" hidden data-popup="settings">
+            <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-settings-title">
+                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
+                <p class="wood-kicker">Take a breather</p>
+                <h2 id="board-settings-title">Settings</h2>
+                <label class="wood-toggle"><input type="checkbox" id="menu-sound-toggle"> Game sound</label>
+                <label class="wood-slider"><span>Music</span><input type="range" id="menu-music-volume" min="0" max="100" step="1"></label>
+                <label class="wood-slider"><span>Effects</span><input type="range" id="menu-sfx-volume" min="0" max="100" step="1"></label>
+                <label class="wood-toggle"><input type="checkbox" id="menu-wireframe-toggle"> Debug wireframes</label>
+                <div class="wood-controls">${touch
+                    ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold RUN to sprint, SNEAK for quiet steps.</p><p>POUNCE attacks. TREE climbs. TAP the skill checks.</p>'
+                    : '<p><kbd>W A S D</kbd> move · <kbd>SHIFT</kbd> run · <kbd>C</kbd> sneak</p><p><kbd>E</kbd> pounce · <kbd>F</kbd> tree · <kbd>SPACE</kbd> skill check</p><p>Puddles restore stamina. <kbd>ESC</kbd> pauses the hunt.</p>'
+                }</div>
+            </div>
+        </div>
+        <div class="menu-popup" hidden data-popup="about">
+            <div class="wood-board wood-board--wide" role="dialog" aria-modal="true" aria-labelledby="board-about-title">
+                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
+                <p class="wood-kicker">The garden is alive</p>
+                <h2 id="board-about-title">About</h2>
+                <div class="wood-body about-copy">
+                    <p>Cats &amp; Rats is a stealth hunt in a backyard garden. Catch 30 of the 50 rats before the dog spends your nine lives. You drop in from the sky. After that, it is paws, patience, and a little chaos.</p>
+                    <p>This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
+                    <h3>Credits</h3>
+                    <ul>
+                        <li>Cat, rat, Shiba Inu, tree, flower, and bush models — glTF assets used in the garden</li>
+                        <li>Music and sound effects composed for this hunt</li>
+                        <li>Three.js — real-time 3D renderer</li>
+                        <li>Vite &amp; PWA tooling — local play and installable fullscreen</li>
+                    </ul>
+                    <p class="about-hint">${controlsHint}</p>
+                </div>
+            </div>
+        </div>
+        <div class="menu-popup" hidden data-popup="exit">
+            <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-exit-title">
+                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
+                <p class="wood-kicker">The rats will wait</p>
+                <h2 id="board-exit-title">Leave the garden?</h2>
+                <p class="wood-body">You can close this tab, or come back whenever the hunt calls.</p>
+                <div class="wood-actions">
+                    <button type="button" class="wood-btn wood-btn--ghost" data-close>Stay</button>
+                    <button type="button" class="wood-btn" data-confirm-exit>Exit</button>
+                </div>
+            </div>
+        </div>
+        <div class="menu-exit-screen" hidden>
+            <div class="wood-board">
+                <p class="wood-kicker">Until next time</p>
+                <h2>Thanks for hunting.</h2>
+                <p class="wood-body">You can close this tab, or return to the garden.</p>
+                <div class="wood-actions">
+                    <button type="button" class="wood-btn" data-return-menu>Return</button>
+                </div>
+            </div>
+        </div>
+    `;
     document.body.appendChild(root);
+
     const scoresBody = root.querySelector('.high-scores-body');
+    const startBtn = root.querySelector('[data-menu="start"]');
+    const status = root.querySelector('.menu-status');
+    const swatches = [...root.querySelectorAll('.cat-swatch')];
+    const menuItems = [...root.querySelectorAll('.menu-item')];
+    const exitScreen = root.querySelector('.menu-exit-screen');
+    const soundToggle = root.querySelector('#menu-sound-toggle');
+    const musicSlider = root.querySelector('#menu-music-volume');
+    const sfxSlider = root.querySelector('#menu-sfx-volume');
+    const wireToggle = root.querySelector('#menu-wireframe-toggle');
+
     async function refreshHighScores() {
         if (!scoresBody) return;
         scoresBody.innerHTML = '<p class="high-scores-empty">Loading fastest clears…</p>';
@@ -39,27 +135,72 @@ export function createMenu({ player, onStart }) {
         scoresBody.innerHTML = renderHighScoresHtml();
     }
     void refreshHighScores();
-    const start = root.querySelector('.start-game');
-    const status = root.querySelector('.menu-status');
-    const buttons = [...root.querySelectorAll('[data-cat]')];
-    buttons.forEach(button => { button.disabled = true; });
+
     const preview = new THREE.Scene();
-    preview.add(new THREE.HemisphereLight(0xffffff, 0x667464, 3));
-    const key = new THREE.DirectionalLight(0xffffff, 3);
-    key.position.set(3, 5, 4);
+    preview.add(new THREE.HemisphereLight(0xfff1e0, 0x3a2418, 1.15));
+    const key = new THREE.DirectionalLight(0xffe6c4, 3.2);
+    key.position.set(2.8, 5.6, 3.1);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 0.2;
+    key.shadow.camera.far = 16;
+    key.shadow.camera.left = -2.4;
+    key.shadow.camera.right = 2.4;
+    key.shadow.camera.top = 2.4;
+    key.shadow.camera.bottom = -2.4;
     preview.add(key);
-    const camera = new THREE.PerspectiveCamera(35, 2.8, 0.01, 100);
+    const fill = new THREE.DirectionalLight(0xc48a58, 0.85);
+    fill.position.set(-2.6, 1.4, 2.2);
+    preview.add(fill);
+    const rim = new THREE.DirectionalLight(0xffd8a8, 1.35);
+    rim.position.set(-2.8, 2.4, -3.2);
+    preview.add(rim);
+    const bounce = new THREE.DirectionalLight(0x8a5a32, 0.45);
+    bounce.position.set(0.2, -2.4, 1.2);
+    preview.add(bounce);
+    const ground = new THREE.Mesh(
+        new THREE.CircleGeometry(1.8, 48),
+        new THREE.ShadowMaterial({ opacity: 0.55 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    preview.add(ground);
+    const disc = new THREE.Mesh(
+        new THREE.CircleGeometry(1.55, 32),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false })
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.002;
+    preview.add(disc);
+
+    const camera = new THREE.PerspectiveCamera(26, 1.4, 0.01, 100);
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     root.querySelector('.cat-preview').appendChild(renderer.domElement);
+
+    let framedSpan = 0;
+
+    function frameCatCamera() {
+        if (!framedSpan) return;
+        const span = framedSpan;
+        camera.position.set(span * 0.04, span * 0.28, span * 1.32);
+        camera.lookAt(0, 0, 0);
+        camera.rotateX(THREE.MathUtils.degToRad(camera.fov) * 0.18);
+    }
+
     const resize = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect;
         if (!width || !height) return;
         renderer.setSize(width, height);
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
+        frameCatCamera();
     });
     resize.observe(root.querySelector('.cat-preview'));
+
     let model;
     function showPreview() {
         if (model) preview.remove(model);
@@ -68,53 +209,176 @@ export function createMenu({ player, onStart }) {
         model.quaternion.identity();
         const box = new THREE.Box3().setFromObject(model);
         const center = box.getCenter(new THREE.Vector3());
-        const size = box.getSize(new THREE.Vector3()).length();
+        const size = box.getSize(new THREE.Vector3());
         model.position.sub(center);
+        model.traverse((child) => {
+            if (!child.isMesh) return;
+            child.castShadow = true;
+            child.receiveShadow = true;
+        });
+        const floorY = box.min.y - center.y;
+        ground.position.y = floorY;
+        disc.position.y = floorY + 0.002;
+        const floorScale = Math.max(size.x, size.z) * 0.7;
+        ground.scale.setScalar(floorScale);
+        disc.scale.setScalar(floorScale * 0.92);
         preview.add(model);
-        camera.position.set(size * 0.5, size * 0.22, size * 0.7);
-        camera.lookAt(0, 0, 0);
+        framedSpan = size.length();
+        frameCatCamera();
     }
+
+    function syncSwatches() {
+        swatches.forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.cat === player.catModelId));
+        });
+    }
+
     function ready() {
         showPreview();
-        buttons.forEach(button => { button.disabled = false; });
-        start.disabled = false;
-        start.firstElementChild.textContent = 'LET’S HUNT';
-        status.textContent = 'Your entrance? Straight from the sky.';
+        swatches.forEach((button) => { button.disabled = false; });
+        startBtn.disabled = false;
+        status.textContent = '';
+        syncSwatches();
     }
+
     player.ready.then(ready).catch(() => {
-        buttons.forEach(button => { button.disabled = false; });
-        status.textContent = 'Cat could not load. Choose a coat to try again.';
+        swatches.forEach((button) => { button.disabled = false; });
+        status.textContent = 'Cat could not load. Try another coat.';
     });
-    buttons.forEach(button => button.addEventListener('click', async () => {
-        buttons.forEach(item => { item.disabled = true; });
-        start.disabled = true;
-        status.textContent = 'Loading cat…';
+
+    swatches.forEach((button) => button.addEventListener('click', async () => {
+        const nextId = button.dataset.cat === player.catModelId ? 'original' : button.dataset.cat;
+        swatches.forEach((item) => { item.disabled = true; });
+        startBtn.disabled = true;
+        status.textContent = 'Loading coat…';
         try {
-            await player.setCatModel(button.dataset.cat);
-            buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-            root.querySelector('.selected-cat').textContent = button.textContent;
+            await player.setCatModel(nextId);
             ready();
         } catch {
-            status.textContent = 'Could not load this coat. Choose another or try again.';
-            start.disabled = !player.carModel;
+            status.textContent = 'Could not load this coat. Try another.';
+            startBtn.disabled = !player.carModel;
         } finally {
-            buttons.forEach(item => { item.disabled = false; });
+            swatches.forEach((item) => { item.disabled = false; });
         }
     }));
-    start.addEventListener('click', () => {
-        root.hidden = true;
-        onStart();
+
+    function setActiveItem(item) {
+        menuItems.forEach((el) => el.classList.toggle('is-active', el === item));
+    }
+
+    menuItems.forEach((item) => {
+        item.addEventListener('mouseenter', () => setActiveItem(item));
+        item.addEventListener('focus', () => setActiveItem(item));
     });
+
+    function openPopup(name) {
+        POPUPS.forEach((id) => {
+            const popup = root.querySelector(`[data-popup="${id}"]`);
+            if (!popup) return;
+            popup.hidden = id !== name;
+        });
+        const dialog = root.querySelector(`[data-popup="${name}"] .wood-board`);
+        dialog?.querySelector('.wood-close')?.focus();
+        if (name === 'leaderboard') void refreshHighScores();
+    }
+
+    function closePopups() {
+        POPUPS.forEach((id) => {
+            const popup = root.querySelector(`[data-popup="${id}"]`);
+            if (popup) popup.hidden = true;
+        });
+    }
+
+    function isPopupOpen() {
+        return POPUPS.some((id) => {
+            const popup = root.querySelector(`[data-popup="${id}"]`);
+            return popup && !popup.hidden;
+        });
+    }
+
+    menuItems.forEach((item) => item.addEventListener('click', () => {
+        const action = item.dataset.menu;
+        setActiveItem(item);
+        if (action === 'start') {
+            if (item.disabled) return;
+            closePopups();
+            root.hidden = true;
+            onStart();
+            return;
+        }
+        openPopup(action);
+    }));
+
+    root.querySelectorAll('[data-close]').forEach((btn) => {
+        btn.addEventListener('click', closePopups);
+    });
+    root.querySelectorAll('.menu-popup').forEach((popup) => {
+        popup.addEventListener('click', (event) => {
+            if (event.target === popup) closePopups();
+        });
+    });
+    root.querySelector('[data-confirm-exit]')?.addEventListener('click', () => {
+        closePopups();
+        root.classList.add('is-exited');
+        exitScreen.hidden = false;
+        try { window.close(); } catch { /* ignore */ }
+        onExit?.();
+    });
+    root.querySelector('[data-return-menu]')?.addEventListener('click', () => {
+        root.classList.remove('is-exited');
+        exitScreen.hidden = true;
+        setActiveItem(startBtn);
+        startBtn.focus();
+    });
+
+    function syncAudioUi() {
+        soundToggle.checked = audioSettings.soundEnabled;
+        musicSlider.value = String(Math.round(audioSettings.musicVolume * 100));
+        sfxSlider.value = String(Math.round(audioSettings.sfxVolume * 100));
+    }
+    syncAudioUi();
+    soundToggle.addEventListener('change', () => setSoundEnabled(soundToggle.checked));
+    musicSlider.addEventListener('input', () => setMusicVolume(Number(musicSlider.value) / 100));
+    sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
+    onAudioChange(syncAudioUi);
+
+    wireToggle.checked = debugSettings.showWireframes;
+    wireToggle.addEventListener('change', () => setWireframesVisible(wireToggle.checked));
+    onWireframesChange((visible) => { wireToggle.checked = visible; });
+
+    root.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && isPopupOpen()) {
+            event.preventDefault();
+            closePopups();
+            return;
+        }
+        if (isPopupOpen() || exitScreen.hidden === false) return;
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        const current = menuItems.findIndex((item) => item.classList.contains('is-active'));
+        const dir = event.key === 'ArrowDown' ? 1 : -1;
+        const next = menuItems[(current + dir + menuItems.length) % menuItems.length];
+        setActiveItem(next);
+        next.focus();
+    });
+
     return {
         element: root,
         show() {
             root.hidden = false;
+            root.classList.remove('is-exited');
+            exitScreen.hidden = true;
+            closePopups();
+            setActiveItem(startBtn);
         },
         update(delta) {
             if (root.hidden) return;
-            if (model) model.rotation.y += delta * 0.22;
+            if (model) model.rotation.y += delta * 0.16;
             renderer.render(preview, camera);
         },
-        refreshHighScores
+        refreshHighScores,
+        getSelectedCatLabel() {
+            return getCatLabel(player.catModelId);
+        }
     };
 }
