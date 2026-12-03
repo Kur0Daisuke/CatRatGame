@@ -23,7 +23,7 @@ export const ACHIEVEMENTS = [
     { id: 'interrupted', name: 'Interrupted', detail: 'Pounce a rat that is mid-conversation.' },
     { id: 'dog-can-wait', name: 'The Dog Can Wait', detail: 'Escape a dog grab by clearing every skill check.' },
     { id: 'one-free-save', name: 'One Free Save', detail: 'Block a dog bite with a shield bubble.' },
-    { id: 'act-smug', name: 'Act Smug', detail: 'Let invincibility shrug off a dog grab.' },
+    { id: 'act-smug', name: 'Act Smug', detail: 'Vanish while the dog is hunting you.' },
     { id: 'where-did', name: 'Where Did the Garden Go?', detail: 'Catch a rat within 10 seconds of a teleport bubble.' },
     { id: 'stars', name: 'Stars', detail: 'Get stunned by a bubble and still clear the hunt.' }
 ];

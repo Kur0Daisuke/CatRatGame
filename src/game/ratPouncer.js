@@ -116,6 +116,11 @@ function tryHitCatEffects(rat, playerEntity, cfg) {
 
 export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
     const cfg = rat.kindConfig;
+    if (playerEntity?.invisible && rat.pouncerJumpPhase !== 'leap') {
+        cancelPouncerEngage(rat);
+        return;
+    }
+
     const loseSightDist = (cfg.engageRange ?? 5) + 2.4;
     if (
         !senses.canSee &&

@@ -107,7 +107,7 @@ export function renderHighScoresHtml(scores = getHighScores()) {
         return '<p class="high-scores-empty">Leaderboard unavailable right now. Try again from the main menu after your next hunt.</p>';
     }
     if (!scores.length) {
-        return '<p class="high-scores-empty">No clears yet. Catch 30 rats before the dog costs you all nine lives.</p>';
+        return '<p class="high-scores-empty">No clears yet. Catch 25 rats before the dog costs you all nine lives.</p>';
     }
     return `<ol class="high-scores-list">${scores
         .map(

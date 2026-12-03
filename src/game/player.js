@@ -49,6 +49,11 @@ export class Player {
         this.sneakHeld = false;
         this.touchRun = false;
         this.touchSneak = false;
+        this.padStick = false;
+        this.padMoveX = 0;
+        this.padMoveZ = 0;
+        this.padRun = false;
+        this.padSneak = false;
         this.soundTime = 0;
 
         this.targetQuaternion = new THREE.Quaternion();
@@ -85,6 +90,7 @@ export class Player {
         this.stamina = 100;
         this.speedBoostMul = 1;
         this.slowMul = 1;
+        this.invisible = false;
         this.runStaminaDrain = 26;
         this.runMinStamina = 8;
         this.drinkRate = 38;
@@ -164,7 +170,22 @@ export class Player {
         this.sneakHeld = false;
         this.touchRun = false;
         this.touchSneak = false;
+        this.padStick = false;
+        this.padMoveX = 0;
+        this.padMoveZ = 0;
+        this.padRun = false;
+        this.padSneak = false;
         this.applyHeldMovement();
+    }
+
+    /** Analog stick from a standard gamepad. x is right, z is backward. */
+    setGamepadInput({ stick, x, z, run, sneak }) {
+        const blocked = this.controlsBlocked;
+        this.padStick = Boolean(stick) && !blocked;
+        this.padMoveX = this.padStick ? x : 0;
+        this.padMoveZ = this.padStick ? z : 0;
+        this.padRun = Boolean(run) && !blocked;
+        this.padSneak = Boolean(sneak) && !blocked;
     }
 
     setTouchRun(held) {
@@ -297,12 +318,18 @@ export class Player {
         this.stamina = this.staminaMax;
         this.speedBoostMul = 1;
         this.slowMul = 1;
+        this.invisible = false;
         this.walkDirectionX = 0;
         this.walkDirectionZ = 0;
         this.shiftHeld = false;
         this.sneakHeld = false;
         this.touchRun = false;
         this.touchSneak = false;
+        this.padStick = false;
+        this.padMoveX = 0;
+        this.padMoveZ = 0;
+        this.padRun = false;
+        this.padSneak = false;
         this.headingYaw = 0;
         this.hiddenInBush = false;
         this.bushCoverActive = false;
@@ -406,9 +433,17 @@ export class Player {
             0.15,
             this.bushBlend
         );
+        const padBlocked = this.controlsBlocked || this.isStunned || this.isRecovering || this.isLocked || this.leapActive;
+        if (this.padStick && !padBlocked) {
+            this.walkDirectionX = this.padMoveX;
+            this.walkDirectionZ = this.padMoveZ;
+        } else if (this.padWasMoving && !padBlocked) {
+            this.applyHeldMovement();
+        }
+        this.padWasMoving = this.padStick && !padBlocked;
         this.isMoving = this.walkDirectionX !== 0 || this.walkDirectionZ !== 0;
-        const runHeld = this.shiftHeld || this.touchRun;
-        const sneakHeld = this.sneakHeld || this.touchSneak;
+        const runHeld = this.shiftHeld || this.touchRun || this.padRun;
+        const sneakHeld = this.sneakHeld || this.touchSneak || this.padSneak;
         const wantsRun = this.isMoving && runHeld && !sneakHeld;
         const canRun = this.stamina > this.runMinStamina;
         this.isRunning = wantsRun && canRun;

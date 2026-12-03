@@ -3,6 +3,7 @@ import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEna
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
+import { CONTROLLER_HELP, createHoldRepeat, navigateDialog } from '../core/gamepad.js';
 
 export function createSettings({ rats, onChange, onRestart, onMenu }) {
     const touch = document.body.classList.contains('touch-ui');
@@ -10,8 +11,8 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold <kbd>RUN</kbd> to sprint, <kbd>SNEAK</kbd> for quiet steps</p><p><kbd>POUNCE</kbd> attacks. <kbd>TREE</kbd> climbs or hops down</p><p><kbd>TAP</kbd> in the zone for skill checks. Puddles restore stamina.</p>'
         : '';
     const help = touch
-        ? 'The pause button opens this menu.'
-        : 'Click the garden after resuming to capture the mouse.';
+        ? 'The pause button opens this menu. Start pauses with a controller, B resumes.'
+        : 'Click the garden after resuming to capture the mouse. Start pauses with a controller, B resumes.';
     const root = document.createElement('div');
     root.className = 'settings';
     root.hidden = true;
@@ -33,6 +34,7 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         </div>
         <div class="settings-pane" data-settings-pane="controls" hidden>
             <div class="settings-controls">${controls}</div>
+            <p class="about-hint controller-help">${CONTROLLER_HELP}</p>
         </div>
         <div class="settings-pane" data-settings-pane="achievements" hidden>
             <div class="achievements-mount wood-body"></div>
@@ -114,5 +116,17 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
     chatterToggle.checked = catVoiceSettings.chatter;
     tutorialToggle.addEventListener('change', () => setTutorialTipsEnabled(tutorialToggle.checked));
     chatterToggle.addEventListener('change', () => setCatChatterEnabled(chatterToggle.checked));
+
+    const repeatY = createHoldRepeat();
+    const repeatX = createHoldRepeat();
+    const panel = root.querySelector('.settings-panel');
+    settings.applyGamepad = (pad, delta) => {
+        if (!pad?.connected || root.hidden) return;
+        if (pad.just.b || pad.just.start) {
+            settings.setOpen(false);
+            return;
+        }
+        navigateDialog(panel, pad, delta, repeatY, repeatX);
+    };
     return settings;
 }

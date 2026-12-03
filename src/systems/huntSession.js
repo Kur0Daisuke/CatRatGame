@@ -1,8 +1,10 @@
 import { formatHuntTime, submitScore } from './highScores.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
+import { createHoldRepeat, onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
+import { createWinConfetti } from '../ui/winConfetti.js';
 
 export const START_LIVES = 9;
-export const RATS_TO_WIN = 30;
+export const RATS_TO_WIN = 25;
 
 export function createHuntSession({ onEnd, getCatLabel }) {
     let active = false;
@@ -50,20 +52,25 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     const menuBtn = overlayEl.querySelector('.hunt-end-menu');
     const keysEl = overlayEl.querySelector('.hunt-end-keys');
     const choices = [retryBtn, menuBtn];
+    const confetti = createWinConfetti();
     let choice = 0;
 
     let retryHandler = null;
     let menuHandler = null;
 
     function syncKeyHint() {
-        if (document.body.classList.contains('touch-ui')) {
+        if (document.body.classList.contains('touch-ui') && !usingGamepad()) {
             keysEl.hidden = true;
+            return;
+        }
+        keysEl.hidden = false;
+        if (usingGamepad()) {
+            keysEl.textContent = 'D-pad to move · A to confirm';
             return;
         }
         const move = ['moveForward', 'moveLeft', 'moveBack', 'moveRight']
             .map((id) => bindLabel(getBind(id)))
             .join(' ');
-        keysEl.hidden = false;
         keysEl.textContent = `${move} to move · Enter to confirm`;
     }
 
@@ -90,12 +97,17 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         choices[choice].focus();
     }
 
-    retryBtn.addEventListener('click', () => {
+    function closeOverlay() {
         overlayEl.hidden = true;
+        confetti.stop();
+    }
+
+    retryBtn.addEventListener('click', () => {
+        closeOverlay();
         retryHandler?.();
     });
     menuBtn.addEventListener('click', () => {
-        overlayEl.hidden = true;
+        closeOverlay();
         menuHandler?.();
     });
     choices.forEach((button, index) => {
@@ -109,6 +121,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         });
     });
     onKeybindsChange(syncKeyHint);
+    onInputDeviceChange(syncKeyHint);
+    const repeatChoice = createHoldRepeat();
 
     window.addEventListener('keydown', (event) => {
         if (overlayEl.hidden || event.repeat) return;
@@ -205,6 +219,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             titleEl.textContent = `${RATS_TO_WIN} rats — hunt complete.`;
             detailEl.textContent = 'Saving your clear to the global board…';
             openOverlay();
+            confetti.start();
 
             try {
                 const result = await submitScore({
@@ -258,8 +273,14 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         },
         appendDetail,
         hideOverlay() {
-            overlayEl.hidden = true;
+            closeOverlay();
             ended = false;
+        },
+        applyGamepad(pad, delta) {
+            if (!pad?.connected || overlayEl.hidden) return;
+            const step = repeatChoice(pad.menuX, delta);
+            if (step) moveChoice(step);
+            if (pad.just.a || pad.just.start) choices[choice].click();
         }
     };
 }

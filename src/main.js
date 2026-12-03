@@ -36,6 +36,7 @@ import { DogCatchSystem } from './systems/dogCatch.js';
 import { TreeClimbSystem } from './systems/treeClimb.js';
 import { createHuntSession } from './systems/huntSession.js';
 import { createTouchControls, prefersTouchControls } from './ui/touchControls.js';
+import { pollGamepad } from './core/gamepad.js';
 import { initMobileDisplay, requestMobilePlayMode } from './ui/mobileDisplay.js';
 import { createPwaInstallPrompt } from './ui/pwaInstall.js';
 import { registerSW } from 'virtual:pwa-register';
@@ -383,6 +384,36 @@ function applyLook(dx, dy, sensitivity) {
     look.pitch = THREE.MathUtils.clamp(look.pitch + THREE.MathUtils.clamp(dy, -80, 80) * sens, 0.22, 1.15);
 }
 
+function clearGamepadMove() {
+    player.setGamepadInput({ stick: false, x: 0, z: 0, run: false, sneak: false });
+}
+
+function applyStickLook(x, y, delta) {
+    if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || huntSession.isEnded()) return;
+    if (!x && !y) return;
+    look.yaw -= x * 1.9 * delta;
+    look.pitch = THREE.MathUtils.clamp(look.pitch + y * 0.95 * delta, 0.22, 1.15);
+}
+
+function applyPlayGamepad(pad, delta) {
+    const sneak = pad.held.lt || pad.held.lb;
+    const run = (pad.held.rt || pad.held.rb) && !sneak;
+    player.setGamepadInput({
+        stick: Math.hypot(pad.moveX, pad.moveY) > 0,
+        x: pad.moveX,
+        z: pad.moveY,
+        run,
+        sneak
+    });
+    applyStickLook(pad.lookX, pad.lookY, delta);
+    if (pad.just.a) {
+        if (!pounce.submitSkill()) dogCatch.submitSkill();
+    }
+    if (pad.just.x) pounce.requestPounce();
+    if (pad.just.y) treeClimb.requestUse();
+    if (pad.just.start && !dogCatch.isActive()) settings.setOpen(true);
+}
+
 const touchControls = createTouchControls({
     player,
     canvas: renderer.domElement,
@@ -472,6 +503,22 @@ function animate(time) {
     clock.update(time);
 
     const delta = Math.min(clock.getDelta(), 0.05);
+    const pad = pollGamepad();
+    if (pad?.connected && phase !== 'menu') {
+        if (huntSession.isEnded()) {
+            clearGamepadMove();
+            huntSession.applyGamepad(pad, delta);
+        } else if (settings.isOpen) {
+            clearGamepadMove();
+            settings.applyGamepad(pad, delta);
+        } else if (phase === 'playing') {
+            applyPlayGamepad(pad, delta);
+        } else {
+            clearGamepadMove();
+        }
+    } else if (phase !== 'menu') {
+        clearGamepadMove();
+    }
 
     touchControls.sync();
 

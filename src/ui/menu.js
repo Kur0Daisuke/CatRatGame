@@ -4,10 +4,12 @@ import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
 import { debugSettings, onWireframesChange, setWireframesVisible } from '../core/debugSettings.js';
 import { controlsBlurb, matchesBind, onKeybindsChange } from '../core/keybinds.js';
+import { CONTROLLER_HELP, createHoldRepeat, gamepadFrame, navigateDialog } from '../core/gamepad.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
 import { achievementSummary, onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
+import { RATS_TO_WIN } from '../systems/huntSession.js';
 
 const POPUPS = ['leaderboard', 'achievements', 'settings', 'about', 'exit'];
 
@@ -102,6 +104,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
                         ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold RUN to sprint, SNEAK for quiet steps.</p><p>POUNCE attacks. TREE climbs. TAP the skill checks.</p>'
                         : ''
                     }</div>
+                    <p class="about-hint controller-help">${CONTROLLER_HELP}</p>
                 </div>
             </div>
         </div>
@@ -111,7 +114,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
                 <p class="wood-kicker">The garden is alive</p>
                 <h2 id="board-about-title">About</h2>
                 <div class="wood-body about-copy">
-                    <p>GatoRato is a stealth hunt in a backyard garden. Catch 30 of the 50 rats before the dog spends your nine lives. You drop in from the sky. After that, it is paws, patience, and a little chaos.</p>
+                    <p>GatoRato is a stealth hunt in a backyard garden. Catch ${RATS_TO_WIN} of the 50 rats before the dog spends your nine lives. You drop in from the sky. After that, it is paws, patience, and a little chaos.</p>
                     <p>This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
                     <h3>Credits</h3>
                     <ul>
@@ -121,6 +124,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
                         <li>Vite &amp; PWA tooling — local play and installable fullscreen</li>
                     </ul>
                     <p class="about-hint">${controlsHint}</p>
+                    <p class="about-hint controller-help">${CONTROLLER_HELP}</p>
                 </div>
             </div>
         </div>
@@ -377,6 +381,16 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
         onPartyStart?.();
     }
 
+    function addSpinKick(dir) {
+        if (party) return;
+        spinPresses += 1;
+        const kick = 1.15 * (1.13 ** (spinPresses - 1));
+        spinVel += dir * kick;
+        const cap = 2.8 + spinPresses * 1.25;
+        spinVel = Math.max(-cap, Math.min(cap, spinVel));
+        if (spinPresses >= PARTY_SPINS) startParty(Math.sign(spinVel) || dir);
+    }
+
     function onSpinKey(event) {
         if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
         if (event.target?.closest?.('input, textarea, [contenteditable="true"]')) return;
@@ -385,16 +399,9 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
         if (!left && !right) return;
         if (!spinInputAllowed()) return;
         event.preventDefault();
-        if (party) return;
-        const dir = left ? 1 : -1;
         if (left) heldSpin.left = true;
         if (right) heldSpin.right = true;
-        spinPresses += 1;
-        const kick = 1.15 * (1.13 ** (spinPresses - 1));
-        spinVel += dir * kick;
-        const cap = 2.8 + spinPresses * 1.25;
-        spinVel = Math.max(-cap, Math.min(cap, spinVel));
-        if (spinPresses >= PARTY_SPINS) startParty(Math.sign(spinVel) || dir);
+        addSpinKick(left ? 1 : -1);
     }
 
     function onSpinUp(event) {
@@ -407,7 +414,53 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
     window.addEventListener('blur', () => {
         heldSpin.left = false;
         heldSpin.right = false;
+        heldSpin.padLeft = false;
+        heldSpin.padRight = false;
     });
+
+    const repeatMenuY = createHoldRepeat();
+    const repeatMenuX = createHoldRepeat();
+
+    function applyMenuGamepad(delta) {
+        const pad = gamepadFrame();
+        if (!pad?.connected) {
+            heldSpin.padLeft = false;
+            heldSpin.padRight = false;
+            return;
+        }
+        if (isPopupOpen()) {
+            heldSpin.padLeft = false;
+            heldSpin.padRight = false;
+            if (pad.just.b || pad.just.start) {
+                closePopups();
+                return;
+            }
+            const board = root.querySelector('.menu-popup:not([hidden]) .wood-board');
+            if (board) navigateDialog(board, pad, delta, repeatMenuY, repeatMenuX);
+            return;
+        }
+        if (!exitScreen.hidden) {
+            heldSpin.padLeft = false;
+            heldSpin.padRight = false;
+            const board = exitScreen.querySelector('.wood-board');
+            if (board) navigateDialog(board, pad, delta, repeatMenuY, repeatMenuX);
+            return;
+        }
+        heldSpin.padLeft = pad.menuX < 0;
+        heldSpin.padRight = pad.menuX > 0;
+        if (pad.just.left) addSpinKick(1);
+        if (pad.just.right) addSpinKick(-1);
+        const step = repeatMenuY(pad.menuY, delta);
+        if (step) {
+            const current = menuItems.findIndex((item) => item.classList.contains('is-active'));
+            const next = menuItems[(current + step + menuItems.length) % menuItems.length];
+            setActiveItem(next);
+            next.focus();
+        }
+        if (pad.just.a || pad.just.start) {
+            menuItems.find((item) => item.classList.contains('is-active'))?.click();
+        }
+    }
 
     function showPreview() {
         if (model) preview.remove(model);
@@ -591,9 +644,12 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
         },
         update(delta) {
             if (root.hidden) {
+                heldSpin.padLeft = false;
+                heldSpin.padRight = false;
                 if (party || spinPresses) stopParty();
                 return;
             }
+            applyMenuGamepad(delta);
             if (model) {
                 if (party) {
                     const audioTime = getPartyTime?.() ?? 0;
@@ -607,7 +663,8 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
                     model.position.y = modelRestY + frame.bob;
                     paintDisco(frame);
                 } else {
-                    const held = (heldSpin.left ? 1 : 0) + (heldSpin.right ? -1 : 0);
+                    const held = ((heldSpin.left || heldSpin.padLeft) ? 1 : 0)
+                        + ((heldSpin.right || heldSpin.padRight) ? -1 : 0);
                     if (held && spinInputAllowed()) {
                         spinVel += held * (2.4 + spinPresses * 0.9) * delta;
                         const cap = 2.8 + Math.max(spinPresses, 1) * 1.25;

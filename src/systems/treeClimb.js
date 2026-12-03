@@ -3,6 +3,7 @@ import { sampleTerrainHeight, applyTerrainPose } from '../core/collision.js';
 import { findNearestClimbableTree, getTreeTrunkPoint } from '../world/trees.js';
 import { gameSfx } from './gameSfx.js';
 import { bindLabel, getBind, matchesBind } from '../core/keybinds.js';
+import { usingGamepad } from '../core/gamepad.js';
 
 const CLIMB_DURATION = 1.35;
 const DESCEND_DURATION = 0.65;
@@ -43,8 +44,7 @@ export class TreeClimbSystem {
     buildUI() {
         this.promptEl = document.createElement('div');
         this.promptEl.className = 'pounce-prompt';
-        const promptKey = document.body.classList.contains('touch-ui') ? 'UP' : bindLabel(getBind('climb'));
-        this.promptEl.innerHTML = `<span class="pounce-prompt-key">${promptKey}</span>`;
+        this.promptEl.innerHTML = `<span class="pounce-prompt-key">${this.promptKeyLabel()}</span>`;
         this.promptEl.hidden = true;
         document.body.appendChild(this.promptEl);
 
@@ -52,6 +52,11 @@ export class TreeClimbSystem {
         this.hudEl.className = 'hud-stat hud-stat--tree';
         this.hudEl.textContent = 'In tree';
         this.hudEl.hidden = true;
+    }
+
+    promptKeyLabel() {
+        if (usingGamepad()) return 'Y';
+        return document.body.classList.contains('touch-ui') ? 'UP' : bindLabel(getBind('climb'));
     }
 
     requestUse() {
@@ -174,8 +179,7 @@ export class TreeClimbSystem {
         const sx = (this._screen.x * 0.5 + 0.5) * window.innerWidth;
         const sy = (-this._screen.y * 0.5 + 0.5) * window.innerHeight;
         this.promptEl.hidden = false;
-        const promptKey = document.body.classList.contains('touch-ui') ? 'UP' : bindLabel(getBind('climb'));
-        this.promptEl.innerHTML = `<span class="pounce-prompt-key">${promptKey}</span>`;
+        this.promptEl.innerHTML = `<span class="pounce-prompt-key">${this.promptKeyLabel()}</span>`;
         this.promptEl.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -120%)`;
     }
 

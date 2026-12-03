@@ -279,6 +279,17 @@ export class Dog {
     sensePlayer(player) {
         this.seeingCat = false;
         if (!player?.isDeployed || !player.container) return;
+        if (player.invisible) {
+            this.hasHuntPoint = false;
+            this.huntAfterStun = false;
+            if (this.state === 'hunt') {
+                this.state = 'wander';
+                gameSfx.stopChaseBark();
+                this.idleLeft = 0.35;
+                this.say(pickLine(DOG_LOST));
+            }
+            return;
+        }
         if (this.state === 'stunned' || this.state === 'recover' || this.state === 'caught') return;
         if (player.bushCoverActive) return;
 

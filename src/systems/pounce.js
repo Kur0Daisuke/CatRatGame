@@ -5,6 +5,7 @@ import { interruptRatConversation } from '../game/ratConversation.js';
 import { onCatAttacksRat } from '../game/ratCouncilResponse.js';
 import { RATS_TO_WIN } from './huntSession.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
+import { onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
 import { gameSfx } from './gameSfx.js';
 import {
     applySkillQteVisuals,
@@ -71,13 +72,16 @@ export class PounceSystem {
         this.buildUI();
         this.bindInput();
         onKeybindsChange(() => this.refreshPromptKeys());
+        onInputDeviceChange(() => this.refreshPromptKeys());
     }
 
     promptKeyLabel() {
+        if (usingGamepad()) return 'X';
         return document.body.classList.contains('touch-ui') ? 'GO' : bindLabel(getBind('pounce'));
     }
 
     skillKeyLabel() {
+        if (usingGamepad()) return 'A';
         return document.body.classList.contains('touch-ui') ? 'TAP' : bindLabel(getBind('skill'));
     }
 
@@ -336,7 +340,7 @@ export class PounceSystem {
         initSkillQteRound(this, cfg);
         if (this.qteLabelEl) {
             this.qteLabelEl.innerHTML =
-                `press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
+                `press <kbd class="pounce-qte-key">${this.skillKeyLabel()}</kbd> in the zone`;
         }
         this.applyQteVisuals();
     }

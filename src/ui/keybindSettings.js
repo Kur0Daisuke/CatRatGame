@@ -8,6 +8,7 @@ import {
     onKeybindsChange,
     resetKeybinds
 } from '../core/keybinds.js';
+import { PAD_BINDS, gamepadConnected, onInputDeviceChange } from '../core/gamepad.js';
 
 /**
  * Click-a-key rebinding, laid out like the controls pages in Apex, Valorant, and Overwatch:
@@ -36,13 +37,19 @@ export function mountKeybindSettings(host) {
                     ${group.actions.map((action) => `
                         <div class="kb-row" data-bind-row="${action.id}">
                             <span class="kb-action">${action.label}</span>
-                            <button type="button" class="kb-key" data-bind="${action.id}"></button>
+                            <span class="kb-binds">
+                                <button type="button" class="kb-key" data-bind="${action.id}"></button>
+                                <span class="kb-key kb-key--pad" data-pad="${action.id}" hidden>${PAD_BINDS[action.id]}</span>
+                            </span>
                         </div>
                     `).join('')}
                 `).join('')}
                 <div class="kb-row kb-row--locked">
                     <span class="kb-action">Pause</span>
-                    <span class="kb-key kb-key--locked" aria-label="Pause is Escape">ESC</span>
+                    <span class="kb-binds">
+                        <span class="kb-key kb-key--locked" aria-label="Pause is Escape">ESC</span>
+                        <span class="kb-key kb-key--pad" data-pad="pause" hidden>${PAD_BINDS.pause}</span>
+                    </span>
                 </div>
             </div>
             <p class="kb-note"></p>
@@ -52,16 +59,25 @@ export function mountKeybindSettings(host) {
     }
 
     function sync() {
+        const padOn = gamepadConnected();
+        host.querySelectorAll('[data-pad]').forEach((cap) => {
+            cap.hidden = !padOn;
+        });
         host.querySelectorAll('[data-bind]').forEach((button) => {
             const id = button.dataset.bind;
             const listening = listeningId === id;
             const label = listening ? 'PRESS' : bindLabel(getBind(id));
+            const pad = padOn ? PAD_BINDS[id] : '';
             button.textContent = label;
             button.classList.toggle('is-listening', listening);
             button.closest('[data-bind-row]')?.classList.toggle('is-picked', listening);
             button.setAttribute(
                 'aria-label',
-                listening ? `Press a key for ${actionLabel(id)}` : `${actionLabel(id)}, ${label}. Click to rebind.`
+                listening
+                    ? `Press a key for ${actionLabel(id)}`
+                    : pad
+                        ? `${actionLabel(id)}, ${label} on keyboard, ${pad} on controller. Click to rebind the key.`
+                        : `${actionLabel(id)}, ${label}. Click to rebind.`
             );
         });
         const noteEl = host.querySelector('.kb-note');
@@ -129,6 +145,7 @@ export function mountKeybindSettings(host) {
     onKeybindsChange(() => {
         if (!listeningId) sync();
     });
+    onInputDeviceChange(() => sync());
     render();
 }
 

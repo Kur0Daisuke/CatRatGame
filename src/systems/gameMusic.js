@@ -5,6 +5,8 @@ import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const BG_VOLUME = 0.5;
+const BG_FAST_RATE = 1.16;
+const BG_SLOW_RATE = 0.82;
 const BG_BUSH_VOLUME = 0.3;
 const MENU_VOLUME = 0.55;
 const CHASE_VOLUME = 0.65;
@@ -22,6 +24,7 @@ function makeLoopingAudio(url) {
     const el = new Audio(url);
     el.loop = true;
     el.preload = 'auto';
+    el.preservesPitch = true;
     return el;
 }
 
@@ -120,11 +123,24 @@ export function createGameMusic() {
         bushFilter.frequency.value += (freq - bushFilter.frequency.value) * t;
     }
 
+    function bgTempo(player) {
+        let rate = 1;
+        if ((player?.speedBoostMul || 1) > 1.05) rate *= BG_FAST_RATE;
+        if ((player?.slowMul || 1) < 0.95) rate *= BG_SLOW_RATE;
+        return rate;
+    }
+
+    function rampBgRate(target, delta) {
+        const t = 1 - Math.exp(-2.8 * delta);
+        bgEl.playbackRate += (target - bgEl.playbackRate) * t;
+    }
+
     function onMenu() {
         mode = 'menu';
         chaseTail = 0;
         wasHunting = false;
         dogCatchWasActive = false;
+        bgEl.playbackRate = 1;
     }
 
     function stopSugar() {
@@ -166,6 +182,7 @@ export function createGameMusic() {
         wasHunting = false;
         dogCatchWasActive = false;
         stopSugar();
+        bgEl.playbackRate = 1;
     }
 
     /** Cat slipped the dog — cut chase stinger immediately (no tail). */
@@ -214,8 +231,8 @@ export function createGameMusic() {
 
     function bushMix(player) {
         if (!player?.isDeployed) return { volMul: 1, sneak: 0 };
-        const latched = player.bushCoverActive === true;
-        const blend = Math.min(1, Math.max(0, player.bushBlend ?? 0));
+        const latched = player.bushCoverActive === true || player.invisible === true;
+        const blend = player.invisible ? 1 : Math.min(1, Math.max(0, player.bushBlend ?? 0));
         const sneak = latched ? Math.max(blend, 0.55) : blend * 0.65;
         const volMul = latched
             ? BG_BUSH_VOLUME / BG_VOLUME
@@ -235,6 +252,7 @@ export function createGameMusic() {
         const { volMul: bushVolMul, sneak } = inGame ? bushMix(player) : { volMul: 1, sneak: 0 };
 
         if (mode === 'menu') {
+            rampBgRate(1, delta);
             if (menuParty) {
                 playIfPaused(sugarEl);
                 rampGain(sugarGain, MENU_VOLUME, delta, 8);
@@ -278,6 +296,7 @@ export function createGameMusic() {
                 sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
                 delta
             );
+            rampBgRate(bgTempo(player), delta);
 
             if (chaseOn) {
                 playIfPaused(chaseEl);
@@ -290,6 +309,7 @@ export function createGameMusic() {
                 }
             }
         } else {
+            rampBgRate(1, delta);
             rampGain(bgGain, 0, delta, 8);
             rampGain(chaseGain, 0, delta, 10);
             if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();

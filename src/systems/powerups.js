@@ -3,6 +3,7 @@ import { PLAY_RADIUS, randomPointInDisk } from '../core/worldBounds.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
 import { createSoftPointsMaterial } from './softParticleTexture.js';
 import { gameSfx } from './gameSfx.js';
+import { getHuntDog } from '../game/huntDog.js';
 
 const BUBBLE_COUNT = 6;
 const BUBBLE_RADIUS = 0.26;
@@ -39,9 +40,9 @@ const LINES = {
         'Saved a bubble for the next bite.'
     ],
     invuln: [
-        'Untouchable. For a moment. Act smug.',
-        'The dog cannot touch me. Yet.',
-        'Invincible. I should do something bold.'
+        'They cannot see me. For a moment.',
+        'Gone. The yard is looking through me.',
+        'Invisible. I should do something bold.'
     ],
     slow: [
         'My paws are stuck in honey.',
@@ -185,7 +186,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
     pies.hidden = true;
     const speedPie = makePie('speed', 'Speed boost');
     const shieldPie = makePie('shield', 'Shield');
-    const invulnPie = makePie('invuln', 'Invincible');
+    const invulnPie = makePie('invuln', 'Hidden');
     const slowPie = makePie('slow', 'Slowed');
     pies.append(speedPie, shieldPie, invulnPie, slowPie);
 
@@ -364,8 +365,11 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             state.speedLeft = SPEED_SECONDS;
         } else if (kind === 'shield') {
             state.shield = true;
+            gameSfx.playShield();
         } else if (kind === 'invuln') {
             state.invulnLeft = INVULN_SECONDS;
+            player.invisible = true;
+            if (getHuntDog()?.state === 'hunt') hooks.onInvulnSave?.();
         } else if (kind === 'slow') {
             state.slowLeft = SLOW_SECONDS;
         } else if (kind === 'teleport') {
@@ -387,6 +391,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         applyTerrainPose(player.container, player.headingYaw, 0);
         const to = player.container.position;
         spawnBurst(to.x, to.y + 0.4, to.z);
+        gameSfx.playTeleport();
     }
 
     function randomYardPoint(awayFrom) {
@@ -631,7 +636,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
     player.consumeShield = () => {
         if (!player?.isDeployed || !state.shield) return false;
         state.shield = false;
-        gameSfx.playBubblePop();
+        gameSfx.playShieldBreak();
         say?.('The bubble took that pounce.', 2.4, { meow: false });
         return true;
     };
@@ -647,7 +652,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             state.slowLeft = 0;
             player.speedBoostMul = 1;
             player.slowMul = 1;
-            player.invulnerable = false;
+            player.invisible = false;
             hasLastCat = false;
             bubbles.forEach((bubble, index) => place(bubble, index === 0));
             syncSparks();
@@ -657,14 +662,10 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         /** Returns true when the dog's grab is blocked. */
         tryBlockCatch(dog) {
             if (!dog || !player?.isDeployed) return false;
-            if (state.invulnLeft > 0) {
-                hooks.onInvulnSave?.();
-                return true;
-            }
             if (!state.shield) return false;
             state.shield = false;
             repelDog(dog);
-            gameSfx.playBubblePop();
+            gameSfx.playShieldBreak();
             say?.('The bubble took that bite.', 2.4, { meow: false });
             hooks.onShieldSave?.();
             return true;
@@ -677,7 +678,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             if (state.slowLeft > 0) state.slowLeft = Math.max(0, state.slowLeft - delta);
             player.speedBoostMul = state.speedLeft > 0 ? SPEED_MUL : 1;
             player.slowMul = state.slowLeft > 0 ? SLOW_MUL : 1;
-            player.invulnerable = state.invulnLeft > 0;
+            player.invisible = state.invulnLeft > 0;
             syncSparks();
             syncPies();
             updateTrail(delta);

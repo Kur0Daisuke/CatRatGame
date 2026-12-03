@@ -38,7 +38,8 @@ export function senseCat(rat, playerEntity, now) {
 
     const catHiddenInBush = playerEntity.bushCoverActive === true;
     const catHiddenInTree = playerEntity.isTreePerched === true;
-    const catConcealed = catHiddenInBush || catHiddenInTree;
+    const catInvisible = playerEntity.invisible === true;
+    const catConcealed = catHiddenInBush || catHiddenInTree || catInvisible;
 
 
 

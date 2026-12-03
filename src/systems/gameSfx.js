@@ -9,6 +9,10 @@ import barkUrl from '../sfx/bark.mp3';
 import stunUrl from '../sfx/stun.mp3';
 import dogStunUrl from '../sfx/dog_stun.mp3';
 import skillHitUrl from '../sfx/skill_hit.mp3';
+import bubblePopUrl from '../sfx/bubble_pop.mp3';
+import shieldUrl from '../sfx/shield.mp3';
+import shieldBreakUrl from '../sfx/shielkd_break.mp3';
+import teleportUrl from '../sfx/teleport.mp3';
 import squeak1Url from '../sfx/squeak_1.mp3';
 import squeak2Url from '../sfx/squeak_2.mp3';
 import squeak3Url from '../sfx/squeak_3.mp3';
@@ -47,6 +51,10 @@ const VOLUMES = {
     stun: 0.68,
     dog_stun: 0.72,
     skill_hit: 0.42,
+    bubble_pop: 0.78,
+    shield: 0.74,
+    shield_break: 0.8,
+    teleport: 0.76,
     chase_bark: 0.48
 };
 
@@ -133,6 +141,10 @@ export function createGameSfx() {
                 ['stun', stunUrl],
                 ['dog_stun', dogStunUrl],
                 ['skill_hit', skillHitUrl],
+                ['bubble_pop', bubblePopUrl],
+                ['shield', shieldUrl],
+                ['shield_break', shieldBreakUrl],
+                ['teleport', teleportUrl],
                 ...SQUEAK_URLS.map((url, i) => [`squeak_${i + 1}`, url]),
                 ...DOG_SPEAK_URLS.map((url, i) => [`dog_speak_${i + 1}`, url]),
                 ...MEOW_URLS.map((url, i) => [`meow_${i + 1}`, url]),
@@ -289,19 +301,22 @@ export function createGameSfx() {
         },
 
         playBubblePop() {
-            if (!ctx || !masterGain || !audioSettings.soundEnabled) return;
-            const t = ctx.currentTime;
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(720 + Math.random() * 220, t);
-            osc.frequency.exponentialRampToValueAtTime(160, t + 0.11);
-            gain.gain.setValueAtTime(0.0001, t);
-            gain.gain.exponentialRampToValueAtTime(0.2, t + 0.012);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
-            osc.connect(gain).connect(masterGain);
-            osc.start(t);
-            osc.stop(t + 0.16);
+            const buffer = buffers.get('bubble_pop');
+            if (!buffer) return;
+            const rate = 0.94 + Math.random() * 0.12;
+            playBuffer(buffer, VOLUMES.bubble_pop, 0, rate);
+        },
+
+        playShield() {
+            playNamed('shield');
+        },
+
+        playShieldBreak() {
+            playNamed('shield_break');
+        },
+
+        playTeleport() {
+            playNamed('teleport');
         },
 
         playLaugh() {

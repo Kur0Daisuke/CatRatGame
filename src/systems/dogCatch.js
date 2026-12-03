@@ -10,6 +10,7 @@ import {
 } from '../game/dogLines.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
+import { onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
 import { createCatCornerSpeech } from '../ui/catCornerSpeech.js';
 import { gameSfx } from './gameSfx.js';
 import {
@@ -69,10 +70,17 @@ export class DogCatchSystem {
 
         this.buildUI();
         this.bindInput();
-        onKeybindsChange(() => {
+        const refreshSkillKey = () => {
             const key = this.qteLabelEl?.querySelector('.pounce-qte-key');
-            if (key && !document.body.classList.contains('touch-ui')) key.textContent = bindLabel(getBind('skill'));
-        });
+            if (key) key.textContent = this.skillKeyLabel();
+        };
+        onKeybindsChange(refreshSkillKey);
+        onInputDeviceChange(refreshSkillKey);
+    }
+
+    skillKeyLabel() {
+        if (usingGamepad()) return 'A';
+        return document.body.classList.contains('touch-ui') ? 'TAP' : bindLabel(getBind('skill'));
     }
 
     isActive() {
@@ -87,7 +95,7 @@ export class DogCatchSystem {
         this.overlayEl = document.createElement('div');
         this.overlayEl.className = 'pounce-qte-overlay';
         this.overlayEl.hidden = true;
-        const skillKey = document.body.classList.contains('touch-ui') ? 'TAP' : bindLabel(getBind('skill'));
+        const skillKey = this.skillKeyLabel();
         this.overlayEl.innerHTML = `
             <div class="pounce-qte">
                 <div class="pounce-qte-label">Press <kbd class="pounce-qte-key">${skillKey}</kbd> in the zone</div>
@@ -148,6 +156,7 @@ export class DogCatchSystem {
         if (dog.state === 'stunned' || dog.state === 'recover' || dog.state === 'caught') return false;
         if (dog.catchImmunity > 0) return false;
         if (player.isStunned || player.isRecovering || player.isLocked || player.leapActive) return false;
+        if (player.invisible) return false;
         if (this.isPounceActive()) return false;
         const dx = player.container.position.x - dog.container.position.x;
         const dz = player.container.position.z - dog.container.position.z;
@@ -195,9 +204,8 @@ export class DogCatchSystem {
         if (!cfg) return;
         initSkillQteRound(this, cfg);
         if (this.qteLabelEl) {
-            const arrow = this.qteDirection > 0 ? '→' : '←';
             this.qteLabelEl.innerHTML =
-                `press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
+                `press <kbd class="pounce-qte-key">${this.skillKeyLabel()}</kbd> in the zone`;
         }
         this.applyQteVisuals();
     }
