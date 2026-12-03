@@ -44,6 +44,20 @@ import { createCatTips } from './ui/catTips.js';
 import { createGameMusic } from './systems/gameMusic.js';
 import { gameSfx } from './systems/gameSfx.js';
 import { createPowerups } from './systems/powerups.js';
+import {
+    beginHunt,
+    endHunt,
+    noteBubbleStun,
+    noteBushPounce,
+    noteCatch,
+    noteDogEscape,
+    noteInvulnSave,
+    noteMiss,
+    noteShieldSave,
+    noteTeleport,
+    noteWin,
+    tick as tickAchievements
+} from './systems/achievements.js';
 
 bindVisualViewportLayout();
 
@@ -185,6 +199,7 @@ function refillRats() {
 }
 
 function startDrop() {
+    endHunt();
     void gameMusic.unlock();
     void gameSfx.unlock();
     gameSfx.resetEnvironment();
@@ -217,6 +232,7 @@ function startDrop() {
 }
 
 function returnToMenu() {
+    endHunt();
     gameMusic.onMenu();
     gameSfx.resetEnvironment();
     pounce.cancelForReset();
@@ -279,9 +295,13 @@ function selectedCatLabel() {
 
 const huntSession = createHuntSession({
     getCatLabel: selectedCatLabel,
-    onEnd() {
+    onEnd(result) {
         player.setControlsBlocked(true);
         dogCatch.abort();
+        const titles = result.reason === 'win' ? noteWin(result) : endHunt();
+        if (titles.length) {
+            huntSession.appendDetail(`New achievements: ${titles.join(', ')}.`);
+        }
         void menu.refreshHighScores();
     }
 });
@@ -298,6 +318,8 @@ huntSession.setHandlers({
 });
 
 pounce.onRatEliminated = (remaining) => huntSession.setRatsRemaining(remaining);
+pounce.onRatCaught = (info) => noteCatch(info);
+pounce.onPounceLanded = (strike) => noteBushPounce(strike?.bush);
 
 const dogCatch = new DogCatchSystem({
     camera,
@@ -310,6 +332,7 @@ const dogCatch = new DogCatchSystem({
     onCatFreed: () => {
         gameSfx.stopChaseBark();
         gameMusic.onCatFreed();
+        noteDogEscape();
     }
 });
 
@@ -317,7 +340,13 @@ const powerups = createPowerups({
     scene,
     player,
     trees,
-    say: (text, seconds, opts) => dogCatch.catSpeech.say(text, seconds, opts)
+    say: (text, seconds, opts) => dogCatch.catSpeech.say(text, seconds, opts),
+    hooks: {
+        onTeleport: () => noteTeleport(),
+        onBubbleStun: () => noteBubbleStun(),
+        onInvulnSave: () => noteInvulnSave(),
+        onShieldSave: () => noteShieldSave()
+    }
 });
 dogCatch.tryBlockCatch = (dog) => powerups.tryBlockCatch(dog);
 hudStats.append(powerups.chipsEl);
@@ -329,7 +358,10 @@ const catTips = createCatTips({
     camera,
     treeClimb
 });
-pounce.onPounceMiss = (rat) => catTips.noteMiss(rat);
+pounce.onPounceMiss = (rat) => {
+    catTips.noteMiss(rat);
+    noteMiss(rat?.kind);
+};
 player.onStunned = () => catTips.noteStun();
 
 const chaseStartSpeech = dog.onHuntStart;
@@ -459,6 +491,7 @@ function animate(time) {
 
             if (!huntSession.isEnded()) {
                 huntSession.update(delta);
+                tickAchievements(delta, player.soundDecibel ?? 0, player.leapActive);
             }
 
             if (!huntSession.isEnded()) {
@@ -539,6 +572,7 @@ function animate(time) {
                     const total = rats.length;
                     pounce.setRatTotal(total);
                     huntSession.begin(total);
+                    beginHunt();
 
                 }
 

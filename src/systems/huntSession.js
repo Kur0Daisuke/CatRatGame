@@ -1,4 +1,5 @@
 import { formatHuntTime, submitScore } from './highScores.js';
+import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 
 export const START_LIVES = 9;
 export const RATS_TO_WIN = 30;
@@ -33,10 +34,11 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             <p class="eyebrow" id="hunt-end-eyebrow">HUNT OVER</p>
             <h2 id="hunt-end-title">Title</h2>
             <p class="hunt-end-detail"></p>
-            <div class="hunt-end-actions">
-                <button type="button" class="hunt-end-retry">Try again</button>
-                <button type="button" class="hunt-end-menu">Main menu</button>
+            <div class="hunt-end-actions" role="listbox" aria-label="After the hunt">
+                <button type="button" class="hunt-end-retry" role="option">Try again</button>
+                <button type="button" class="hunt-end-menu" role="option">Main menu</button>
             </div>
+            <p class="hunt-end-keys"></p>
         </div>
     `;
     document.body.appendChild(overlayEl);
@@ -46,9 +48,47 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     const detailEl = overlayEl.querySelector('.hunt-end-detail');
     const retryBtn = overlayEl.querySelector('.hunt-end-retry');
     const menuBtn = overlayEl.querySelector('.hunt-end-menu');
+    const keysEl = overlayEl.querySelector('.hunt-end-keys');
+    const choices = [retryBtn, menuBtn];
+    let choice = 0;
 
     let retryHandler = null;
     let menuHandler = null;
+
+    function syncKeyHint() {
+        if (document.body.classList.contains('touch-ui')) {
+            keysEl.hidden = true;
+            return;
+        }
+        const move = ['moveForward', 'moveLeft', 'moveBack', 'moveRight']
+            .map((id) => bindLabel(getBind(id)))
+            .join(' ');
+        keysEl.hidden = false;
+        keysEl.textContent = `${move} to move · Enter to confirm`;
+    }
+
+    function syncChoice() {
+        choices.forEach((button, index) => {
+            const selected = index === choice;
+            button.classList.toggle('is-chosen', selected);
+            button.setAttribute('aria-selected', String(selected));
+        });
+    }
+
+    function moveChoice(step) {
+        choice = (choice + step + choices.length) % choices.length;
+        syncChoice();
+        choices[choice].focus();
+    }
+
+    function openOverlay() {
+        choice = 0;
+        syncChoice();
+        syncKeyHint();
+        overlayEl.hidden = false;
+        if (document.pointerLockElement) document.exitPointerLock();
+        choices[choice].focus();
+    }
 
     retryBtn.addEventListener('click', () => {
         overlayEl.hidden = true;
@@ -58,6 +98,42 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         overlayEl.hidden = true;
         menuHandler?.();
     });
+    choices.forEach((button, index) => {
+        button.addEventListener('mouseenter', () => {
+            choice = index;
+            syncChoice();
+        });
+        button.addEventListener('focus', () => {
+            choice = index;
+            syncChoice();
+        });
+    });
+    onKeybindsChange(syncKeyHint);
+
+    window.addEventListener('keydown', (event) => {
+        if (overlayEl.hidden || event.repeat) return;
+        const left = matchesBind('moveLeft', event) || event.code === 'ArrowLeft';
+        const right = matchesBind('moveRight', event) || event.code === 'ArrowRight';
+        const up = matchesBind('moveForward', event) || event.code === 'ArrowUp';
+        const down = matchesBind('moveBack', event) || event.code === 'ArrowDown';
+        if (left || up) {
+            event.preventDefault();
+            moveChoice(-1);
+            return;
+        }
+        if (right || down) {
+            event.preventDefault();
+            moveChoice(1);
+            return;
+        }
+        if (event.code === 'Enter' || event.code === 'NumpadEnter') {
+            event.preventDefault();
+            choices[choice].click();
+        }
+    });
+
+    syncChoice();
+    syncKeyHint();
 
     function syncHud() {
         const timeLabel = formatHuntTime(elapsed);
@@ -128,8 +204,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             eyebrowEl.textContent = 'YARD CLEARED';
             titleEl.textContent = `${RATS_TO_WIN} rats — hunt complete.`;
             detailEl.textContent = 'Saving your clear to the global board…';
-            overlayEl.hidden = false;
-            if (document.pointerLockElement) document.exitPointerLock();
+            openOverlay();
 
             try {
                 const result = await submitScore({
@@ -152,11 +227,15 @@ export function createHuntSession({ onEnd, getCatLabel }) {
                 reason === 'lives'
                     ? `You caught ${caught} of ${RATS_TO_WIN} needed (${totalRats} on the map) in ${formatHuntTime(elapsed)}.`
                     : `You caught ${caught} of ${RATS_TO_WIN} needed.`;
-            overlayEl.hidden = false;
-            if (document.pointerLockElement) document.exitPointerLock();
+            openOverlay();
         }
 
         onEnd?.({ reason, elapsed, lives, ratsRemaining, totalRats, rank });
+    }
+
+    function appendDetail(text) {
+        if (!text) return;
+        detailEl.textContent = `${detailEl.textContent} ${text}`;
     }
 
     syncHud();
@@ -177,6 +256,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             retryHandler = onRetry;
             menuHandler = onMenu;
         },
+        appendDetail,
         hideOverlay() {
             overlayEl.hidden = true;
             ended = false;

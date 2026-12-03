@@ -228,6 +228,13 @@ export class PounceSystem {
         this.state = 'leaping';
         this.elapsed = 0;
         this.resolved = false;
+        this.strike = {
+            kind: rat.kind,
+            bush: this.player.bushCoverActive === true,
+            speed: (this.player.speedBoostMul || 1) > 1.01,
+            warning: rat.isWarning === true,
+            chatting: rat.conversationId != null || rat.state === 'CHATTING'
+        };
         this.hidePrompt();
         interruptRatConversation(rat);
         onCatAttacksRat(rat, this.player.container.position, this.rats);
@@ -307,6 +314,7 @@ export class PounceSystem {
 
     beginQte() {
         const rat = this.targetRat;
+        this.onPounceLanded?.(this.strike);
         this.state = 'qte';
         this.resolved = false;
         this.qteConfig = this.buildQteConfig(rat);
@@ -403,8 +411,17 @@ export class PounceSystem {
         this.eatVfx?.spawnFromRat(rat);
         const index = this.rats.indexOf(rat);
         if (index >= 0) this.rats.splice(index, 1);
+        const strike = this.strike || {};
+        const kind = rat.kind;
         rat.dispose();
         this.onRatEliminated?.(this.rats.length);
+        this.onRatCaught?.({
+            kind,
+            bush: strike.bush === true,
+            speed: strike.speed === true || (this.player.speedBoostMul || 1) > 1.01,
+            warning: strike.warning === true,
+            chatting: strike.chatting === true
+        });
     }
 
     setRatTotal(total) {
@@ -531,6 +548,7 @@ export class PounceSystem {
         this.qteRound = 1;
         this.qteRoundsTotal = 1;
         this.overlayEl.hidden = true;
+        this.strike = null;
         this.player.endPounce();
         if (relock) this.relockPointer();
     }

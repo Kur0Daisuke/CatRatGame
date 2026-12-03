@@ -7,8 +7,9 @@ import { controlsBlurb, matchesBind, onKeybindsChange } from '../core/keybinds.j
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
+import { achievementSummary, onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 
-const POPUPS = ['leaderboard', 'settings', 'about', 'exit'];
+const POPUPS = ['leaderboard', 'achievements', 'settings', 'about', 'exit'];
 
 export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
@@ -42,6 +43,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
                     Start<span class="menu-item-arrow" aria-hidden="true">▶</span>
                 </button>
                 <button type="button" class="menu-item" data-menu="leaderboard">Leaderboard</button>
+                <button type="button" class="menu-item" data-menu="achievements">Achievements <span class="menu-ach-count"></span></button>
                 <button type="button" class="menu-item" data-menu="settings">Settings</button>
                 <button type="button" class="menu-item" data-menu="about">About</button>
                 <button type="button" class="menu-item" data-menu="exit">Exit</button>
@@ -67,6 +69,15 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
                 <h2 id="board-leaderboard-title">Fastest clears</h2>
                 <div class="high-scores-body wood-body"></div>
                 <p class="wood-foot">Timer starts when you land. Fastest clears with more lives rank higher.</p>
+            </div>
+        </div>
+        <div class="menu-popup" hidden data-popup="achievements">
+            <div class="wood-board wood-board--wide" role="dialog" aria-modal="true" aria-labelledby="board-achievements-title">
+                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
+                <p class="wood-kicker">Scratch marks</p>
+                <h2 id="board-achievements-title">Achievements</h2>
+                <div class="achievements-body wood-body"></div>
+                <p class="wood-foot">Kept in this browser. A hunt has to be underway for new ones to count.</p>
             </div>
         </div>
         <div class="menu-popup" hidden data-popup="settings">
@@ -158,6 +169,15 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
     const wireToggle = root.querySelector('#menu-wireframe-toggle');
     const tutorialToggle = root.querySelector('#menu-tutorial-toggle');
     const chatterToggle = root.querySelector('#menu-chatter-toggle');
+
+    const achCount = root.querySelector('.menu-ach-count');
+    const achBody = root.querySelector('.achievements-body');
+    function refreshAchievements() {
+        if (achCount) achCount.textContent = achievementSummary();
+        if (achBody) achBody.innerHTML = renderAchievementsHtml();
+    }
+    refreshAchievements();
+    onAchievementsChange(refreshAchievements);
 
     async function refreshHighScores() {
         if (!scoresBody) return;
@@ -468,6 +488,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
         const dialog = root.querySelector(`[data-popup="${name}"] .wood-board`);
         dialog?.querySelector('.wood-close')?.focus();
         if (name === 'leaderboard') void refreshHighScores();
+        if (name === 'achievements') refreshAchievements();
         if (name === 'settings') {
             menuSettingsTabs.show('general');
             tutorialToggle.checked = catVoiceSettings.tutorials;

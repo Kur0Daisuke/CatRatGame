@@ -1,0 +1,255 @@
+import { dbToMeterFill } from './catSound.js';
+
+const STORAGE_KEY = 'catrat-achievements';
+const LOUD_FILL = 0.65;
+const FAST_CLEAR_SECONDS = 180;
+const TELEPORT_CATCH_SECONDS = 10;
+
+export const ACHIEVEMENTS = [
+    { id: 'first-bite', name: 'First Bite', detail: 'Catch your first rat.' },
+    { id: 'garden-asked', name: 'The Garden Asked Nicely', detail: 'Clear a hunt.' },
+    { id: 'nine-lives', name: 'Nine Lives, All of Them', detail: 'Win without losing a life.' },
+    { id: 'still-hungry', name: 'Still Hungry', detail: 'Win with one heart left.' },
+    { id: 'fast-paws', name: 'Fast Paws', detail: 'Win in under 3 minutes.' },
+    { id: 'restaurant', name: 'Restaurant Opening', detail: 'Catch 100 rats.', goal: 100, stat: 'catches' },
+    { id: 'quiet-smug', name: 'Quiet and Smug', detail: 'Catch 5 rats in one hunt without the sound meter going loud.', goal: 5, stat: 'bestQuiet' },
+    { id: 'bush-look', name: 'Bush Look', detail: 'Land 5 pounces that start from inside a bush.', goal: 5, stat: 'bushPounces' },
+    { id: 'never-saw', name: 'They Never Saw It', detail: 'Catch a rat while the speed bubble is active.' },
+    { id: 'feint', name: 'Feint', detail: 'Miss a skill check, then catch that same kind of rat on the next try.' },
+    { id: 'easy-snack', name: 'Easy Snack', detail: 'Catch a dumb rat.' },
+    { id: 'snitch', name: 'Snitch', detail: 'Catch a scout while it is still warning the others.' },
+    { id: 'three-rounds', name: 'Three Rounds of Teeth', detail: 'Catch a pouncer.' },
+    { id: 'full-menu', name: 'Full Menu', detail: 'Catch a dumb rat, a scout, and a pouncer in the same hunt.' },
+    { id: 'interrupted', name: 'Interrupted', detail: 'Pounce a rat that is mid-conversation.' },
+    { id: 'dog-can-wait', name: 'The Dog Can Wait', detail: 'Escape a dog grab by clearing every skill check.' },
+    { id: 'one-free-save', name: 'One Free Save', detail: 'Block a dog bite with a shield bubble.' },
+    { id: 'act-smug', name: 'Act Smug', detail: 'Let invincibility shrug off a dog grab.' },
+    { id: 'where-did', name: 'Where Did the Garden Go?', detail: 'Catch a rat within 10 seconds of a teleport bubble.' },
+    { id: 'stars', name: 'Stars', detail: 'Get stunned by a bubble and still clear the hunt.' }
+];
+
+const listeners = new Set();
+
+function emptySave() {
+    return { unlocked: {}, catches: 0, bushPounces: 0, bestQuiet: 0 };
+}
+
+function load() {
+    try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (!data || typeof data !== 'object') return emptySave();
+        return {
+            unlocked: data.unlocked && typeof data.unlocked === 'object' ? data.unlocked : {},
+            catches: Number(data.catches) || 0,
+            bushPounces: Number(data.bushPounces) || 0,
+            bestQuiet: Number(data.bestQuiet) || 0
+        };
+    } catch {
+        return emptySave();
+    }
+}
+
+const save = load();
+
+let huntOpen = false;
+let loudBroken = false;
+let quietCatches = 0;
+let bubbleStunned = false;
+let teleportLeft = 0;
+let feintKind = null;
+const kinds = new Set();
+
+let toastEl = null;
+let toastTimer = 0;
+const toastQueue = [];
+
+function persist() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+    } catch {
+        /* private mode */
+    }
+    listeners.forEach((fn) => fn());
+}
+
+function escapeHtml(value) {
+    return String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+}
+
+function ensureToast() {
+    if (toastEl || typeof document === 'undefined') return toastEl;
+    toastEl = document.createElement('div');
+    toastEl.className = 'achievement-toast';
+    toastEl.hidden = true;
+    toastEl.setAttribute('role', 'status');
+    document.body.appendChild(toastEl);
+    return toastEl;
+}
+
+function pumpToast() {
+    const el = ensureToast();
+    if (!el || toastTimer || !toastQueue.length) return;
+    const title = toastQueue.shift();
+    el.hidden = false;
+    el.innerHTML = `<span class="achievement-toast-kicker">Achievement</span><span class="achievement-toast-name">${escapeHtml(title)}</span>`;
+    toastTimer = window.setTimeout(() => {
+        toastTimer = 0;
+        if (!toastQueue.length) el.hidden = true;
+        pumpToast();
+    }, 2400);
+}
+
+function unlock(id) {
+    if (save.unlocked[id]) return null;
+    const def = ACHIEVEMENTS.find((entry) => entry.id === id);
+    if (!def) return null;
+    save.unlocked[id] = Date.now();
+    persist();
+    toastQueue.push(def.name);
+    pumpToast();
+    return def.name;
+}
+
+function grant(titles, id) {
+    const name = unlock(id);
+    if (name) titles.push(name);
+}
+
+export function onAchievementsChange(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+export function achievementSummary() {
+    const done = Object.keys(save.unlocked).length;
+    return `${done}/${ACHIEVEMENTS.length}`;
+}
+
+export function renderAchievementsHtml() {
+    const done = Object.keys(save.unlocked).length;
+    const rows = ACHIEVEMENTS.map((entry) => {
+        const got = Boolean(save.unlocked[entry.id]);
+        const progress = !got && entry.goal
+            ? `<p class="ach-progress">${Math.min(save[entry.stat] || 0, entry.goal)}/${entry.goal}</p>`
+            : '';
+        return `<li class="ach-row${got ? ' is-unlocked' : ' is-locked'}">
+            <span class="ach-mark" aria-hidden="true">${got ? '★' : '○'}</span>
+            <div>
+                <p class="ach-name">${escapeHtml(entry.name)}</p>
+                <p class="ach-detail">${escapeHtml(entry.detail)}</p>
+                ${progress}
+            </div>
+        </li>`;
+    }).join('');
+    return `<p class="ach-summary">${done} of ${ACHIEVEMENTS.length}</p><ul class="ach-list">${rows}</ul>`;
+}
+
+export function beginHunt() {
+    endHunt();
+    huntOpen = true;
+    loudBroken = false;
+    quietCatches = 0;
+    bubbleStunned = false;
+    teleportLeft = 0;
+    feintKind = null;
+    kinds.clear();
+}
+
+export function endHunt() {
+    if (!huntOpen) return [];
+    huntOpen = false;
+    if (quietCatches > save.bestQuiet) {
+        save.bestQuiet = quietCatches;
+        persist();
+    }
+    quietCatches = 0;
+    feintKind = null;
+    teleportLeft = 0;
+    return [];
+}
+
+export function tick(delta, decibels, leaping) {
+    if (!huntOpen) return;
+    if (teleportLeft > 0) teleportLeft = Math.max(0, teleportLeft - delta);
+    if (!leaping && dbToMeterFill(decibels) > LOUD_FILL) loudBroken = true;
+}
+
+export function noteCatch(info) {
+    if (!huntOpen || !info?.kind) return [];
+    const titles = [];
+    save.catches += 1;
+    if (!loudBroken) {
+        quietCatches += 1;
+        if (quietCatches > save.bestQuiet) save.bestQuiet = quietCatches;
+    }
+    persist();
+
+    grant(titles, 'first-bite');
+    if (save.catches >= 100) grant(titles, 'restaurant');
+    if (!loudBroken && quietCatches >= 5) grant(titles, 'quiet-smug');
+    if (info.speed) grant(titles, 'never-saw');
+    if (feintKind && feintKind === info.kind) grant(titles, 'feint');
+    feintKind = null;
+    if (info.kind === 'dumb') grant(titles, 'easy-snack');
+    if (info.kind === 'scout' && info.warning) grant(titles, 'snitch');
+    if (info.kind === 'pouncer') grant(titles, 'three-rounds');
+    kinds.add(info.kind);
+    if (kinds.has('dumb') && kinds.has('scout') && kinds.has('pouncer')) grant(titles, 'full-menu');
+    if (info.chatting) grant(titles, 'interrupted');
+    if (teleportLeft > 0) grant(titles, 'where-did');
+    return titles;
+}
+
+export function noteBushPounce(fromBush) {
+    if (!huntOpen || !fromBush) return;
+    save.bushPounces += 1;
+    persist();
+    if (save.bushPounces >= 5) unlock('bush-look');
+}
+
+export function noteMiss(kind) {
+    if (!huntOpen || !kind) return;
+    feintKind = kind;
+}
+
+export function noteDogEscape() {
+    if (!huntOpen) return;
+    unlock('dog-can-wait');
+}
+
+export function noteShieldSave() {
+    if (!huntOpen) return;
+    unlock('one-free-save');
+}
+
+export function noteInvulnSave() {
+    if (!huntOpen) return;
+    unlock('act-smug');
+}
+
+export function noteTeleport() {
+    if (!huntOpen) return;
+    teleportLeft = TELEPORT_CATCH_SECONDS;
+}
+
+export function noteBubbleStun() {
+    if (!huntOpen) return;
+    bubbleStunned = true;
+}
+
+export function noteWin({ elapsed = 0, lives = 0 } = {}) {
+    if (!huntOpen) return [];
+    const stunned = bubbleStunned;
+    const titles = [];
+    grant(titles, 'garden-asked');
+    if (lives >= 9) grant(titles, 'nine-lives');
+    if (lives === 1) grant(titles, 'still-hungry');
+    if (elapsed < FAST_CLEAR_SECONDS) grant(titles, 'fast-paws');
+    if (stunned) grant(titles, 'stars');
+    endHunt();
+    return titles;
+}

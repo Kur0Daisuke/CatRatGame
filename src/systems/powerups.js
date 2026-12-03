@@ -120,7 +120,7 @@ function makePie(kind, label) {
  * Small soap bubbles bounce in the garden. Touching one bursts it
  * and grants a random powerup.
  */
-export function createPowerups({ scene, player, trees, say }) {
+export function createPowerups({ scene, player, trees, say, hooks = {} }) {
     const shellGeo = new THREE.SphereGeometry(BUBBLE_RADIUS, 20, 14);
     const shadowMap = makeShadowTexture();
 
@@ -370,8 +370,10 @@ export function createPowerups({ scene, player, trees, say }) {
             state.slowLeft = SLOW_SECONDS;
         } else if (kind === 'teleport') {
             teleportCat();
+            hooks.onTeleport?.();
         } else if (kind === 'stun') {
             player.stun(STUN_SECONDS);
+            hooks.onBubbleStun?.();
         }
         say?.(pick(LINES[kind]), 2.6, { meow: false });
     }
@@ -655,12 +657,16 @@ export function createPowerups({ scene, player, trees, say }) {
         /** Returns true when the dog's grab is blocked. */
         tryBlockCatch(dog) {
             if (!dog || !player?.isDeployed) return false;
-            if (state.invulnLeft > 0) return true;
+            if (state.invulnLeft > 0) {
+                hooks.onInvulnSave?.();
+                return true;
+            }
             if (!state.shield) return false;
             state.shield = false;
             repelDog(dog);
             gameSfx.playBubblePop();
             say?.('The bubble took that bite.', 2.4, { meow: false });
+            hooks.onShieldSave?.();
             return true;
         },
 

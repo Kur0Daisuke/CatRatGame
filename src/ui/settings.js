@@ -2,6 +2,7 @@ import { debugSettings, onWireframesChange, setWireframesVisible } from '../core
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
+import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 
 export function createSettings({ rats, onChange, onRestart, onMenu }) {
     const touch = document.body.classList.contains('touch-ui');
@@ -20,6 +21,7 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         <div class="settings-tabs" role="tablist" aria-label="Settings sections">
             <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
             <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls">Controls</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="achievements">Achievements</button>
         </div>
         <div class="settings-pane" data-settings-pane="general">
             <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> Game sound</label>
@@ -31,6 +33,9 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         </div>
         <div class="settings-pane" data-settings-pane="controls" hidden>
             <div class="settings-controls">${controls}</div>
+        </div>
+        <div class="settings-pane" data-settings-pane="achievements" hidden>
+            <div class="achievements-mount wood-body"></div>
         </div>
         <div class="settings-actions">
             <button class="resume-game wood-btn" type="button">RESUME <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
@@ -57,6 +62,7 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
             if (open) {
                 tutorialToggle.checked = catVoiceSettings.tutorials;
                 chatterToggle.checked = catVoiceSettings.chatter;
+                refreshAchievements();
                 settingsTabs.show('general');
                 previousFocus = document.activeElement;
                 if (document.pointerLockElement) document.exitPointerLock();
@@ -94,6 +100,13 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         wireframe.checked = visible;
         rats.forEach(rat => rat.setDebugVisible(visible));
     });
+
+    const achMount = root.querySelector('.achievements-mount');
+    function refreshAchievements() {
+        if (achMount) achMount.innerHTML = renderAchievementsHtml();
+    }
+    refreshAchievements();
+    onAchievementsChange(refreshAchievements);
 
     const tutorialToggle = root.querySelector('#tutorial-toggle');
     const chatterToggle = root.querySelector('#chatter-toggle');
