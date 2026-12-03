@@ -1,11 +1,13 @@
 import { debugSettings, onWireframesChange, setWireframesVisible } from '../core/debugSettings.js';
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
+import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
+import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 
 export function createSettings({ rats, onChange, onRestart, onMenu }) {
     const touch = document.body.classList.contains('touch-ui');
     const controls = touch
         ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold <kbd>RUN</kbd> to sprint, <kbd>SNEAK</kbd> for quiet steps</p><p><kbd>POUNCE</kbd> attacks. <kbd>TREE</kbd> climbs or hops down</p><p><kbd>TAP</kbd> in the zone for skill checks. Puddles restore stamina.</p>'
-        : '<p><kbd>W A S D</kbd> Move</p><p><kbd>SHIFT</kbd> Run <kbd>C</kbd> Sneak</p><p><kbd>E</kbd> Pounce <kbd>SPACE</kbd> Skill check</p><p>Stand in puddles to restore stamina. SPACE also slips the dog.</p>';
+        : '';
     const help = touch
         ? 'The pause button opens this menu.'
         : 'Click the garden after resuming to capture the mouse.';
@@ -15,11 +17,21 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
     root.innerHTML = `<section class="settings-panel wood-board" id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <p class="wood-kicker">Take a breather</p>
         <h2 id="settings-title">Settings</h2>
-        <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> Game sound</label>
-        <label class="wood-slider"><span>Music</span><input type="range" id="music-volume" min="0" max="100" step="1"></label>
-        <label class="wood-slider"><span>Effects</span><input type="range" id="sfx-volume" min="0" max="100" step="1"></label>
-        <label class="wood-toggle"><input type="checkbox" id="wireframe-toggle"> Show debug wireframes</label>
-        <div class="settings-controls">${controls}</div>
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+            <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls">Controls</button>
+        </div>
+        <div class="settings-pane" data-settings-pane="general">
+            <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> Game sound</label>
+            <label class="wood-slider"><span>Music</span><input type="range" id="music-volume" min="0" max="100" step="1"></label>
+            <label class="wood-slider"><span>Effects</span><input type="range" id="sfx-volume" min="0" max="100" step="1"></label>
+            <label class="wood-toggle"><input type="checkbox" id="wireframe-toggle"> Show debug wireframes</label>
+            <label class="wood-toggle"><input type="checkbox" id="tutorial-toggle"> Tutorial tips <span class="about-hint">(once each)</span></label>
+            <label class="wood-toggle"><input type="checkbox" id="chatter-toggle"> Random cat lines</label>
+        </div>
+        <div class="settings-pane" data-settings-pane="controls" hidden>
+            <div class="settings-controls">${controls}</div>
+        </div>
         <div class="settings-actions">
             <button class="resume-game wood-btn" type="button">RESUME <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
             <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="restart">RESTART HUNT</button>
@@ -28,6 +40,9 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         <p class="settings-help">${help}</p>
     </section>`;
     document.body.appendChild(root);
+    const controlsHost = root.querySelector('.settings-controls');
+    if (!touch) mountKeybindSettings(controlsHost);
+    const settingsTabs = bindSettingsTabs(root);
     const resume = root.querySelector('.resume-game');
     const soundToggle = root.querySelector('#sound-toggle');
     const musicSlider = root.querySelector('#music-volume');
@@ -40,6 +55,9 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
             root.hidden = !open;
             onChange(open);
             if (open) {
+                tutorialToggle.checked = catVoiceSettings.tutorials;
+                chatterToggle.checked = catVoiceSettings.chatter;
+                settingsTabs.show('general');
                 previousFocus = document.activeElement;
                 if (document.pointerLockElement) document.exitPointerLock();
                 resume.focus();
@@ -76,5 +94,12 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
         wireframe.checked = visible;
         rats.forEach(rat => rat.setDebugVisible(visible));
     });
+
+    const tutorialToggle = root.querySelector('#tutorial-toggle');
+    const chatterToggle = root.querySelector('#chatter-toggle');
+    tutorialToggle.checked = catVoiceSettings.tutorials;
+    chatterToggle.checked = catVoiceSettings.chatter;
+    tutorialToggle.addEventListener('change', () => setTutorialTipsEnabled(tutorialToggle.checked));
+    chatterToggle.addEventListener('change', () => setCatChatterEnabled(chatterToggle.checked));
     return settings;
 }

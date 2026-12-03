@@ -1,7 +1,20 @@
 import * as THREE from 'three';
+import { Entity } from '../core/entity.js';
 import { gameSfx } from '../systems/gameSfx.js';
+import { paintJaggedSpeech } from './jaggedSpeech.js';
 
 const _world = new THREE.Vector3();
+
+/** Rats and the dog only show a line when the cat is this close on the ground. */
+export const SPEECH_HEAR_RANGE = 8.5;
+
+export function speakerNearCat(worldPos, range = SPEECH_HEAR_RANGE) {
+    const cat = Entity.player?.entity?.container?.position;
+    if (!cat || !worldPos) return false;
+    const dx = cat.x - worldPos.x;
+    const dz = cat.z - worldPos.z;
+    return dx * dx + dz * dz <= range * range;
+}
 
 /** Short world-space line, same idea as the rat chat sprites. */
 export class SpeechBubble {
@@ -14,6 +27,17 @@ export class SpeechBubble {
         this.textures = new Map();
         this.sprite = null;
         this.timer = null;
+        this.showing = false;
+    }
+
+    isShowing() {
+        return this.showing;
+    }
+
+    syncNear() {
+        if (!this.sprite || this.voice === 'cat') return;
+        this.parent.getWorldPosition(_world);
+        this.sprite.visible = speakerNearCat(_world);
     }
 
     setHeight(y) {
@@ -21,9 +45,10 @@ export class SpeechBubble {
         if (this.sprite) this.sprite.position.y = y;
     }
 
-    say(text, seconds = 2.8) {
+    say(text, seconds = 2.8, { meow = true } = {}) {
         if (!text || !this.parent) return;
         this.hide();
+        this.showing = true;
         const material = new THREE.SpriteMaterial({
             map: this.textureFor(text),
             transparent: true,
@@ -34,12 +59,14 @@ export class SpeechBubble {
         this.sprite.position.set(0, this.y, 0);
         this.parent.add(this.sprite);
         this.parent.getWorldPosition(_world);
+        if (this.voice !== 'cat') this.sprite.visible = speakerNearCat(_world);
         if (this.voice === 'dog') gameSfx.playDogSpeak(_world);
-        else if (this.voice === 'cat') gameSfx.playMeow();
+        else if (this.voice === 'cat' && meow) gameSfx.playMeow();
         this.timer = setTimeout(() => this.hide(), seconds * 1000);
     }
 
     hide() {
+        this.showing = false;
         if (this.timer) {
             clearTimeout(this.timer);
             this.timer = null;
@@ -55,23 +82,9 @@ export class SpeechBubble {
         const cached = this.textures.get(text);
         if (cached) return cached;
         const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 128;
-        const context = canvas.getContext('2d');
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.fillStyle = this.color;
-        context.beginPath();
-        if (context.roundRect) context.roundRect(8, 18, 240, 84, 16);
-        else context.rect(8, 18, 240, 84);
-        context.fill();
-        context.strokeStyle = '#ffffff';
-        context.lineWidth = 4;
-        context.stroke();
-        context.fillStyle = '#1a120c';
-        context.font = `bold ${text.length > 28 ? 13 : 15}px Arial`;
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-        context.fillText(text, 128, 60, 220);
+        canvas.width = 512;
+        canvas.height = 256;
+        paintJaggedSpeech(canvas, text, this.color, { tail: 'bottom' });
         const texture = new THREE.CanvasTexture(canvas);
         texture.needsUpdate = true;
         this.textures.set(text, texture);

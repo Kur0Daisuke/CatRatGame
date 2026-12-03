@@ -29,7 +29,6 @@ import { StaminaVisual } from './systems/staminaVisual.js';
 import { PuddleWaveSystem } from './systems/puddleWaves.js';
 import { updateRatConversations } from './game/ratConversation.js';
 import { createBushVignette } from './ui/bushVignette.js';
-import { createBushCoverHud } from './ui/bushCoverHud.js';
 import { createBushCoverDebug } from './world/bushCoverDebug.js';
 import { Dog } from './game/dog.js';
 import { setHuntDog } from './game/huntDog.js';
@@ -41,6 +40,7 @@ import { initMobileDisplay, requestMobilePlayMode } from './ui/mobileDisplay.js'
 import { createPwaInstallPrompt } from './ui/pwaInstall.js';
 import { registerSW } from 'virtual:pwa-register';
 import { bindVisualViewportLayout, refreshVisualViewportLayout } from './ui/visualViewport.js';
+import { createCatTips } from './ui/catTips.js';
 import { createGameMusic } from './systems/gameMusic.js';
 import { gameSfx } from './systems/gameSfx.js';
 
@@ -158,8 +158,7 @@ const hudBars = document.createElement('div');
 hudBars.className = 'hud-bars';
 hud.append(hudStats, hudBars);
 
-const bushCoverHud = createBushCoverHud();
-hudStats.append(pounce.scoreEl, bushCoverHud.el, treeClimb.hudEl);
+hudStats.append(treeClimb.hudEl);
 
 const bushVignette = createBushVignette();
 const bushCoverDebug = createBushCoverDebug(scene, () => bushes);
@@ -194,6 +193,7 @@ function startDrop() {
     pounce.cancelForReset();
     treeClimb.cancelForReset();
     dogCatch.abort();
+    catTips.hide();
     huntSession.hideOverlay();
     huntSession.reset();
     if (huntStarted) refillRats();
@@ -220,6 +220,7 @@ function returnToMenu() {
     pounce.cancelForReset();
     treeClimb.cancelForReset();
     dogCatch.abort();
+    catTips.hide();
     huntSession.reset();
     huntSession.hideOverlay();
     phase = 'menu';
@@ -253,7 +254,16 @@ const menu = createMenu({
         void gameMusic.unlock();
         void gameSfx.unlock();
         startDrop();
-    }
+    },
+    onPartyStart() {
+        void gameMusic.unlock();
+        gameMusic.setMenuParty(true);
+    },
+    onPartyStop() {
+        gameMusic.setMenuParty(false);
+    },
+    getPartyTime: () => gameMusic.getPartyTime(),
+    isPartyAudible: () => gameMusic.isPartyAudible()
 });
 const pwaInstall = createPwaInstallPrompt();
 if (pwaInstall.root) {
@@ -300,6 +310,16 @@ const dogCatch = new DogCatchSystem({
     }
 });
 
+const catTips = createCatTips({
+    speech: dogCatch.catSpeech,
+    player,
+    getRats: () => rats,
+    camera,
+    treeClimb
+});
+pounce.onPounceMiss = (rat) => catTips.noteMiss(rat);
+player.onStunned = () => catTips.noteStun();
+
 const chaseStartSpeech = dog.onHuntStart;
 dog.onHuntStart = () => {
     gameMusic.onChaseStart();
@@ -307,10 +327,10 @@ dog.onHuntStart = () => {
 };
 
 hudBars.prepend(huntSession.livesEl);
-const hudGoal = document.createElement('div');
-hudGoal.className = 'hud-goal';
-hudStats.insertBefore(hudGoal, pounce.scoreEl);
-hudGoal.append(pounce.scoreEl, huntSession.timerEl);
+const hudTop = document.createElement('div');
+hudTop.className = 'hud-top';
+document.body.appendChild(hudTop);
+hudTop.append(pounce.scoreEl, huntSession.timerEl);
 
 function applyLook(dx, dy, sensitivity) {
     if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || huntSession.isEnded()) return;
@@ -450,9 +470,9 @@ function animate(time) {
 
                 puddleWaves.update(delta, player, rats);
 
-                bushCoverHud.update(player);
                 bushVignette.update(player, delta, phase === 'playing' && !settings.isOpen);
                 bushCoverDebug.update();
+                catTips.update(delta, pounce.isActive() || dogCatch.isActive());
             }
 
         } else if (phase === 'dropping') {

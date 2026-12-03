@@ -7,6 +7,7 @@ import { computeCatSourceDecibels } from '../systems/catSound.js';
 import { findPuddleAtPosition } from '../world/puddles.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
 import { gameSfx } from '../systems/gameSfx.js';
+import { codeMatchesBind, getBind, onKeybindsChange } from '../core/keybinds.js';
 
 export const CAT_MODELS = [
     { id: 'original', label: 'Original', url: '/car.glb', swatch: '#75695d' },
@@ -161,6 +162,7 @@ export class Player {
         this.sneakHeld = false;
         this.touchRun = false;
         this.touchSneak = false;
+        this.applyHeldMovement();
     }
 
     setTouchRun(held) {
@@ -182,37 +184,55 @@ export class Player {
         this.walkDirectionZ = z;
     }
 
-    isSneakKey(event) {
-        return event.code === 'KeyC' && !event.ctrlKey && !event.metaKey && !event.altKey;
+    heldKeys = new Set();
+
+    heldHas(actionId) {
+        const bind = getBind(actionId);
+        for (const code of this.heldKeys) {
+            if (codeMatchesBind(bind, code)) return true;
+        }
+        return false;
+    }
+
+    applyHeldMovement() {
+        const blocked = this.controlsBlocked || this.isStunned || this.isRecovering || this.isLocked || this.leapActive;
+        if (blocked) {
+            this.walkDirectionX = 0;
+            this.walkDirectionZ = 0;
+            this.shiftHeld = false;
+            this.sneakHeld = false;
+            return;
+        }
+        let x = 0;
+        let z = 0;
+        if (this.heldHas('moveLeft')) x -= 1;
+        if (this.heldHas('moveRight')) x += 1;
+        if (this.heldHas('moveForward')) z -= 1;
+        if (this.heldHas('moveBack')) z += 1;
+        this.walkDirectionX = x;
+        this.walkDirectionZ = z;
+        this.shiftHeld = this.heldHas('run');
+        this.sneakHeld = this.heldHas('sneak');
     }
 
     initControls() {
         window.addEventListener('keydown', (e) => {
-            if (this.controlsBlocked) return;
-            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftHeld = true;
-            if (this.isSneakKey(e)) {
-                this.sneakHeld = true;
-                if (this.isDeployed) e.preventDefault();
-            }
-            if (this.isStunned || this.isRecovering || this.isLocked) return;
-            switch(e.key) {
-                case "d": this.walkDirectionX = 1; break;
-                case "a": this.walkDirectionX = -1; break;
-                case "w": this.walkDirectionZ = -1; break;
-                case "s": this.walkDirectionZ = 1; break;
-            }
+            this.heldKeys.add(e.code);
+            if (this.isDeployed && (this.heldHas('sneak') || this.heldHas('run'))) e.preventDefault();
+            this.applyHeldMovement();
         });
 
         window.addEventListener('keyup', (e) => {
-            if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.shiftHeld = false;
-            if (e.code === 'KeyC') this.sneakHeld = false;
-            switch(e.key) {
-                case "d":
-                case "a": this.walkDirectionX = 0; break;
-                case "w":
-                case "s": this.walkDirectionZ = 0; break;
-            }
+            this.heldKeys.delete(e.code);
+            this.applyHeldMovement();
         });
+
+        window.addEventListener('blur', () => {
+            this.heldKeys.clear();
+            this.applyHeldMovement();
+        });
+
+        onKeybindsChange(() => this.applyHeldMovement());
     }
 
     stun(duration = 1.5) {
@@ -225,6 +245,7 @@ export class Player {
             this.walkDirectionX = 0;
             this.walkDirectionZ = 0;
             gameSfx.playStun();
+            this.onStunned?.();
         }
     }
 

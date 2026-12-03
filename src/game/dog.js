@@ -207,6 +207,7 @@ export class Dog {
     }
 
     update(delta, player, rats = []) {
+        this.speech.syncNear();
         this.worldTime += delta;
         if (this.catchImmunity > 0) this.catchImmunity = Math.max(0, this.catchImmunity - delta);
         if (this.greetCooldown > 0) this.greetCooldown = Math.max(0, this.greetCooldown - delta);

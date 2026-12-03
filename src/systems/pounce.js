@@ -4,6 +4,7 @@ import { triggerKillPanic } from '../game/ratKillPanic.js';
 import { interruptRatConversation } from '../game/ratConversation.js';
 import { onCatAttacksRat } from '../game/ratCouncilResponse.js';
 import { RATS_TO_WIN } from './huntSession.js';
+import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { gameSfx } from './gameSfx.js';
 import {
     applySkillQteVisuals,
@@ -69,6 +70,20 @@ export class PounceSystem {
         this.promptTarget = null;
         this.buildUI();
         this.bindInput();
+        onKeybindsChange(() => this.refreshPromptKeys());
+    }
+
+    promptKeyLabel() {
+        return document.body.classList.contains('touch-ui') ? 'GO' : bindLabel(getBind('pounce'));
+    }
+
+    skillKeyLabel() {
+        return document.body.classList.contains('touch-ui') ? 'TAP' : bindLabel(getBind('skill'));
+    }
+
+    refreshPromptKeys() {
+        const key = this.qteLabelEl?.querySelector('.pounce-qte-key');
+        if (key) key.textContent = this.skillKeyLabel();
     }
 
     isActive() {
@@ -82,19 +97,20 @@ export class PounceSystem {
     buildUI() {
         this.scoreEl = document.createElement('div');
         this.scoreEl.className = 'pounce-score hud-stat--goal';
-        this.scoreEl.textContent = 'Rats 0 / 0';
+        this.scoreEl.textContent = `0/${RATS_TO_WIN}`;
+        this.scoreEl.setAttribute('aria-label', `Rats 0 of ${RATS_TO_WIN}`);
         document.body.appendChild(this.scoreEl);
 
         this.promptEl = document.createElement('div');
         this.promptEl.className = 'pounce-prompt';
-        this.promptEl.innerHTML = '<span class="pounce-prompt-key">E</span>';
+        this.promptEl.innerHTML = `<span class="pounce-prompt-key">${this.promptKeyLabel()}</span>`;
         this.promptEl.hidden = true;
         document.body.appendChild(this.promptEl);
 
         this.overlayEl = document.createElement('div');
         this.overlayEl.className = 'pounce-qte-overlay';
         this.overlayEl.hidden = true;
-        const skillKey = document.body.classList.contains('touch-ui') ? 'TAP' : 'SPACE';
+        const skillKey = this.skillKeyLabel();
         this.overlayEl.innerHTML = `
             <div class="pounce-qte">
                 <div class="pounce-qte-label">Press <kbd class="pounce-qte-key">${skillKey}</kbd> in the zone</div>
@@ -133,12 +149,12 @@ export class PounceSystem {
         window.addEventListener('keydown', (event) => {
             if (event.repeat) return;
 
-            if (event.code === 'Space' && this.submitSkill()) {
+            if (matchesBind('skill', event) && this.submitSkill()) {
                 event.preventDefault();
                 return;
             }
 
-            if (event.code !== 'KeyE') return;
+            if (!matchesBind('pounce', event)) return;
             this.requestPounce();
         });
 
@@ -308,10 +324,8 @@ export class PounceSystem {
         if (!cfg) return;
         initSkillQteRound(this, cfg);
         if (this.qteLabelEl) {
-            const kindLabel = this.targetRat?.kind ? ` · ${this.targetRat.kind}` : '';
-            const arrow = this.qteDirection > 0 ? '→' : '←';
             this.qteLabelEl.innerHTML =
-                `Round ${this.qteRound}/${this.qteRoundsTotal}${kindLabel} ${arrow} — press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
+                `press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
         }
         this.applyQteVisuals();
     }
@@ -377,6 +391,8 @@ export class PounceSystem {
             rat.releaseAndFlee(this.player.container.position);
         }
         this.showToast('Missed the skill check!', 'fail');
+        gameSfx.playLaugh();
+        this.onPounceMiss?.(rat);
         this.returnToIdle(true);
     }
 
@@ -395,8 +411,8 @@ export class PounceSystem {
     }
 
     syncScoreLabel() {
-        const total = this.ratTotal || this.rats.length + this.score;
-        this.scoreEl.textContent = `Rats ${this.score} / ${total} · ${RATS_TO_WIN} to win`;
+        this.scoreEl.textContent = `${this.score}/${RATS_TO_WIN}`;
+        this.scoreEl.setAttribute('aria-label', `Rats ${this.score} of ${RATS_TO_WIN}`);
     }
 
     updatePounceCamera(delta, rat) {
@@ -469,7 +485,7 @@ export class PounceSystem {
         this.promptEl.classList.toggle('pounce-prompt-sneak', sneaking);
         const pct = Math.round((this.promptCharge / POUNCE_ARM_DELAY) * 100);
         if (ready) {
-            const promptKey = document.body.classList.contains('touch-ui') ? 'GO' : 'E';
+            const promptKey = this.promptKeyLabel();
             this.promptEl.innerHTML = `<span class="pounce-prompt-key">${promptKey}</span>`;
             this.promptEl.classList.remove('pounce-prompt-charging');
         } else {

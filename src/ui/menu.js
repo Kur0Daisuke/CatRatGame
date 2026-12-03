@@ -3,14 +3,18 @@ import * as THREE from 'three';
 import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
 import { debugSettings, onWireframesChange, setWireframesVisible } from '../core/debugSettings.js';
+import { controlsBlurb, matchesBind, onKeybindsChange } from '../core/keybinds.js';
+import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
+import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
+import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
 
 const POPUPS = ['leaderboard', 'settings', 'about', 'exit'];
 
-export function createMenu({ player, onStart, onExit }) {
+export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
     const controlsHint = touch
         ? 'Stick to move · drag to look · RUN · SNEAK · POUNCE · TREE · TAP skill checks'
-        : 'WASD move · SHIFT run · C sneak · E pounce · F tree · SPACE skill check · ESC pause';
+        : controlsBlurb();
 
     const root = document.createElement('main');
     root.className = 'main-menu';
@@ -21,10 +25,17 @@ export function createMenu({ player, onStart, onExit }) {
             </filter>
         </svg>
         <div class="menu-grain" aria-hidden="true"></div>
+        <div class="menu-disco" hidden aria-hidden="true">
+            <span class="disco-spot"></span>
+            <span class="disco-spot"></span>
+            <span class="disco-spot"></span>
+            <span class="disco-spot"></span>
+            <span class="disco-flash"></span>
+        </div>
         <aside class="menu-rail">
             <h1 class="menu-title" id="menu-title">
-                <span class="menu-title-main">Cats</span>
-                <span class="menu-title-sub">&amp; Rats</span>
+                <span class="menu-title-main">Gato</span>
+                <span class="menu-title-sub">Rato</span>
             </h1>
             <nav class="menu-nav" aria-label="Main menu">
                 <button type="button" class="menu-item is-active" data-menu="start" disabled>
@@ -63,14 +74,24 @@ export function createMenu({ player, onStart, onExit }) {
                 <button type="button" class="wood-close" data-close aria-label="Close">×</button>
                 <p class="wood-kicker">Take a breather</p>
                 <h2 id="board-settings-title">Settings</h2>
-                <label class="wood-toggle"><input type="checkbox" id="menu-sound-toggle"> Game sound</label>
-                <label class="wood-slider"><span>Music</span><input type="range" id="menu-music-volume" min="0" max="100" step="1"></label>
-                <label class="wood-slider"><span>Effects</span><input type="range" id="menu-sfx-volume" min="0" max="100" step="1"></label>
-                <label class="wood-toggle"><input type="checkbox" id="menu-wireframe-toggle"> Debug wireframes</label>
-                <div class="wood-controls">${touch
-                    ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold RUN to sprint, SNEAK for quiet steps.</p><p>POUNCE attacks. TREE climbs. TAP the skill checks.</p>'
-                    : '<p><kbd>W A S D</kbd> move · <kbd>SHIFT</kbd> run · <kbd>C</kbd> sneak</p><p><kbd>E</kbd> pounce · <kbd>F</kbd> tree · <kbd>SPACE</kbd> skill check</p><p>Puddles restore stamina. <kbd>ESC</kbd> pauses the hunt.</p>'
-                }</div>
+                <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+                    <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
+                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls">Controls</button>
+                </div>
+                <div class="settings-pane" data-settings-pane="general">
+                    <label class="wood-toggle"><input type="checkbox" id="menu-sound-toggle"> Game sound</label>
+                    <label class="wood-slider"><span>Music</span><input type="range" id="menu-music-volume" min="0" max="100" step="1"></label>
+                    <label class="wood-slider"><span>Effects</span><input type="range" id="menu-sfx-volume" min="0" max="100" step="1"></label>
+                    <label class="wood-toggle"><input type="checkbox" id="menu-wireframe-toggle"> Debug wireframes</label>
+                    <label class="wood-toggle"><input type="checkbox" id="menu-tutorial-toggle"> Tutorial tips <span class="about-hint">(once each)</span></label>
+                    <label class="wood-toggle"><input type="checkbox" id="menu-chatter-toggle"> Random cat lines</label>
+                </div>
+                <div class="settings-pane" data-settings-pane="controls" hidden>
+                    <div class="wood-controls">${touch
+                        ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold RUN to sprint, SNEAK for quiet steps.</p><p>POUNCE attacks. TREE climbs. TAP the skill checks.</p>'
+                        : ''
+                    }</div>
+                </div>
             </div>
         </div>
         <div class="menu-popup" hidden data-popup="about">
@@ -79,7 +100,7 @@ export function createMenu({ player, onStart, onExit }) {
                 <p class="wood-kicker">The garden is alive</p>
                 <h2 id="board-about-title">About</h2>
                 <div class="wood-body about-copy">
-                    <p>Cats &amp; Rats is a stealth hunt in a backyard garden. Catch 30 of the 50 rats before the dog spends your nine lives. You drop in from the sky. After that, it is paws, patience, and a little chaos.</p>
+                    <p>GatoRato is a stealth hunt in a backyard garden. Catch 30 of the 50 rats before the dog spends your nine lives. You drop in from the sky. After that, it is paws, patience, and a little chaos.</p>
                     <p>This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
                     <h3>Credits</h3>
                     <ul>
@@ -116,6 +137,14 @@ export function createMenu({ player, onStart, onExit }) {
         </div>
     `;
     document.body.appendChild(root);
+    const menuSettingsTabs = bindSettingsTabs(root.querySelector('[data-popup="settings"]'));
+    if (!touch) {
+        mountKeybindSettings(root.querySelector('.wood-controls'));
+        onKeybindsChange(() => {
+            const hint = root.querySelector('.about-hint');
+            if (hint) hint.textContent = controlsBlurb();
+        });
+    }
 
     const scoresBody = root.querySelector('.high-scores-body');
     const startBtn = root.querySelector('[data-menu="start"]');
@@ -127,6 +156,8 @@ export function createMenu({ player, onStart, onExit }) {
     const musicSlider = root.querySelector('#menu-music-volume');
     const sfxSlider = root.querySelector('#menu-sfx-volume');
     const wireToggle = root.querySelector('#menu-wireframe-toggle');
+    const tutorialToggle = root.querySelector('#menu-tutorial-toggle');
+    const chatterToggle = root.querySelector('#menu-chatter-toggle');
 
     async function refreshHighScores() {
         if (!scoresBody) return;
@@ -136,8 +167,15 @@ export function createMenu({ player, onStart, onExit }) {
     }
     void refreshHighScores();
 
+    const discoEl = root.querySelector('.menu-disco');
+    const discoSpots = [...discoEl.querySelectorAll('.disco-spot')];
+    const discoFlash = discoEl.querySelector('.disco-flash');
+    const titleMain = root.querySelector('.menu-title-main');
+    const titleSub = root.querySelector('.menu-title-sub');
+
     const preview = new THREE.Scene();
-    preview.add(new THREE.HemisphereLight(0xfff1e0, 0x3a2418, 1.15));
+    const hemi = new THREE.HemisphereLight(0xfff1e0, 0x3a2418, 1.15);
+    preview.add(hemi);
     const key = new THREE.DirectionalLight(0xffe6c4, 3.2);
     key.position.set(2.8, 5.6, 3.1);
     key.castShadow = true;
@@ -201,7 +239,156 @@ export function createMenu({ player, onStart, onExit }) {
     });
     resize.observe(root.querySelector('.cat-preview'));
 
+    const restLight = {
+        hemiSky: hemi.color.getHex(),
+        hemiGround: hemi.groundColor.getHex(),
+        key: key.color.getHex(),
+        fill: fill.color.getHex(),
+        rim: rim.color.getHex(),
+        bounce: bounce.color.getHex()
+    };
+
     let model;
+    let modelRestY = 0;
+    let spinPresses = 0;
+    let spinVel = 0;
+    const heldSpin = { left: false, right: false };
+    let party = false;
+    let partyDir = 1;
+    let partyTime = 0;
+
+    function spinInputAllowed() {
+        if (root.hidden || exitScreen.hidden === false || isPopupOpen()) return false;
+        return true;
+    }
+
+    function restorePreviewLights() {
+        hemi.color.setHex(restLight.hemiSky);
+        hemi.groundColor.setHex(restLight.hemiGround);
+        key.color.setHex(restLight.key);
+        fill.color.setHex(restLight.fill);
+        rim.color.setHex(restLight.rim);
+        bounce.color.setHex(restLight.bounce);
+        hemi.intensity = 1.15;
+        key.intensity = 3.2;
+    }
+
+    function paintDisco(frame) {
+        discoSpots.forEach((spot, index) => {
+            const phase = partyTime * (0.7 + index * 0.21) + index * 1.35;
+            const x = 50 + Math.sin(phase) * 34 + Math.sin(phase * 2.1) * 8;
+            const y = 48 + Math.cos(phase * 0.82 + index) * 28;
+            const blink = Math.sin(partyTime * 10 * frame.flicker + index * 1.7) > 0.08 ? 1 : 0.18;
+            spot.style.left = `${x}%`;
+            spot.style.top = `${y}%`;
+            spot.style.background = discoColor(partyTime, index * 1.6);
+            spot.style.opacity = String(Math.min(0.58, frame.energy * blink * 0.55));
+        });
+        const flash = discoColor(partyTime, 1);
+        discoFlash.style.opacity = String(frame.kick * frame.energy * 0.62);
+        discoFlash.style.background = `radial-gradient(circle at 50% 40%, ${flash}, transparent 58%)`;
+        if (frame.energy > 0.42) {
+            const main = discoColor(partyTime, 0);
+            const sub = discoColor(partyTime, 2);
+            titleMain.style.color = main;
+            titleSub.style.color = sub;
+            titleMain.style.textShadow = `0 0 16px ${main}`;
+            titleSub.style.textShadow = `0 0 12px ${sub}`;
+        } else {
+            titleMain.style.color = '';
+            titleSub.style.color = '';
+            titleMain.style.textShadow = '';
+            titleSub.style.textShadow = '';
+        }
+        key.color.set(discoColor(partyTime, 0));
+        fill.color.set(discoColor(partyTime, 2));
+        rim.color.set(discoColor(partyTime, 3));
+        bounce.color.set(discoColor(partyTime, 4));
+        hemi.color.set(discoColor(partyTime, 1));
+        hemi.groundColor.set(discoColor(partyTime, 5));
+        hemi.intensity = 1.2 + frame.kick * 0.9;
+        key.intensity = 3.2 + frame.kick * frame.energy * 2.6;
+        if (!framedSpan) return;
+        const hop = frame.kick * framedSpan * 0.018;
+        camera.position.set(framedSpan * 0.04, framedSpan * 0.28 + hop, framedSpan * 1.32);
+        camera.lookAt(0, hop * 0.3, 0);
+        camera.rotateX(THREE.MathUtils.degToRad(camera.fov) * 0.18);
+    }
+
+    function clearDiscoLook() {
+        discoEl.hidden = true;
+        root.classList.remove('is-disco');
+        discoFlash.style.opacity = '0';
+        titleMain.style.color = '';
+        titleSub.style.color = '';
+        titleMain.style.textShadow = '';
+        titleSub.style.textShadow = '';
+        restorePreviewLights();
+        frameCatCamera();
+    }
+
+    function stopParty() {
+        const wasParty = party;
+        party = false;
+        partyTime = 0;
+        spinPresses = 0;
+        spinVel = 0;
+        heldSpin.left = false;
+        heldSpin.right = false;
+        if (model) {
+            model.rotation.x = 0;
+            model.rotation.z = 0;
+            model.position.y = modelRestY;
+        }
+        clearDiscoLook();
+        if (wasParty) onPartyStop?.();
+        if (status && player.carModel) status.textContent = '';
+    }
+
+    function startParty(direction) {
+        if (party) return;
+        party = true;
+        partyDir = direction < 0 ? -1 : 1;
+        partyTime = 0;
+        spinVel = 0;
+        discoEl.hidden = false;
+        root.classList.add('is-disco');
+        status.textContent = 'Sugar high.';
+        onPartyStart?.();
+    }
+
+    function onSpinKey(event) {
+        if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+        const left = matchesBind('moveLeft', event);
+        const right = matchesBind('moveRight', event);
+        if (!left && !right) return;
+        if (!spinInputAllowed()) return;
+        event.preventDefault();
+        if (party) return;
+        const dir = left ? 1 : -1;
+        if (left) heldSpin.left = true;
+        if (right) heldSpin.right = true;
+        spinPresses += 1;
+        const kick = 1.15 * (1.13 ** (spinPresses - 1));
+        spinVel += dir * kick;
+        const cap = 2.8 + spinPresses * 1.25;
+        spinVel = Math.max(-cap, Math.min(cap, spinVel));
+        if (spinPresses >= PARTY_SPINS) startParty(Math.sign(spinVel) || dir);
+    }
+
+    function onSpinUp(event) {
+        if (matchesBind('moveLeft', event)) heldSpin.left = false;
+        if (matchesBind('moveRight', event)) heldSpin.right = false;
+    }
+
+    window.addEventListener('keydown', onSpinKey);
+    window.addEventListener('keyup', onSpinUp);
+    window.addEventListener('blur', () => {
+        heldSpin.left = false;
+        heldSpin.right = false;
+    });
+
     function showPreview() {
         if (model) preview.remove(model);
         model = player.carModel.clone(true);
@@ -223,6 +410,7 @@ export function createMenu({ player, onStart, onExit }) {
         ground.scale.setScalar(floorScale);
         disc.scale.setScalar(floorScale * 0.92);
         preview.add(model);
+        modelRestY = model.position.y;
         framedSpan = size.length();
         frameCatCamera();
     }
@@ -280,6 +468,11 @@ export function createMenu({ player, onStart, onExit }) {
         const dialog = root.querySelector(`[data-popup="${name}"] .wood-board`);
         dialog?.querySelector('.wood-close')?.focus();
         if (name === 'leaderboard') void refreshHighScores();
+        if (name === 'settings') {
+            menuSettingsTabs.show('general');
+            tutorialToggle.checked = catVoiceSettings.tutorials;
+            chatterToggle.checked = catVoiceSettings.chatter;
+        }
     }
 
     function closePopups() {
@@ -344,6 +537,10 @@ export function createMenu({ player, onStart, onExit }) {
 
     wireToggle.checked = debugSettings.showWireframes;
     wireToggle.addEventListener('change', () => setWireframesVisible(wireToggle.checked));
+    tutorialToggle.checked = catVoiceSettings.tutorials;
+    chatterToggle.checked = catVoiceSettings.chatter;
+    tutorialToggle.addEventListener('change', () => setTutorialTipsEnabled(tutorialToggle.checked));
+    chatterToggle.addEventListener('change', () => setCatChatterEnabled(chatterToggle.checked));
     onWireframesChange((visible) => { wireToggle.checked = visible; });
 
     root.addEventListener('keydown', (event) => {
@@ -372,8 +569,40 @@ export function createMenu({ player, onStart, onExit }) {
             setActiveItem(startBtn);
         },
         update(delta) {
-            if (root.hidden) return;
-            if (model) model.rotation.y += delta * 0.16;
+            if (root.hidden) {
+                if (party || spinPresses) stopParty();
+                return;
+            }
+            if (model) {
+                if (party) {
+                    const audioTime = getPartyTime?.() ?? 0;
+                    if (isPartyAudible?.() && audioTime > 0.04) partyTime = audioTime;
+                    else partyTime += delta;
+                    const frame = partyFrame(partyTime, partyDir);
+                    model.rotation.y += frame.omega * delta;
+                    model.rotation.x = THREE.MathUtils.damp(model.rotation.x, frame.tilt, 5, delta);
+                    const lean = THREE.MathUtils.clamp(-frame.omega * 0.012, -0.4, 0.4);
+                    model.rotation.z = THREE.MathUtils.damp(model.rotation.z, lean, 8, delta);
+                    model.position.y = modelRestY + frame.bob;
+                    paintDisco(frame);
+                } else {
+                    const held = (heldSpin.left ? 1 : 0) + (heldSpin.right ? -1 : 0);
+                    if (held && spinInputAllowed()) {
+                        spinVel += held * (2.4 + spinPresses * 0.9) * delta;
+                        const cap = 2.8 + Math.max(spinPresses, 1) * 1.25;
+                        spinVel = Math.max(-cap, Math.min(cap, spinVel));
+                    }
+                    if (spinPresses > 0) {
+                        spinVel *= Math.exp(-0.9 * delta);
+                        model.rotation.y += spinVel * delta;
+                        const lean = THREE.MathUtils.clamp(-spinVel * 0.04, -0.28, 0.28);
+                        model.rotation.z = THREE.MathUtils.damp(model.rotation.z, lean, 8, delta);
+                    } else {
+                        model.rotation.y += delta * 0.16;
+                        model.rotation.z = THREE.MathUtils.damp(model.rotation.z, 0, 6, delta);
+                    }
+                }
+            }
             renderer.render(preview, camera);
         },
         refreshHighScores,

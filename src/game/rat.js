@@ -21,6 +21,8 @@ import { updateScoutEscort, getAllCouncilResponsePhrases } from './ratCouncilRes
 import { getAllKillPanicPhrases } from './ratKillPanic.js';
 import { debugSettings } from '../core/debugSettings.js';
 import { gameSfx } from '../systems/gameSfx.js';
+import { paintJaggedSpeech } from '../ui/jaggedSpeech.js';
+import { speakerNearCat } from '../ui/speechBubble.js';
 import { isPointInVisionCone, createVisionConeHelper } from './ratVision.js';
 import { getRatKindConfig } from './ratConfig.js';
 import {
@@ -248,26 +250,9 @@ export class Rat {
 
         for (const quote of allPhrases) {
             const canvas = document.createElement('canvas');
-            canvas.width = 256;
-            canvas.height = 128;
-            const context = canvas.getContext('2d');
-
-            context.clearRect(0, 0, canvas.width, canvas.height);
-            context.fillStyle = this.chatColor;
-            context.beginPath();
-            if (context.roundRect) context.roundRect(10, 10, 236, 80, 16);
-            else context.rect(10, 10, 236, 80);
-            context.fill();
-
-            context.strokeStyle = '#ffffff';
-            context.lineWidth = 4;
-            context.stroke();
-
-            context.fillStyle = '#000000';
-            context.font = 'bold 15px Arial';
-            context.textAlign = 'center';
-            context.textBaseline = 'middle';
-            context.fillText(quote, 128, 50, 220);
+            canvas.width = 512;
+            canvas.height = 256;
+            paintJaggedSpeech(canvas, quote, this.chatColor, { tail: 'bottom' });
 
             const texture = new THREE.CanvasTexture(canvas);
             texture.needsUpdate = true;
@@ -670,23 +655,9 @@ export class Rat {
     ensureChatTexture(text) {
         if (this.prerenderedTextures[text]) return this.prerenderedTextures[text];
         const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 128;
-        const context = canvas.getContext('2d');
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.fillStyle = this.chatColor;
-        context.beginPath();
-        if (context.roundRect) context.roundRect(10, 10, 236, 80, 16);
-        else context.rect(10, 10, 236, 80);
-        context.fill();
-        context.strokeStyle = '#ffffff';
-        context.lineWidth = 4;
-        context.stroke();
-        context.fillStyle = '#000000';
-        context.font = 'bold 14px Arial';
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-        context.fillText(text, 128, 50, 220);
+        canvas.width = 512;
+        canvas.height = 256;
+        paintJaggedSpeech(canvas, text, this.chatColor, { tail: 'bottom' });
         const texture = new THREE.CanvasTexture(canvas);
         texture.needsUpdate = true;
         this.prerenderedTextures[text] = texture;
@@ -707,6 +678,7 @@ export class Rat {
         this.chatBubbleSprite.scale.set(1.5, 0.75, 1);
         this.chatBubbleSprite.position.set(0, 0.8, 0);
         this.ratContainer.add(this.chatBubbleSprite);
+        this.syncChatVisibility();
 
         if (this.chatTimeout) clearTimeout(this.chatTimeout);
         this.chatTimeout = setTimeout(() => {
@@ -823,8 +795,14 @@ export class Rat {
         }
     }
 
+    syncChatVisibility() {
+        if (!this.chatBubbleSprite) return;
+        this.chatBubbleSprite.visible = speakerNearCat(this.ratContainer.position);
+    }
+
     update(deltaTime) {
         if (!this.ratModel || !Entity.player || this.isConsumed) return;
+        this.syncChatVisibility();
 
         this.worldTime += deltaTime;
         const now = this.worldTime;

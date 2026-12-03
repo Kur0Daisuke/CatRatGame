@@ -1,0 +1,144 @@
+function hashString(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return h >>> 0;
+}
+
+function kick(seed, index, amp, pinned) {
+    if (pinned) return 0;
+    return Math.sin(seed * 0.017 + index * 2.15) * amp;
+}
+
+function edgePoints(x0, y0, x1, y1, steps, axis, seed, amp, start) {
+    const pts = [];
+    for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const pin = s === 0 || s === steps;
+        const k = kick(seed, start + s, amp, pin);
+        pts.push([
+            x0 + (x1 - x0) * t + (axis === 'x' ? k : 0),
+            y0 + (y1 - y0) * t + (axis === 'y' ? k : 0)
+        ]);
+    }
+    return pts;
+}
+
+/** Comic balloon with a torn outline and a tail toward the speaker. */
+export function traceJaggedBubble(ctx, { x, y, w, h, tail = 'none', seed = 1, amp = 6 }) {
+    const reach = tail === 'right' ? amp * 8 : amp * 5.8;
+    const cols = 8;
+    const rows = 4;
+    let n = 0;
+    const top = edgePoints(x, y, x + w, y, cols, 'y', seed, amp, n);
+    n += cols + 1;
+
+    let right;
+    if (tail === 'right') {
+        const y0 = y + h * 0.34;
+        const y1 = y + h * 0.66;
+        const upper = edgePoints(x + w, y, x + w, y0, 2, 'x', seed, amp, n);
+        n += 3;
+        const lower = edgePoints(x + w, y1, x + w, y + h, 2, 'x', seed, amp, n);
+        n += 3;
+        right = [
+            ...upper,
+            [x + w + reach, y + h * 0.5 + kick(seed, n, amp * 0.35, false)],
+            ...lower.slice(1)
+        ];
+    } else {
+        right = edgePoints(x + w, y, x + w, y + h, rows, 'x', seed, amp, n).slice(1);
+        n += rows + 1;
+    }
+
+    let bottom;
+    if (tail === 'bottom') {
+        const mid = x + w * 0.5;
+        const leftX = mid - w * 0.1;
+        const rightX = mid + w * 0.1;
+        const toGap = edgePoints(x + w, y + h, rightX, y + h, 3, 'y', seed, amp, n);
+        n += 4;
+        const after = edgePoints(leftX, y + h, x, y + h, 3, 'y', seed, amp, n);
+        bottom = [
+            ...toGap,
+            [mid + kick(seed, n, amp * 0.25, false), y + h + reach],
+            ...after.slice(1)
+        ];
+    } else {
+        bottom = edgePoints(x + w, y + h, x, y + h, cols, 'y', seed, amp, n).slice(1);
+        n += cols + 1;
+    }
+
+    const left = edgePoints(x, y + h, x, y, rows, 'x', seed, amp, n).slice(1, -1);
+
+    const pts = [...top, ...right, ...bottom, ...left];
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+}
+
+function wrapLines(ctx, text, maxWidth) {
+    const words = String(text).trim().split(/\s+/);
+    const lines = [];
+    let line = '';
+    for (const word of words) {
+        const next = line ? `${line} ${word}` : word;
+        if (line && ctx.measureText(next).width > maxWidth) {
+            lines.push(line);
+            line = word;
+        } else {
+            line = next;
+        }
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [''];
+}
+
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {string} text
+ * @param {string} fill
+ * @param {{ tail?: 'bottom' | 'right' | 'none' }} [options]
+ */
+export function paintJaggedSpeech(canvas, text, fill, { tail = 'bottom' } = {}) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const tailPad = tail === 'bottom' ? Math.round(h * 0.2) : tail === 'right' ? Math.round(w * 0.12) : 8;
+    const box = {
+        x: 16,
+        y: 14,
+        w: w - 32 - (tail === 'right' ? tailPad : 0),
+        h: h - 28 - (tail === 'bottom' ? tailPad : 0),
+        tail,
+        seed: hashString(`${text}|${fill}|${tail}`),
+        amp: Math.max(5, Math.round(Math.min(w, h) * 0.028))
+    };
+
+    traceJaggedBubble(ctx, box);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#24180f';
+    ctx.lineWidth = Math.max(7, Math.round(h * 0.045));
+    ctx.stroke();
+    ctx.strokeStyle = '#fffaf3';
+    ctx.lineWidth = Math.max(3, Math.round(h * 0.016));
+    ctx.stroke();
+
+    const fontPx = Math.max(18, Math.round(h * (text.length > 34 ? 0.105 : 0.125)));
+    ctx.fillStyle = '#1a120c';
+    ctx.font = `700 ${fontPx}px "Special Elite", Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const lines = wrapLines(ctx, text, box.w - fontPx * 1.4);
+    const lineH = fontPx * 1.18;
+    let ty = box.y + box.h / 2 - ((lines.length - 1) * lineH) / 2;
+    for (const line of lines) {
+        ctx.fillText(line, box.x + box.w / 2, ty, box.w - 28);
+        ty += lineH;
+    }
+}

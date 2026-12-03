@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
 import {
     CAT_CAUGHT,
-    CAT_CHASE,
     CAT_ESCAPE,
     CAT_FAIL,
     DOG_CAUGHT,
@@ -10,6 +9,8 @@ import {
     pickLine
 } from '../game/dogLines.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
+import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
+import { createCatCornerSpeech } from '../ui/catCornerSpeech.js';
 import { gameSfx } from './gameSfx.js';
 import {
     applySkillQteVisuals,
@@ -56,14 +57,21 @@ export class DogCatchSystem {
         this._behind = new THREE.Vector3();
         this._side = new THREE.Vector3();
 
-        this.catSpeech = new SpeechBubble(player.container, { y: 0.95, color: '#f7f1e4', voice: 'cat' });
+        const desktopCat = !document.body.classList.contains('touch-ui');
+        this.catSpeech = desktopCat
+            ? createCatCornerSpeech(player)
+            : new SpeechBubble(player.container, { y: 0.95, color: '#f7f1e4', voice: 'cat' });
         dog.onHuntStart = () => {
             if (!player.isDeployed) return;
-            this.catSpeech.say(pickLine(CAT_CHASE));
+            this.catSpeech.say('Oh no, the dog found me!');
         };
 
         this.buildUI();
         this.bindInput();
+        onKeybindsChange(() => {
+            const key = this.qteLabelEl?.querySelector('.pounce-qte-key');
+            if (key && !document.body.classList.contains('touch-ui')) key.textContent = bindLabel(getBind('skill'));
+        });
     }
 
     isActive() {
@@ -78,7 +86,7 @@ export class DogCatchSystem {
         this.overlayEl = document.createElement('div');
         this.overlayEl.className = 'pounce-qte-overlay';
         this.overlayEl.hidden = true;
-        const skillKey = document.body.classList.contains('touch-ui') ? 'TAP' : 'SPACE';
+        const skillKey = document.body.classList.contains('touch-ui') ? 'TAP' : bindLabel(getBind('skill'));
         this.overlayEl.innerHTML = `
             <div class="pounce-qte">
                 <div class="pounce-qte-label">Press <kbd class="pounce-qte-key">${skillKey}</kbd> in the zone</div>
@@ -109,7 +117,7 @@ export class DogCatchSystem {
 
     bindInput() {
         window.addEventListener('keydown', (event) => {
-            if (event.code !== 'Space' || event.repeat) return;
+            if (!matchesBind('skill', event) || event.repeat) return;
             if (!this.submitSkill()) return;
             event.preventDefault();
         });
@@ -186,7 +194,7 @@ export class DogCatchSystem {
         if (this.qteLabelEl) {
             const arrow = this.qteDirection > 0 ? '→' : '←';
             this.qteLabelEl.innerHTML =
-                `Round ${this.qteRound}/${cfg.rounds} ${arrow} — press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
+                `press <kbd class="pounce-qte-key">SPACE</kbd> in the zone`;
         }
         this.applyQteVisuals();
     }

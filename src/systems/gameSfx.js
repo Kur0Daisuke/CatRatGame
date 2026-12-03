@@ -24,11 +24,17 @@ import meow2Url from '../sfx/meow_2.mp3';
 import meow3Url from '../sfx/meow_3.mp3';
 import meow4Url from '../sfx/meow_4.mp3';
 import meow5Url from '../sfx/meow_5.mp3';
+import laugh1Url from '../sfx/laugh_1.mp3';
+import laugh2Url from '../sfx/laugh_2.mp3';
+import laugh3Url from '../sfx/laugh_3.mp3';
+import laugh4Url from '../sfx/laugh_4.mp3';
+import laugh5Url from '../sfx/laugh_5.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const SQUEAK_URLS = [squeak1Url, squeak2Url, squeak3Url, squeak4Url, squeak5Url];
 const DOG_SPEAK_URLS = [dogSpeak1Url, dogSpeak2Url, dogSpeak3Url, dogSpeak4Url, dogSpeak5Url];
 const MEOW_URLS = [meow1Url, meow2Url, meow3Url, meow4Url, meow5Url];
+const LAUGH_URLS = [laugh1Url, laugh2Url, laugh3Url, laugh4Url, laugh5Url];
 
 const VOLUMES = {
     jump: 0.72,
@@ -129,7 +135,8 @@ export function createGameSfx() {
                 ['skill_hit', skillHitUrl],
                 ...SQUEAK_URLS.map((url, i) => [`squeak_${i + 1}`, url]),
                 ...DOG_SPEAK_URLS.map((url, i) => [`dog_speak_${i + 1}`, url]),
-                ...MEOW_URLS.map((url, i) => [`meow_${i + 1}`, url])
+                ...MEOW_URLS.map((url, i) => [`meow_${i + 1}`, url]),
+                ...LAUGH_URLS.map((url, i) => [`laugh_${i + 1}`, url])
             ];
             loadPromise = Promise.all(
                 entries.map(async ([key, url]) => {
@@ -279,6 +286,10 @@ export function createGameSfx() {
 
         playMeow() {
             playUrlVaried(pickRandom(MEOW_URLS), 0.2, 0.45, 0.9, 1.2);
+        },
+
+        playLaugh() {
+            playUrlVaried(pickRandom(LAUGH_URLS), 0.42, 0.68, 0.94, 1.08);
         },
 
         startChaseBark(worldPos) {

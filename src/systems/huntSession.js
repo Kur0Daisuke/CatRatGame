@@ -13,7 +13,13 @@ export function createHuntSession({ onEnd, getCatLabel }) {
 
     const timerEl = document.createElement('div');
     timerEl.className = 'pounce-score hud-stat--timer';
-    timerEl.textContent = 'Time 0.0s';
+    timerEl.innerHTML = `
+        <svg class="hud-hourglass" viewBox="0 0 16 16" aria-hidden="true">
+            <path fill="currentColor" d="M3.15 1.15h9.7V2.7c0 1.62-.82 3.08-2.1 3.98L8 8.85l2.75 2.17c1.28.9 2.1 2.36 2.1 3.98v1.55h-9.7v-1.55c0-1.62.82-3.08 2.1-3.98L8 8.85 5.25 6.68c-1.28-.9-2.1-2.36-2.1-3.98V1.15zm1.45 1.2v.35c0 1.02.52 1.95 1.36 2.52L8 6.85l2.04-1.63c.84-.57 1.36-1.5 1.36-2.52v-.35H4.6zm0 11.3h6.8v-.35c0-1.02-.52-1.95-1.36-2.52L8 9.15l-2.04 1.63c-.84.57-1.36 1.5-1.36 2.52v.35z"/>
+        </svg>
+        <span class="hud-time">0.0s</span>
+    `;
+    const timeReadout = timerEl.querySelector('.hud-time');
 
     const livesEl = document.createElement('div');
     livesEl.className = 'pounce-score hud-stat--lives';
@@ -54,11 +60,13 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     });
 
     function syncHud() {
-        timerEl.textContent = `Time ${formatHuntTime(elapsed)}`;
+        const timeLabel = formatHuntTime(elapsed);
+        timeReadout.textContent = timeLabel;
+        timerEl.setAttribute('aria-label', `Time ${timeLabel}`);
         livesEl.setAttribute('aria-label', `Lives ${lives}`);
         livesEl.innerHTML = Array.from({ length: START_LIVES }, (_, i) => {
             const lost = i >= lives;
-            return `<span class="hud-heart${lost ? ' is-broken' : ''}" aria-hidden="true">${lost ? '💔' : '❤'}</span>`;
+            return `<span class="hud-heart${lost ? ' is-lost' : ''}" aria-hidden="true">❤</span>`;
         }).join('');
     }
 

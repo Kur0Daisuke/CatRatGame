@@ -1,6 +1,7 @@
 import menuUrl from '../music/Menu.mp3';
 import bgUrl from '../music/Bg.mp3';
 import chaseUrl from '../music/Chase.mp3';
+import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const BG_VOLUME = 0.5;
@@ -31,6 +32,7 @@ export function createGameMusic() {
     const menuEl = makeLoopingAudio(menuUrl);
     const bgEl = makeLoopingAudio(bgUrl);
     const chaseEl = makeLoopingAudio(chaseUrl);
+    const sugarEl = makeLoopingAudio(sugarUrl);
 
     let ctx = null;
     let unlocked = false;
@@ -38,9 +40,11 @@ export function createGameMusic() {
     let bushFilter = null;
     let menuGain = null;
     let chaseGain = null;
+    let sugarGain = null;
     let masterGain = null;
 
     let mode = 'menu';
+    let menuParty = false;
     let chaseTail = 0;
     let wasHunting = false;
     let dogCatchWasActive = false;
@@ -53,6 +57,7 @@ export function createGameMusic() {
 
         menuGain = ctx.createGain();
         chaseGain = ctx.createGain();
+        sugarGain = ctx.createGain();
         bgGain = ctx.createGain();
         masterGain = ctx.createGain();
         bushFilter = ctx.createBiquadFilter();
@@ -63,15 +68,18 @@ export function createGameMusic() {
         const menuSrc = ctx.createMediaElementSource(menuEl);
         const bgSrc = ctx.createMediaElementSource(bgEl);
         const chaseSrc = ctx.createMediaElementSource(chaseEl);
+        const sugarSrc = ctx.createMediaElementSource(sugarEl);
 
         menuSrc.connect(menuGain).connect(masterGain);
         bgSrc.connect(bushFilter).connect(bgGain).connect(masterGain);
         chaseSrc.connect(chaseGain).connect(masterGain);
+        sugarSrc.connect(sugarGain).connect(masterGain);
         masterGain.connect(ctx.destination);
 
         menuGain.gain.value = 0;
         bgGain.gain.value = 0;
         chaseGain.gain.value = 0;
+        sugarGain.gain.value = 0;
         applyMasterMute();
     }
 
@@ -119,11 +127,45 @@ export function createGameMusic() {
         dogCatchWasActive = false;
     }
 
+    function stopSugar() {
+        menuParty = false;
+        if (sugarGain) sugarGain.gain.value = 0;
+        if (!sugarEl.paused) {
+            sugarEl.pause();
+            sugarEl.currentTime = 0;
+        }
+    }
+
+    /** Menu easter egg: Sugar High Pursuit replaces the menu loop. */
+    function setMenuParty(active) {
+        wireGraph();
+        if (!active) {
+            stopSugar();
+            return;
+        }
+        menuParty = true;
+        menuEl.pause();
+        if (menuGain) menuGain.gain.value = 0;
+        sugarEl.currentTime = 0;
+        if (sugarGain) sugarGain.gain.value = 0;
+        playIfPaused(sugarEl);
+        void ensureRunning();
+    }
+
+    function getPartyTime() {
+        return sugarEl.currentTime || 0;
+    }
+
+    function isPartyAudible() {
+        return menuParty && !sugarEl.paused && sugarEl.currentTime > 0.04;
+    }
+
     function onGameplayStart() {
         mode = 'game';
         chaseTail = 0;
         wasHunting = false;
         dogCatchWasActive = false;
+        stopSugar();
     }
 
     /** Cat slipped the dog — cut chase stinger immediately (no tail). */
@@ -193,8 +235,20 @@ export function createGameMusic() {
         const { volMul: bushVolMul, sneak } = inGame ? bushMix(player) : { volMul: 1, sneak: 0 };
 
         if (mode === 'menu') {
-            playIfPaused(menuEl);
-            rampGain(menuGain, MENU_VOLUME, delta);
+            if (menuParty) {
+                playIfPaused(sugarEl);
+                rampGain(sugarGain, MENU_VOLUME, delta, 8);
+                rampGain(menuGain, 0, delta, 14);
+                if (menuGain && menuGain.gain.value < 0.02 && !menuEl.paused) menuEl.pause();
+            } else {
+                playIfPaused(menuEl);
+                rampGain(menuGain, MENU_VOLUME, delta);
+                rampGain(sugarGain, 0, delta, 12);
+                if (sugarGain && sugarGain.gain.value < 0.02 && !sugarEl.paused) {
+                    sugarEl.pause();
+                    sugarEl.currentTime = 0;
+                }
+            }
             rampGain(bgGain, 0, delta, 8);
             rampGain(chaseGain, 0, delta, 10);
             if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
@@ -205,6 +259,13 @@ export function createGameMusic() {
         if (!menuEl.paused) {
             rampGain(menuGain, 0, delta, 10);
             if (menuGain && menuGain.gain.value < 0.02) menuEl.pause();
+        }
+        if (!sugarEl.paused) {
+            rampGain(sugarGain, 0, delta, 10);
+            if (sugarGain && sugarGain.gain.value < 0.02) {
+                sugarEl.pause();
+                sugarEl.currentTime = 0;
+            }
         }
 
         if (inGame) {
@@ -242,6 +303,9 @@ export function createGameMusic() {
         onGameplayStart,
         onChaseStart,
         onCatFreed,
+        setMenuParty,
+        getPartyTime,
+        isPartyAudible,
         update
     };
 }

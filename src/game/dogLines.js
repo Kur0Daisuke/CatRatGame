@@ -38,6 +38,7 @@ export const DOG_CHASE = [
 ];
 
 export const CAT_CHASE = [
+    'Oh no, the dog found me!',
     'The dog knows where I am!',
     'Run — it is hunting me!',
     'A dog?! Not just the rats!'

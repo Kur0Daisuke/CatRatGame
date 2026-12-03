@@ -54,7 +54,7 @@ export function initMobileDisplay() {
         <div class="mobile-orientation-gate__card">
             <p class="eyebrow">LANDSCAPE PLEASE</p>
             <h2 id="mobile-rotate-title">Rotate your phone</h2>
-            <p class="mobile-orientation-gate__copy">Cat &amp; Rats plays sideways. Turn your device to landscape to continue.</p>
+            <p class="mobile-orientation-gate__copy">GatoRato plays sideways. Turn your device to landscape to continue.</p>
             <p class="mobile-orientation-gate__hint">Tip: after you tap Play, use fullscreen if your browser offers it for fewer bars.</p>
         </div>
     `;
