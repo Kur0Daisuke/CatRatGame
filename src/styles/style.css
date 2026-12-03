@@ -949,6 +949,51 @@ body:not([data-phase="playing"]) .hud-top { display: none; }
     flex: none;
     display: block;
 }
+.powerup-pies {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+.powerup-pies[hidden] {
+    display: none !important;
+}
+.powerup-pie {
+    --pie: #bff6ff;
+    position: relative;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(8, 6, 4, 0.62);
+    box-shadow: 2px 3px 0 var(--slab-edge, #080604);
+    color: var(--pie);
+}
+.powerup-pie[hidden] {
+    display: none !important;
+}
+.powerup-pie__fill {
+    position: absolute;
+    inset: 1px;
+    border-radius: 50%;
+    background: conic-gradient(var(--pie) calc(var(--p, 1) * 1turn), rgba(255, 255, 255, 0.14) 0);
+    -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%);
+    mask: radial-gradient(circle, transparent 58%, #000 60%);
+}
+.powerup-pie__icon {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+}
+.powerup-pie__icon svg {
+    width: 12px;
+    height: 12px;
+    display: block;
+}
+.powerup-pie--shield { --pie: #d7ecff; }
+.powerup-pie--invuln { --pie: #ffe7a3; }
+.powerup-pie--slow { --pie: #c4b6ff; }
+
 .game-hud .hud-stat--lives {
     display: flex;
     flex-wrap: nowrap;

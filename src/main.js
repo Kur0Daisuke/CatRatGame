@@ -43,6 +43,7 @@ import { bindVisualViewportLayout, refreshVisualViewportLayout } from './ui/visu
 import { createCatTips } from './ui/catTips.js';
 import { createGameMusic } from './systems/gameMusic.js';
 import { gameSfx } from './systems/gameSfx.js';
+import { createPowerups } from './systems/powerups.js';
 
 bindVisualViewportLayout();
 
@@ -204,6 +205,7 @@ function startDrop() {
     player.sightSphere.center.set(15, 1000, 15);
     player.collisionSphere.center.set(15, 1000, 15);
     dog.resetFar(15, 15);
+    powerups.reset();
     phase = 'dropping';
     document.body.dataset.phase = phase;
     dropTime = 0;
@@ -223,6 +225,7 @@ function returnToMenu() {
     catTips.hide();
     huntSession.reset();
     huntSession.hideOverlay();
+    powerups.reset();
     phase = 'menu';
     document.body.dataset.phase = phase;
     player.container.visible = false;
@@ -309,6 +312,15 @@ const dogCatch = new DogCatchSystem({
         gameMusic.onCatFreed();
     }
 });
+
+const powerups = createPowerups({
+    scene,
+    player,
+    trees,
+    say: (text, seconds, opts) => dogCatch.catSpeech.say(text, seconds, opts)
+});
+dogCatch.tryBlockCatch = (dog) => powerups.tryBlockCatch(dog);
+hudStats.append(powerups.chipsEl);
 
 const catTips = createCatTips({
     speech: dogCatch.catSpeech,
@@ -436,6 +448,10 @@ function animate(time) {
     menu.update(delta);
 
     clouds?.update(delta, camera);
+
+    powerups.update(delta, {
+        canCollect: phase === 'playing' && !settings.isOpen && !huntSession.isEnded()
+    });
 
     if (!settings.isOpen) {
 

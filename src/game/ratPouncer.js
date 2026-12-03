@@ -64,8 +64,37 @@ function orbitBand(cfg, dist) {
     return dist >= minD && dist <= maxD;
 }
 
+function repelPouncer(rat, playerEntity) {
+    const cat = playerEntity?.container?.position;
+    const pos = rat.ratContainer?.position;
+    if (cat && pos) {
+        let dx = pos.x - cat.x;
+        let dz = pos.z - cat.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.05) {
+            dx = 1;
+            dz = 0;
+        } else {
+            dx /= len;
+            dz /= len;
+        }
+        pos.x += dx * 1.85;
+        pos.z += dz * 1.85;
+        moveRatOnGround(rat, dx, dz, 0, 0);
+    }
+    cancelPouncerEngage(rat);
+    const cfg = rat.kindConfig;
+    rat.pouncerEngageCooldown = Math.max(rat.pouncerEngageCooldown || 0, (cfg?.engageCooldown ?? 3.8) * 0.4);
+    rat.showChatBubble('Bounced!');
+}
+
 function tryHitCatEffects(rat, playerEntity, cfg) {
     if (!pouncerHitsCat(rat, playerEntity)) return false;
+
+    if (playerEntity.consumeShield?.()) {
+        repelPouncer(rat, playerEntity);
+        return 'blocked';
+    }
 
     if (!rat.hasStunnedCat && playerEntity.stun) {
         playerEntity.stun(cfg.stunDuration);
@@ -139,7 +168,7 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
         const stalkReady = rat.circleStalkTimer >= (cfg.stalkDuration ?? 0.55);
 
         if (stalkReady && leapBand(cfg, dist) && (rat.bandHoldTimer ?? 0) >= 0.12) {
-            tryHitCatEffects(rat, playerEntity, cfg);
+            if (tryHitCatEffects(rat, playerEntity, cfg) === 'blocked') return;
             if (rat.pouncerJumpPhase === 'feint') return;
             rat.pouncerJumpPhase = 'windup';
             rat.engageTimer = 0;
@@ -194,7 +223,7 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
             rat.leapTimer = 0;
             rat._feintConfusedApplied = false;
         }
-        tryHitCatEffects(rat, playerEntity, cfg);
+        if (tryHitCatEffects(rat, playerEntity, cfg) === 'blocked') return;
         return;
     }
 
@@ -209,7 +238,7 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
             rat.ratModel.position.y = 0.1 + Math.max(0, height);
         }
 
-        tryHitCatEffects(rat, playerEntity, cfg);
+        if (tryHitCatEffects(rat, playerEntity, cfg) === 'blocked') return;
 
         if (t >= 1 || (t > 0.42 && pouncerHitsCat(rat, playerEntity))) {
             finishPouncerEngage(rat, catPos, senses, playerEntity);

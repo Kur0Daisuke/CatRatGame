@@ -32,11 +32,12 @@ const DOG_QTE = { speed: 0.94, zoneWidth: 0.16, speedJitter: 0.08 };
  * Clearing every round stuns the dog for 5 seconds.
  */
 export class DogCatchSystem {
-    constructor({ camera, renderer, player, dog, isPounceActive, onQteStart, isHuntEnded, onCatFreed }) {
+    constructor({ camera, renderer, player, dog, isPounceActive, onQteStart, isHuntEnded, onCatFreed, tryBlockCatch }) {
         this.camera = camera;
         this.renderer = renderer;
         this.player = player;
         this.dog = dog;
+        this.tryBlockCatch = tryBlockCatch ?? null;
         this.isPounceActive = isPounceActive ?? (() => false);
         this.onQteStart = onQteStart ?? null;
         this.isHuntEnded = isHuntEnded ?? (() => false);
@@ -150,7 +151,9 @@ export class DogCatchSystem {
         if (this.isPounceActive()) return false;
         const dx = player.container.position.x - dog.container.position.x;
         const dz = player.container.position.z - dog.container.position.z;
-        return Math.hypot(dx, dz) <= dog.catchRadius;
+        if (Math.hypot(dx, dz) > dog.catchRadius) return false;
+        if (this.tryBlockCatch?.(dog)) return false;
+        return true;
     }
 
     begin() {

@@ -234,7 +234,8 @@ export class PounceSystem {
         rat.beginPin();
         rat.markAlerted?.(5);
         gameSfx.playJump();
-        this.player.beginLeap(this.landingSpot(rat), LEAP_DURATION);
+        const pace = Math.max(1, this.player.speedBoostMul || 1);
+        this.player.beginLeap(this.landingSpot(rat), LEAP_DURATION / pace);
     }
 
     landingSpot(rat) {
@@ -273,6 +274,8 @@ export class PounceSystem {
             if (!this.player.leapActive) {
                 this.state = 'pinning';
                 this.elapsed = 0;
+                const pace = Math.max(1, this.player.speedBoostMul || 1);
+                this.pinDuration = PIN_DURATION / pace;
                 gameSfx.playPounceLand();
                 rat.playFlip();
             }
@@ -281,7 +284,7 @@ export class PounceSystem {
 
         if (this.state === 'pinning') {
             rat.stayPinned?.();
-            if (this.elapsed >= PIN_DURATION) {
+            if (this.elapsed >= (this.pinDuration ?? PIN_DURATION)) {
                 this.beginQte();
             }
             return;
@@ -464,7 +467,8 @@ export class PounceSystem {
             this.promptCharge = 0;
         }
         const sneak = THREE.MathUtils.clamp(this.player.bushBlend ?? 0, 0, 1);
-        const chargeMul = 1 + sneak * (BUSH_POUNCE_CHARGE_MAX_MUL - 1);
+        const pace = Math.max(1, this.player.speedBoostMul || 1);
+        const chargeMul = (1 + sneak * (BUSH_POUNCE_CHARGE_MAX_MUL - 1)) * pace;
         this.promptCharge = Math.min(POUNCE_ARM_DELAY, this.promptCharge + delta * chargeMul);
         this.player.pounceAimRat = rat;
         this.player.pounceAimCharge = this.promptCharge;

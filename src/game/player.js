@@ -83,6 +83,8 @@ export class Player {
 
         this.staminaMax = 100;
         this.stamina = 100;
+        this.speedBoostMul = 1;
+        this.slowMul = 1;
         this.runStaminaDrain = 26;
         this.runMinStamina = 8;
         this.drinkRate = 38;
@@ -293,6 +295,8 @@ export class Player {
         this.confuseStrength = 0;
         this.confuseLookDrift = 0;
         this.stamina = this.staminaMax;
+        this.speedBoostMul = 1;
+        this.slowMul = 1;
         this.walkDirectionX = 0;
         this.walkDirectionZ = 0;
         this.shiftHeld = false;
@@ -409,11 +413,12 @@ export class Player {
         const canRun = this.stamina > this.runMinStamina;
         this.isRunning = wantsRun && canRun;
         this.isSneaking = this.isMoving && sneakHeld && !runHeld;
-        this.speed = this.isRunning
+        const pace = this.isRunning
             ? this.runSpeed
             : this.isSneaking
               ? this.sneakSpeed
               : this.walkSpeed;
+        this.speed = pace * (this.speedBoostMul || 1) * (this.slowMul || 1);
 
         if (this.isRunning && !this.isStunned && !this.isRecovering && !this.leapActive) {
             this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * delta);

@@ -288,6 +288,22 @@ export function createGameSfx() {
             playUrlVaried(pickRandom(MEOW_URLS), 0.2, 0.45, 0.9, 1.2);
         },
 
+        playBubblePop() {
+            if (!ctx || !masterGain || !audioSettings.soundEnabled) return;
+            const t = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(720 + Math.random() * 220, t);
+            osc.frequency.exponentialRampToValueAtTime(160, t + 0.11);
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.exponentialRampToValueAtTime(0.2, t + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+            osc.connect(gain).connect(masterGain);
+            osc.start(t);
+            osc.stop(t + 0.16);
+        },
+
         playLaugh() {
             playUrlVaried(pickRandom(LAUGH_URLS), 0.42, 0.68, 0.94, 1.08);
         },
