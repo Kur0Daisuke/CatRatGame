@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getCatLabel, Player } from './player.js';
+import { applyEquippedHat } from './catHats.js';
 import { spawnRats, spawnReplacementRat } from './ratSpawn.js';
 import { createDumbRatTricks } from './dumbRatTricks.js';
 import { loadWorld } from '../world/loadWorld.js';
@@ -117,10 +118,13 @@ export function startSession({ scene, camera, renderer, sky }) {
     const staminaVisual = new StaminaVisual();
     const puddleWaves = new PuddleWaveSystem(scene, puddles);
 
+    const playStatus = document.createElement('div');
+    playStatus.className = 'play-status';
     const hud = document.createElement('section');
     hud.className = 'game-hud';
     hud.setAttribute('aria-label', 'Hunter status');
-    document.body.appendChild(hud);
+    playStatus.appendChild(hud);
+    document.body.appendChild(playStatus);
 
     const hudStats = document.createElement('div');
     hudStats.className = 'hud-stats';
@@ -175,6 +179,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         if (huntStarted) refillRats();
         huntStarted = true;
         player.prepareDrop(YARD_CENTER_X, YARD_CENTER_Z);
+        applyEquippedHat(player.catModel, { roll: true });
         player.container.position.y = landingY + 24;
         parkOffstage();
         dog.resetFar(YARD_CENTER_X, YARD_CENTER_Z);
@@ -420,7 +425,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     hudBars.prepend(huntSession.livesEl);
     const hudTop = document.createElement('div');
     hudTop.className = 'hud-top';
-    document.body.appendChild(hudTop);
+    playStatus.appendChild(hudTop);
     hudTop.append(pounce.scoreEl, huntSession.timerEl);
 
     const portal = createZenPortal({
@@ -456,8 +461,11 @@ export function startSession({ scene, camera, renderer, sky }) {
     });
     treeClimb.yieldTo = () => portal.tryInteract();
 
+    let lastLookInput = 0;
+
     function applyLook(dx, dy, sensitivity) {
         if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || portal.controlsCamera() || huntSession.isEnded()) return;
+        lastLookInput = performance.now();
         const sens = sensitivity ?? (document.pointerLockElement === renderer.domElement ? 0.0026 : 0.004);
         look.yaw -= THREE.MathUtils.clamp(dx, -80, 80) * sens;
         look.pitch = THREE.MathUtils.clamp(look.pitch + THREE.MathUtils.clamp(dy, -80, 80) * sens, 0.22, 1.15);
@@ -470,8 +478,36 @@ export function startSession({ scene, camera, renderer, sky }) {
     function applyStickLook(x, y, delta) {
         if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || portal.controlsCamera() || huntSession.isEnded()) return;
         if (!x && !y) return;
+        lastLookInput = performance.now();
         look.yaw -= x * 1.9 * delta;
         look.pitch = THREE.MathUtils.clamp(look.pitch + y * 0.95 * delta, 0.22, 1.15);
+    }
+
+    function assistMobileLook(delta) {
+        if (!document.body.classList.contains('touch-ui')) return;
+        if (huntSession.isEnded() || player.isLocked) return;
+        if (performance.now() - lastLookInput < 500) return;
+        const origin = player.container.position;
+        let best = null;
+        let bestDist = 8.5;
+        for (const rat of rats) {
+            if (!rat?.ratContainer || rat.isConsumed) continue;
+            const dx = rat.ratContainer.position.x - origin.x;
+            const dz = rat.ratContainer.position.z - origin.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 0.45 || dist >= bestDist) continue;
+            best = { dx, dz, dist };
+            bestDist = dist;
+        }
+        if (!best) return;
+        const desired = Math.atan2(-best.dx / best.dist, -best.dz / best.dist);
+        let deltaYaw = desired - look.yaw;
+        while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+        while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+        if (Math.abs(deltaYaw) < 0.02) return;
+        const strength = 1 - best.dist / 8.5;
+        const speed = 0.28 + strength * 0.55;
+        look.yaw += Math.sign(deltaYaw) * Math.min(Math.abs(deltaYaw), speed * delta);
     }
 
     function applyPlayGamepad(pad, delta) {
@@ -702,6 +738,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         }
 
         if (phase === 'playing' && !settings.isOpen && !pounce.controlsCamera() && !dogCatch.controlsCamera() && !portal.controlsCamera()) {
+            assistMobileLook(delta);
             const focus = player.container.position;
             const horizontal = Math.cos(look.pitch) * cameraDistance;
             const desired = new THREE.Vector3(

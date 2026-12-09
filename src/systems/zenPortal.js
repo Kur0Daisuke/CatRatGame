@@ -8,6 +8,8 @@ import { createSoftPointsMaterial } from './softParticleTexture.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import { gameSfx } from './gameSfx.js';
 import { isZenUnlocked, shouldOfferPortal, unlockZen } from '../game/zenRules.js';
+import { unlockHat } from '../game/wardrobe.js';
+import { applyEquippedHat } from '../game/catHats.js';
 
 const ENTER_RANGE = 1.7;
 const PARTICLE_COUNT = 56;
@@ -506,6 +508,7 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
         light.intensity = 0;
         clearVisitor();
         unlockZen();
+        if (unlockHat('fisher', { equip: true })) applyEquippedHat(player.catModel, { roll: false });
         const focus = player.container.position;
         const dx = camera.position.x - focus.x;
         const dz = camera.position.z - focus.z;

@@ -1,0 +1,146 @@
+import { onAchievementsChange, unlockedAchievementCount } from '../systems/achievements.js';
+import { isZenUnlocked } from './zenRules.js';
+
+const STORAGE_KEY = 'catrat-wardrobe';
+
+/** Coat colors earned by filling the achievement list. */
+export const COAT_MILESTONES = [
+    { id: 'orange', need: 5, label: 'Orange' },
+    { id: 'white', need: 10, label: 'White' },
+    { id: 'blue', need: 15, label: 'Blue' }
+];
+
+export const HATS = [
+    { id: 'tophat', label: 'Top hat', how: 'Spin the menu cat until it dances.' },
+    { id: 'fisher', label: 'Fisherman hat', how: 'Find the quiet door and open Zen.' },
+    { id: 'christmas', label: 'Christmas hat', free: true },
+    { id: 'wizard', label: 'Wizard hat', free: true }
+];
+
+const listeners = new Set();
+
+function emptyState() {
+    return {
+        coats: {},
+        hats: {},
+        equippedCoat: 'original',
+        equippedHat: null
+    };
+}
+
+function load() {
+    try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (!data || typeof data !== 'object') return emptyState();
+        return {
+            coats: data.coats && typeof data.coats === 'object' ? data.coats : {},
+            hats: data.hats && typeof data.hats === 'object' ? data.hats : {},
+            equippedCoat: typeof data.equippedCoat === 'string' ? data.equippedCoat : 'original',
+            equippedHat: typeof data.equippedHat === 'string' ? data.equippedHat : null
+        };
+    } catch {
+        return emptyState();
+    }
+}
+
+const state = load();
+
+function persist() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+        /* private mode */
+    }
+    listeners.forEach((fn) => fn());
+}
+
+function announce(text) {
+    if (typeof document === 'undefined') return;
+    let el = document.querySelector('.wardrobe-toast');
+    if (!el) {
+        el = document.createElement('div');
+        el.className = 'wardrobe-toast';
+        el.setAttribute('role', 'status');
+        document.body.appendChild(el);
+    }
+    el.hidden = false;
+    el.textContent = text;
+    window.clearTimeout(announce.timer);
+    announce.timer = window.setTimeout(() => {
+        el.hidden = true;
+    }, 2600);
+}
+
+export function onWardrobeChange(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+export function coatMilestone(id) {
+    return COAT_MILESTONES.find((coat) => coat.id === id) || null;
+}
+
+export function isCoatUnlocked(id) {
+    if (!id || id === 'original') return true;
+    return Boolean(state.coats[id]);
+}
+
+export function isHatUnlocked(id) {
+    const def = HATS.find((hat) => hat.id === id);
+    if (def?.free) return true;
+    return Boolean(id && state.hats[id]);
+}
+
+export function equippedCoatId() {
+    return isCoatUnlocked(state.equippedCoat) ? state.equippedCoat : 'original';
+}
+
+export function equippedHatId() {
+    return isHatUnlocked(state.equippedHat) ? state.equippedHat : null;
+}
+
+export function setEquippedCoat(id) {
+    const next = !id || id === 'original' || isCoatUnlocked(id) ? (id || 'original') : 'original';
+    if (state.equippedCoat === next) return;
+    state.equippedCoat = next;
+    persist();
+}
+
+export function setEquippedHat(id) {
+    const next = id && isHatUnlocked(id) ? id : null;
+    if (state.equippedHat === next) return;
+    state.equippedHat = next;
+    persist();
+}
+
+/**
+ * @param {string} id
+ * @param {{ equip?: boolean, silent?: boolean }} [options]
+ * @returns {boolean} true the first time this hat is earned
+ */
+export function unlockHat(id, { equip = false, silent = false } = {}) {
+    const def = HATS.find((hat) => hat.id === id);
+    if (!def || state.hats[id]) return false;
+    state.hats[id] = true;
+    if (equip) state.equippedHat = id;
+    persist();
+    if (!silent) announce(`${def.label} unlocked`);
+    return true;
+}
+
+function syncCoats(toast) {
+    const count = unlockedAchievementCount();
+    const fresh = [];
+    for (const coat of COAT_MILESTONES) {
+        if (count < coat.need || state.coats[coat.id]) continue;
+        state.coats[coat.id] = true;
+        fresh.push(coat);
+    }
+    if (!fresh.length) return;
+    persist();
+    if (toast) fresh.forEach((coat) => announce(`${coat.label} coat unlocked`));
+}
+
+syncCoats(false);
+if (isZenUnlocked()) unlockHat('fisher', { silent: true });
+onAchievementsChange(() => syncCoats(true));

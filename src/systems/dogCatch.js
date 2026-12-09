@@ -330,6 +330,10 @@ export class DogCatchSystem {
     }
 
     relockPointer() {
+        if (document.body.classList.contains('touch-ui')) {
+            if (document.pointerLockElement) document.exitPointerLock();
+            return;
+        }
         const canvas = this.renderer.domElement;
         if (document.pointerLockElement === canvas) return;
         canvas.requestPointerLock?.();

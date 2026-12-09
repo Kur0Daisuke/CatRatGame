@@ -226,16 +226,22 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
         onPause();
     });
 
-    canvas.addEventListener('pointerdown', (event) => {
+    function lookBlocked(target) {
+        return Boolean(target?.closest?.(
+            '.touch-stick, .touch-actions, .touch-pause, .touch-skill, .pounce-qte-overlay, .main-menu, .settings, .hunt-end-overlay, .menu-popup, .wood-board, button, a, input, textarea'
+        ));
+    }
+
+    document.addEventListener('pointerdown', (event) => {
         if (!enabled() || !state.showLook || lookId !== null) return;
         if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (lookBlocked(event.target)) return;
         event.preventDefault();
         lookId = event.pointerId;
         lookX = event.clientX;
         lookY = event.clientY;
-        try { canvas.setPointerCapture(event.pointerId); } catch { /* pointer already released */ }
     });
-    canvas.addEventListener('pointermove', (event) => {
+    document.addEventListener('pointermove', (event) => {
         if (event.pointerId !== lookId) return;
         const dx = event.clientX - lookX;
         const dy = event.clientY - lookY;
@@ -249,8 +255,9 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
         if (event.pointerId !== lookId) return;
         lookId = null;
     };
-    canvas.addEventListener('pointerup', endLook);
-    canvas.addEventListener('pointercancel', endLook);
+    document.addEventListener('pointerup', endLook);
+    document.addEventListener('pointercancel', endLook);
+    document.addEventListener('pointerleave', endLook);
 
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) return;
@@ -261,6 +268,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
 
     function applyMode(on) {
         document.body.classList.toggle('touch-ui', on);
+        if (on && document.pointerLockElement) document.exitPointerLock();
         relabelSkillKeys();
         if (!on) {
             endStick();
@@ -270,6 +278,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
     }
 
     applyMode(prefersTouchControls());
+    window.setTimeout(() => hint.classList.add('is-gone'), 2800);
     ['(pointer: coarse)', '(hover: none)'].forEach((query) => {
         window.matchMedia(query).addEventListener('change', () => applyMode(prefersTouchControls()));
     });

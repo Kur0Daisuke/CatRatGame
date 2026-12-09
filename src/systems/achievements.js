@@ -145,8 +145,12 @@ export function onAchievementsChange(listener) {
     return () => listeners.delete(listener);
 }
 
+export function unlockedAchievementCount() {
+    return Object.keys(save.unlocked).length;
+}
+
 export function achievementSummary() {
-    const done = Object.keys(save.unlocked).length;
+    const done = unlockedAchievementCount();
     return `${done}/${ACHIEVEMENTS.length}`;
 }
 

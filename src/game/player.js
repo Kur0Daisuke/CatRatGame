@@ -9,6 +9,8 @@ import { findPuddleAtPosition } from '../world/puddles.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { codeMatchesBind, getBind, onKeybindsChange } from '../core/keybinds.js';
+import { applyEquippedHat } from './catHats.js';
+import { equippedCoatId } from './wardrobe.js';
 
 export const CAT_MODELS = [
     { id: 'original', label: 'Original', url: '/models/cat-original.glb', swatch: '#75695d' },
@@ -126,7 +128,7 @@ export class Player {
         this.sightSphere.radius = this.baseAerialRadius;
         this.collisionSphere.radius = 0.5;
         Entity.appendEntity('player', this, 1);
-        this.ready = this.setCatModel('original');
+        this.ready = this.setCatModel(equippedCoatId());
         this.ready.catch((error) => console.error('Could not load cat:', error));
     }
 
@@ -162,6 +164,8 @@ export class Player {
         this.catModel = model;
         this.catModelId = id;
         this.container.add(model);
+        await applyEquippedHat(model, { roll: false });
+        if (request !== this.modelRequest) return;
         this._invulnLookActive = null;
         this.applyInvulnLook(this.invisible, 0);
     }

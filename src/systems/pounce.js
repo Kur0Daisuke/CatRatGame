@@ -99,7 +99,9 @@ export class PounceSystem {
     }
 
     controlsCamera() {
-        return this.state === 'leaping' || this.state === 'pinning' || this.state === 'qte' || this.state === 'consuming';
+        const cinematic = this.state === 'leaping' || this.state === 'pinning' || this.state === 'qte';
+        if (document.body.classList.contains('touch-ui')) return cinematic;
+        return cinematic || this.state === 'consuming';
     }
 
     buildUI() {
@@ -566,6 +568,10 @@ export class PounceSystem {
     }
 
     relockPointer() {
+        if (document.body.classList.contains('touch-ui')) {
+            if (document.pointerLockElement) document.exitPointerLock();
+            return;
+        }
         const canvas = this.renderer.domElement;
         if (document.pointerLockElement === canvas) return;
         canvas.requestPointerLock?.();
