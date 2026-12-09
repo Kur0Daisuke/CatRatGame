@@ -30,6 +30,17 @@ export function shouldOfferPortal({ unlocked = false, mode = 'hunt', roll = 1, f
     return roll < PORTAL_CHANCE;
 }
 
+/** Points for a catch in Zen. The HUD and the board use this total. */
+export const ZEN_MARKS = {
+    dumb: 100,
+    scout: 200,
+    pouncer: 300
+};
+
+export function zenMarkForKind(kind) {
+    return ZEN_MARKS[kind] ?? ZEN_MARKS.dumb;
+}
+
 /** Zen has no finish line. Lives are the only way out. */
 export function huntEndsOnCatchCount({ mode = 'hunt', caught = 0, goal = 25 } = {}) {
     if (mode === 'zen') return false;

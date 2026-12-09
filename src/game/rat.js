@@ -958,6 +958,7 @@ export class Rat {
 
     update(deltaTime) {
         if (!this.ratModel || !Entity.player || this.isConsumed) return;
+        if (!this.isSleeping && this.sleepZs) this.sleepZs.group.visible = false;
         this.syncChatVisibility();
 
         this.worldTime += deltaTime;

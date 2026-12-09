@@ -4,6 +4,7 @@ import { triggerKillPanic } from '../game/ratKillPanic.js';
 import { interruptRatConversation } from '../game/ratConversation.js';
 import { onCatAttacksRat } from '../game/ratCouncilResponse.js';
 import { RATS_TO_WIN } from './huntSession.js';
+import { zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
 import { gameSfx } from './gameSfx.js';
@@ -45,6 +46,7 @@ export class PounceSystem {
         this.promptRat = null;
         this.elapsed = 0;
         this.score = 0;
+        this.catches = 0;
         this.ratTotal = 0;
         this.scoreMode = 'hunt';
         this.onRatEliminated = null;
@@ -384,7 +386,7 @@ export class PounceSystem {
                 return;
             }
             if (rat.kind === 'dumb') {
-                const trick = this.dumbTricks?.tryCounter(rat, this.score);
+                const trick = this.dumbTricks?.tryCounter(rat, this.catches);
                 if (trick) {
                     this.resolved = true;
                     this.overlayEl.hidden = true;
@@ -401,7 +403,8 @@ export class PounceSystem {
         this.overlayEl.hidden = true;
 
         if (success && rat) {
-            this.score += 1;
+            this.catches += 1;
+            this.score += this.scoreMode === 'zen' ? zenMarkForKind(rat.kind) : 1;
             this.syncScoreLabel();
             this.scoreEl.classList.remove('pulse');
             void this.scoreEl.offsetWidth;
@@ -445,6 +448,7 @@ export class PounceSystem {
     setRatTotal(total) {
         this.ratTotal = total;
         this.score = 0;
+        this.catches = 0;
         this.syncScoreLabel();
     }
 
@@ -456,7 +460,7 @@ export class PounceSystem {
     syncScoreLabel() {
         if (this.scoreMode === 'zen') {
             this.scoreEl.textContent = String(this.score);
-            this.scoreEl.setAttribute('aria-label', `Rats caught ${this.score}`);
+            this.scoreEl.setAttribute('aria-label', `Marks ${this.score}`);
             return;
         }
         this.scoreEl.textContent = `${this.score}/${RATS_TO_WIN}`;
@@ -600,6 +604,7 @@ export class PounceSystem {
         }
         this.hidePrompt();
         this.score = 0;
+        this.catches = 0;
         this.syncScoreLabel();
         this.scoreEl.classList.remove('pulse');
         this.returnToIdle(false);

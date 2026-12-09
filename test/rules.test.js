@@ -23,12 +23,14 @@ import {
 } from '../src/systems/skillQteRound.js';
 import {
     compareScores,
+    compareZenScores,
     rankInTopList,
-    validateScoreBody
+    validateScoreBody,
+    validateZenScoreBody
 } from '../netlify/functions/_shared/leaderboard.ts';
 import { RAT_TOTAL, rollRatRoster } from '../src/game/ratRoster.js';
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
-import { PORTAL_CHANCE, huntEndsOnCatchCount, shouldOfferPortal } from '../src/game/zenRules.js';
+import { PORTAL_CHANCE, huntEndsOnCatchCount, shouldOfferPortal, zenMarkForKind } from '../src/game/zenRules.js';
 
 describe('bush cover', () => {
     it('is full cover at the bush center and none past the fade', () => {
@@ -162,6 +164,12 @@ describe('zen door', () => {
         assert.equal(shouldOfferPortal({ roll: 0, force: true, unlocked: true }), true);
     });
 
+    it('scores dumb, scout, and pouncer catches as marks', () => {
+        assert.equal(zenMarkForKind('dumb'), 100);
+        assert.equal(zenMarkForKind('scout'), 200);
+        assert.equal(zenMarkForKind('pouncer'), 300);
+    });
+
     it('keeps Zen going no matter how many rats are caught', () => {
         assert.equal(huntEndsOnCatchCount({ mode: 'zen', caught: 80, goal: 25 }), false);
         assert.equal(huntEndsOnCatchCount({ mode: 'hunt', caught: 25, goal: 25 }), true);
@@ -187,5 +195,12 @@ describe('leaderboard rules', () => {
         ];
         assert.equal(rankInTopList(top, 2), 2);
         assert.equal(rankInTopList(top, 9), null);
+    });
+
+    it('ranks a higher Zen mark first', () => {
+        const low = validateZenScoreBody({ marks: 100, timeSeconds: 12, catLabel: 'Orange' });
+        assert.equal(low.marks, 100);
+        assert.equal('error' in validateZenScoreBody({ marks: 0, timeSeconds: 12, catLabel: 'Orange' }), true);
+        assert.ok(compareZenScores({ marks: 600, timeSeconds: 40 }, { marks: 300, timeSeconds: 10 }) < 0);
     });
 });

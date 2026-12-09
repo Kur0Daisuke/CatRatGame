@@ -35,11 +35,15 @@ import { createPowerups } from '../systems/powerups.js';
 import { createZenPortal } from '../systems/zenPortal.js';
 import { createDayNight } from '../systems/dayNight.js';
 import { createFireflies } from '../systems/fireflies.js';
+import { submitZenScore } from '../systems/highScores.js';
 import { setRatNight, setSleepBushes } from './ratNight.js';
 import {
     beginHunt,
     endHunt,
     noteBubbleStun,
+    noteDogBite,
+    noteStun,
+    noteZenScore,
     noteBushPounce,
     noteCatch,
     noteDogEscape,
@@ -79,7 +83,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     const puddles = environment.puddles || [];
     const trees = environment.trees || [];
     const clouds = environment.clouds;
-    const dayNight = createDayNight({ scene, sky });
+    const dayNight = createDayNight({ scene, sky, player });
     const fireflies = createFireflies({ scene, puddles, trees });
     setSleepBushes(bushes);
 
@@ -177,7 +181,6 @@ export function startSession({ scene, camera, renderer, sky }) {
         powerups.reset();
         portal.rollForHunt(playMode);
         dayNight.setActive(playMode === 'zen');
-        zenBadge.hidden = playMode !== 'zen';
         document.body.dataset.mode = playMode;
         phase = 'dropping';
         document.body.dataset.phase = phase;
@@ -193,7 +196,55 @@ export function startSession({ scene, camera, renderer, sky }) {
         camera.lookAt(YARD_CENTER_X, landingY + 0.45, YARD_CENTER_Z);
     }
 
+    const leaveZenEl = document.createElement('div');
+    leaveZenEl.className = 'hunt-end-overlay zen-leave';
+    leaveZenEl.hidden = true;
+    leaveZenEl.innerHTML = `
+        <div class="hunt-end-card wood-board" role="dialog" aria-labelledby="zen-leave-title">
+            <p class="eyebrow">Leave Zen</p>
+            <h2 id="zen-leave-title">Save these marks?</h2>
+            <p class="hunt-end-detail"></p>
+            <div class="hunt-end-actions">
+                <button type="button" class="hunt-end-retry" data-zen-leave="stay">Stay</button>
+                <button type="button" class="hunt-end-menu" data-zen-leave="save">Save and leave</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(leaveZenEl);
+    const leaveZenDetail = leaveZenEl.querySelector('.hunt-end-detail');
+
+    function askLeaveZen() {
+        const zenRun = huntSession.zenResult();
+        const marks = zenRun.marks;
+        leaveZenDetail.textContent = marks > 0
+            ? `Save ${marks} marks to the leaderboard and go back to the menu.`
+            : 'No marks yet. Leave Zen without saving a score?';
+        leaveZenEl.querySelector('[data-zen-leave="save"]').textContent = marks > 0 ? 'Save and leave' : 'Leave';
+        leaveZenEl.hidden = false;
+        if (document.pointerLockElement) document.exitPointerLock();
+    }
+
+    leaveZenEl.querySelector('[data-zen-leave="stay"]').addEventListener('click', () => {
+        leaveZenEl.hidden = true;
+    });
+    leaveZenEl.querySelector('[data-zen-leave="save"]').addEventListener('click', () => {
+        leaveZenEl.hidden = true;
+        settings.setOpen(false);
+        returnToMenu();
+    });
+
     function returnToMenu() {
+        if (playMode === 'zen') {
+            const zenRun = huntSession.zenResult();
+            if (zenRun.marks > 0) {
+                noteZenScore(zenRun.marks);
+                void submitZenScore({
+                    marks: zenRun.marks,
+                    timeSeconds: zenRun.timeSeconds,
+                    catLabel: getCatLabel(player.catModelId)
+                }).then(() => menu.refreshHighScores());
+            }
+        }
         endHunt();
         gameMusic.onMenu();
         gameSfx.resetEnvironment();
@@ -207,7 +258,6 @@ export function startSession({ scene, camera, renderer, sky }) {
         powerups.reset();
         portal.dismiss();
         dayNight.setActive(false);
-        zenBadge.hidden = true;
         phase = 'menu';
         document.body.dataset.phase = phase;
         player.container.visible = false;
@@ -228,6 +278,10 @@ export function startSession({ scene, camera, renderer, sky }) {
             startDrop();
         },
         onMenu() {
+            if (playMode === 'zen') {
+                askLeaveZen();
+                return;
+            }
             settings.setOpen(false);
             returnToMenu();
         }
@@ -280,6 +334,10 @@ export function startSession({ scene, camera, renderer, sky }) {
         },
         onMenu() {
             settings.setOpen(false);
+            if (playMode === 'zen') {
+                askLeaveZen();
+                return;
+            }
             returnToMenu();
         }
     });
@@ -288,7 +346,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     pounce.onRatCaught = (info) => {
         noteCatch(info);
         if (playMode !== 'zen') return;
-        huntSession.noteZenCatch();
+        huntSession.noteZenCatch(info?.kind);
         spawnReplacementRat(scene, rats, info?.kind, player.container.position);
         if (info?.kind === 'dumb') {
             const dumb = rats.find((rat) => rat.kind === 'dumb');
@@ -311,7 +369,10 @@ export function startSession({ scene, camera, renderer, sky }) {
         dog,
         isPounceActive: () => pounce.isActive() || huntSession.isEnded(),
         isHuntEnded: () => huntSession.isEnded(),
-        onQteStart: () => huntSession.loseLifeFromDog(),
+        onQteStart: () => {
+            huntSession.loseLifeFromDog();
+            noteDogBite();
+        },
         onCatFreed: () => {
             gameSfx.stopChaseBark();
             gameMusic.onCatFreed();
@@ -345,7 +406,10 @@ export function startSession({ scene, camera, renderer, sky }) {
         catTips.noteMiss(rat);
         noteMiss(rat?.kind);
     };
-    player.onStunned = () => catTips.noteStun();
+    player.onStunned = () => {
+        catTips.noteStun();
+        noteStun();
+    };
 
     const chaseStartSpeech = dog.onHuntStart;
     dog.onHuntStart = () => {
@@ -358,11 +422,6 @@ export function startSession({ scene, camera, renderer, sky }) {
     hudTop.className = 'hud-top';
     document.body.appendChild(hudTop);
     hudTop.append(pounce.scoreEl, huntSession.timerEl);
-    const zenBadge = document.createElement('div');
-    zenBadge.className = 'hud-stat hud-stat--zen';
-    zenBadge.textContent = 'Zen';
-    zenBadge.hidden = true;
-    hudTop.append(zenBadge);
 
     const portal = createZenPortal({
         scene,
@@ -539,9 +598,17 @@ export function startSession({ scene, camera, renderer, sky }) {
         clouds?.update(delta, camera);
         dayNight.update(delta);
         setRatNight(dayNight.nightAmount());
-        fireflies.update(delta, dayNight.nightAmount());
+        const night = dayNight.nightAmount();
+        fireflies.update(delta, {
+            night,
+            cat: player.container.position,
+            rats,
+            dog,
+            allowTalk: phase === 'playing'
+        });
         powerups.update(delta, {
-            canCollect: phase === 'playing' && !settings.isOpen && !huntSession.isEnded()
+            canCollect: phase === 'playing' && !settings.isOpen && !huntSession.isEnded(),
+            night
         });
 
         if (!settings.isOpen) {
@@ -553,7 +620,7 @@ export function startSession({ scene, camera, renderer, sky }) {
 
                 if (!huntSession.isEnded()) {
                     player.update(delta, bushes, look.yaw, puddles, trees);
-                    gameSfx.tickEnvironment({ player, dog, lookYaw: look.yaw, delta, phase });
+                    gameSfx.tickEnvironment({ player, dog, lookYaw: look.yaw, delta, phase, rats });
                     treeClimb.update(delta);
                     if (player.confuseLookDrift) {
                         look.yaw += player.confuseLookDrift * delta * 2.4;

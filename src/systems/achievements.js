@@ -31,7 +31,20 @@ export const ACHIEVEMENTS = [
 const listeners = new Set();
 
 function emptySave() {
-    return { unlocked: {}, catches: 0, bushPounces: 0, bestQuiet: 0 };
+    return {
+        unlocked: {},
+        catches: 0,
+        caughtDumb: 0,
+        caughtScout: 0,
+        caughtPouncer: 0,
+        bushPounces: 0,
+        bestQuiet: 0,
+        stuns: 0,
+        bites: 0,
+        wins: 0,
+        bestTime: null,
+        bestZen: 0
+    };
 }
 
 function load() {
@@ -41,8 +54,16 @@ function load() {
         return {
             unlocked: data.unlocked && typeof data.unlocked === 'object' ? data.unlocked : {},
             catches: Number(data.catches) || 0,
+            caughtDumb: Number(data.caughtDumb) || 0,
+            caughtScout: Number(data.caughtScout) || 0,
+            caughtPouncer: Number(data.caughtPouncer) || 0,
             bushPounces: Number(data.bushPounces) || 0,
-            bestQuiet: Number(data.bestQuiet) || 0
+            bestQuiet: Number(data.bestQuiet) || 0,
+            stuns: Number(data.stuns) || 0,
+            bites: Number(data.bites) || 0,
+            wins: Number(data.wins) || 0,
+            bestTime: typeof data.bestTime === 'number' && Number.isFinite(data.bestTime) ? data.bestTime : null,
+            bestZen: Number(data.bestZen) || 0
         };
     } catch {
         return emptySave();
@@ -129,8 +150,33 @@ export function achievementSummary() {
     return `${done}/${ACHIEVEMENTS.length}`;
 }
 
+function formatRecordTime(seconds) {
+    if (!Number.isFinite(seconds)) return '—';
+    const total = Math.max(0, seconds);
+    const mins = Math.floor(total / 60);
+    const secs = Math.floor(total % 60);
+    const tenths = Math.floor((total % 1) * 10);
+    if (mins > 0) return `${mins}:${String(secs).padStart(2, '0')}.${tenths}`;
+    return `${secs}.${tenths}s`;
+}
+
+function statCell(label, value) {
+    return `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+}
+
 export function renderAchievementsHtml() {
     const done = Object.keys(save.unlocked).length;
+    const stats = `<dl class="ach-stats">
+        ${statCell('Rats eaten', save.catches)}
+        ${statCell('Dumb', save.caughtDumb)}
+        ${statCell('Scouts', save.caughtScout)}
+        ${statCell('Pouncers', save.caughtPouncer)}
+        ${statCell('Stunned', save.stuns)}
+        ${statCell('Dog bites', save.bites)}
+        ${statCell('Wins', save.wins)}
+        ${statCell('Best clear', formatRecordTime(save.bestTime))}
+        ${statCell('Best Zen', save.bestZen || '—')}
+    </dl>`;
     const rows = ACHIEVEMENTS.map((entry) => {
         const got = Boolean(save.unlocked[entry.id]);
         const progress = !got && entry.goal
@@ -145,7 +191,7 @@ export function renderAchievementsHtml() {
             </div>
         </li>`;
     }).join('');
-    return `<p class="ach-summary">${done} of ${ACHIEVEMENTS.length}</p><ul class="ach-list">${rows}</ul>`;
+    return `<p class="ach-summary">${done} of ${ACHIEVEMENTS.length}</p>${stats}<ul class="ach-list">${rows}</ul>`;
 }
 
 export function beginHunt() {
@@ -182,6 +228,9 @@ export function noteCatch(info) {
     if (!huntOpen || !info?.kind) return [];
     const titles = [];
     save.catches += 1;
+    if (info.kind === 'dumb') save.caughtDumb += 1;
+    else if (info.kind === 'scout') save.caughtScout += 1;
+    else if (info.kind === 'pouncer') save.caughtPouncer += 1;
     if (!loudBroken) {
         quietCatches += 1;
         if (quietCatches > save.bestQuiet) save.bestQuiet = quietCatches;
@@ -236,6 +285,25 @@ export function noteTeleport() {
     teleportLeft = TELEPORT_CATCH_SECONDS;
 }
 
+export function noteStun() {
+    if (!huntOpen) return;
+    save.stuns += 1;
+    persist();
+}
+
+export function noteDogBite() {
+    if (!huntOpen) return;
+    save.bites += 1;
+    persist();
+}
+
+export function noteZenScore(marks) {
+    const total = Number(marks) || 0;
+    if (total <= save.bestZen) return;
+    save.bestZen = total;
+    persist();
+}
+
 export function noteBubbleStun() {
     if (!huntOpen) return;
     bubbleStunned = true;
@@ -245,6 +313,11 @@ export function noteWin({ elapsed = 0, lives = 0 } = {}) {
     if (!huntOpen) return [];
     const stunned = bubbleStunned;
     const titles = [];
+    save.wins += 1;
+    if (elapsed > 0 && (save.bestTime == null || elapsed < save.bestTime)) {
+        save.bestTime = elapsed;
+    }
+    persist();
     grant(titles, 'garden-asked');
     if (lives >= 9) grant(titles, 'nine-lives');
     if (lives === 1) grant(titles, 'still-hungry');

@@ -1006,6 +1006,15 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--slab-accent
     box-shadow: 0 4px 0 var(--slab-edge), inset 0 1px 0 rgba(232, 212, 176, 0.12);
 }
 .wood-btn--ghost:hover { color: var(--slab-accent); }
+.high-scores-heading {
+    margin: 14px 0 0;
+    font-family: "Oswald", "Arial Narrow", sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--slab-accent);
+}
+.high-scores-heading:first-child { margin-top: 0; }
 .high-scores-body { min-height: 120px; }
 .high-scores-empty { font-size: 13px; line-height: 1.65; color: var(--slab-mute); margin: 8px 0 16px; }
 .high-scores-list { list-style: none; margin: 0; padding: 0; }
@@ -1025,6 +1034,29 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--slab-accent
     letter-spacing: 0.06em;
     font-size: 11px;
     color: var(--slab-accent);
+}
+.ach-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    background: rgba(8, 6, 4, 0.28);
+}
+.ach-stats div { min-width: 0; }
+.ach-stats dt {
+    margin: 0;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--slab-mute);
+}
+.ach-stats dd {
+    margin: 2px 0 0;
+    font-family: "Oswald", "Arial Narrow", sans-serif;
+    font-size: 18px;
+    letter-spacing: 0.04em;
+    color: var(--slab-ink);
 }
 .ach-summary {
     margin: 0 0 12px;
@@ -1098,6 +1130,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--slab-accent
     text-transform: uppercase;
 }
 .hunt-end-overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; background: rgba(10, 8, 6, 0.72); }
+.zen-leave { z-index: 60; }
 .win-confetti {
     position: fixed;
     inset: 0;

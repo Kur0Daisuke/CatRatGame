@@ -158,7 +158,7 @@ function makeStars() {
     return stars;
 }
 
-export function createDayNight({ scene, sky }) {
+export function createDayNight({ scene, sky, player }) {
     const dome = scene.getObjectByName('sky-dome');
     const cloudGroup = scene.getObjectByName('sky-clouds');
     const cloudMaterials = [];
@@ -170,6 +170,12 @@ export function createDayNight({ scene, sky }) {
     const stars = makeStars();
     stars.visible = false;
     scene.add(stars);
+
+    // Soft pool so the grass, rats, and bubbles near the cat stay readable after dark.
+    const catLight = new THREE.PointLight(0xd5e4ff, 0, 8, 2);
+    catLight.name = 'cat-night-light';
+    catLight.position.set(0, 0.72, 0.1);
+    player?.container?.add(catLight);
 
     const dir = new THREE.Vector3();
     let elapsed = 0;
@@ -211,6 +217,8 @@ export function createDayNight({ scene, sky }) {
         for (const cloud of cloudMaterials) cloud.material.color.copy(sample.cloud);
         stars.material.opacity = nightMix * 0.95;
         stars.visible = stars.material.opacity > 0.02;
+        catLight.intensity = sample.dark * 1.25;
+        catLight.visible = catLight.intensity > 0.05;
     }
 
     function restoreDay() {
@@ -235,6 +243,8 @@ export function createDayNight({ scene, sky }) {
         for (const cloud of cloudMaterials) cloud.material.color.copy(cloud.color);
         stars.material.opacity = 0;
         stars.visible = false;
+        catLight.intensity = 0;
+        catLight.visible = false;
         nightMix = 0;
     }
 

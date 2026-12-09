@@ -53,6 +53,7 @@ export function createGameMusic() {
     let mode = 'menu';
     let menuParty = false;
     let chaseTail = 0;
+    let nightBed = false;
     let wasHunting = false;
     let dogCatchWasActive = false;
 
@@ -144,17 +145,36 @@ export function createGameMusic() {
         return rate;
     }
 
-    function rampBgRate(target, delta) {
+    function rampRate(el, target, delta) {
         const t = 1 - Math.exp(-2.8 * delta);
-        bgEl.playbackRate += (target - bgEl.playbackRate) * t;
+        el.playbackRate += (target - el.playbackRate) * t;
+    }
+
+    function rampBgRate(target, delta) {
+        rampRate(bgEl, target, delta);
+        rampRate(nightEl, target, delta);
+    }
+
+    function stopBed(el, gain) {
+        if (gain) gain.gain.value = 0;
+        if (!el.paused) el.pause();
+    }
+
+    function playBed(el, gain, target, delta) {
+        playIfPaused(el);
+        rampGain(gain, target, delta, 2.4);
     }
 
     function onMenu() {
         mode = 'menu';
         chaseTail = 0;
+        nightBed = false;
         wasHunting = false;
         dogCatchWasActive = false;
         bgEl.playbackRate = 1;
+        nightEl.playbackRate = 1;
+        stopBed(bgEl, bgGain);
+        stopBed(nightEl, nightGain);
     }
 
     function stopSugar() {
@@ -254,12 +274,6 @@ export function createGameMusic() {
         return { volMul, sneak };
     }
 
-    function settleBed(el, gain, target, delta) {
-        if (target > 0.02) playIfPaused(el);
-        rampGain(gain, target, delta, 1.5);
-        if (gain && gain.gain.value < 0.02 && target < 0.02 && !el.paused) el.pause();
-    }
-
     async function update(delta, { phase, player, dog, dogCatch, night = 0 }) {
         if (!unlocked) return;
         await ensureRunning();
@@ -310,11 +324,18 @@ export function createGameMusic() {
 
         if (inGame) {
             const nightMix = Math.min(1, Math.max(0, night));
+            if (nightMix >= 0.62) nightBed = true;
+            else if (nightMix <= 0.38) nightBed = false;
             const bgTarget = chaseOn
                 ? BG_VOLUME * BG_DUCK_DURING_CHASE * bushVolMul
                 : BG_VOLUME * bushVolMul;
-            settleBed(bgEl, bgGain, bgTarget * (1 - nightMix), delta);
-            settleBed(nightEl, nightGain, bgTarget * nightMix, delta);
+            if (nightBed) {
+                stopBed(bgEl, bgGain);
+                playBed(nightEl, nightGain, bgTarget, delta);
+            } else {
+                stopBed(nightEl, nightGain);
+                playBed(bgEl, bgGain, bgTarget, delta);
+            }
             rampFilter(
                 sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
                 delta

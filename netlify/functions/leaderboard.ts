@@ -5,7 +5,9 @@ import {
     MAX_ENTRIES,
     rankInTopList,
     validateScoreBody,
-    type LeaderboardRow
+    validateZenScoreBody,
+    type LeaderboardRow,
+    type ZenScoreRow
 } from './_shared/leaderboard';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
@@ -90,9 +92,40 @@ async function importLegacyIfEmpty(client: SqlClient) {
     }
 }
 
+const ZEN_SQL = `
+    SELECT id,
+           marks,
+           time_seconds AS "timeSeconds",
+           cat_label AS "catLabel",
+           created_at AS "savedAt"
+    FROM zen_marks
+    ORDER BY marks DESC, time_seconds ASC, id ASC
+    LIMIT $1
+`;
+
+function asZenRows(result: { rows?: Array<Record<string, unknown>> }): ZenScoreRow[] {
+    return (result.rows ?? []).map((row) => ({
+        id: Number(row.id),
+        marks: Number(row.marks),
+        timeSeconds: Number(row.timeSeconds),
+        catLabel: String(row.catLabel || 'Cat'),
+        savedAt:
+            row.savedAt instanceof Date
+                ? row.savedAt.toISOString()
+                : typeof row.savedAt === 'string'
+                  ? row.savedAt
+                  : new Date().toISOString()
+    }));
+}
+
 async function topScores(client: SqlClient) {
     const result = await client.query(TOP_SQL, [MAX_ENTRIES]);
     return asRows(result);
+}
+
+async function topZen(client: SqlClient) {
+    const result = await client.query(ZEN_SQL, [MAX_ENTRIES]);
+    return asZenRows(result);
 }
 
 async function handleGet() {
@@ -101,13 +134,43 @@ async function handleGet() {
     try {
         await client.query('BEGIN');
         await importLegacyIfEmpty(client);
-        const rows = await topScores(client);
+        const clears = await topScores(client);
+        const zen = await topZen(client);
         await client.query('COMMIT');
-        return json(rows);
+        return json({ clears, zen });
     } catch (err) {
         await client.query('ROLLBACK');
         console.error('leaderboard GET failed', err);
         return json({ error: 'Failed to load leaderboard' }, 500);
+    } finally {
+        client.release();
+    }
+}
+
+async function handleZenPost(body: unknown) {
+    const parsed = validateZenScoreBody(body);
+    if ('error' in parsed) {
+        return json({ error: parsed.error }, 400);
+    }
+    const db = getDatabase();
+    const client = await db.pool.connect();
+    try {
+        await client.query('BEGIN');
+        const inserted = await client.query(
+            `INSERT INTO zen_marks (marks, time_seconds, cat_label)
+             VALUES ($1, $2, $3)
+             RETURNING id`,
+            [parsed.marks, parsed.timeSeconds, parsed.catLabel]
+        );
+        const zen = await topZen(client);
+        const clears = await topScores(client);
+        await client.query('COMMIT');
+        const id = Number(inserted.rows[0]?.id);
+        return json({ rank: rankInTopList(zen, id), zen, clears }, 201);
+    } catch (err) {
+        await client.query('ROLLBACK');
+        console.error('zen marks POST failed', err);
+        return json({ error: 'Failed to save marks' }, 500);
     } finally {
         client.release();
     }
@@ -119,6 +182,10 @@ async function handlePost(req: Request) {
         body = await req.json();
     } catch {
         return json({ error: 'Invalid JSON' }, 400);
+    }
+
+    if (body && typeof body === 'object' && (body as { mode?: unknown }).mode === 'zen') {
+        return handleZenPost(body);
     }
 
     const parsed = validateScoreBody(body);

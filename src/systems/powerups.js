@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z, randomPointInDisk } from '../core/worldBounds.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
-import { createSoftPointsMaterial } from './softParticleTexture.js';
+import { createSoftPointsMaterial, getSoftParticleTexture } from './softParticleTexture.js';
 import { gameSfx } from './gameSfx.js';
 import { getHuntDog } from '../game/huntDog.js';
 
@@ -101,6 +101,8 @@ function makeShellMaterial(tint) {
         iridescence: 0.85,
         iridescenceIOR: 1.25,
         iridescenceThicknessRange: [120, 320],
+        emissive: new THREE.Color(0xfff3c4),
+        emissiveIntensity: 0,
         transparent: true,
         opacity: 0.32,
         depthWrite: false
@@ -145,10 +147,26 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
 
         const scale = 0.86 + (i % 3) * 0.08;
         group.scale.setScalar(scale);
+
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: getSoftParticleTexture(),
+            color: 0xfff4c8,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0,
+            fog: false
+        }));
+        halo.scale.set(2.4, 2.4, 1);
+        halo.renderOrder = 2;
+        halo.visible = false;
+        scene.add(halo);
+
         scene.add(group);
         bubbles.push({
             group,
             shadow,
+            halo,
             baseScale: scale,
             anchorX: 0,
             anchorZ: 0,
@@ -195,6 +213,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
     const bolts = [];
     const arrows = [];
     let time = 0;
+    let nightGlow = 0;
     let boltCooldown = 0;
     let arrowCooldown = 0;
     const lastCat = new THREE.Vector3();
@@ -249,6 +268,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         bubble.alive = false;
         bubble.group.visible = false;
         bubble.shadow.visible = false;
+        bubble.halo.visible = false;
     }
 
     function spawnPoints(x, y, z, count, colorPool, life, kick) {
@@ -498,7 +518,16 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         const height = y - ground;
         const ageFade = bubble.life < 2 ? Math.max(0.2, bubble.life / 2) : 1;
         const shell = bubble.group.children[0];
-        if (shell?.material) shell.material.opacity = 0.32 * ageFade;
+        if (shell?.material) {
+            shell.material.opacity = 0.32 * ageFade;
+            shell.material.emissiveIntensity = nightGlow * 0.22 * ageFade;
+        }
+        const pulse = 0.82 + Math.sin(time * 2.2 + bubble.phase) * 0.18;
+        bubble.halo.position.set(bubble.anchorX, y + 0.05, bubble.anchorZ);
+        bubble.halo.material.opacity = nightGlow * 0.28 * pulse * ageFade;
+        bubble.halo.visible = bubble.halo.material.opacity > 0.02;
+        const haloScale = 2.35 + Math.sin(time * 1.6 + bubble.phase) * 0.2;
+        bubble.halo.scale.set(haloScale, haloScale, 1);
         const fade = (0.72 - Math.min(height, 0.7) * 0.4) * ageFade;
         bubble.shadow.position.set(bubble.anchorX, ground + 0.025, bubble.anchorZ);
         const spread = 0.85 + height * 0.7;
@@ -673,8 +702,10 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             return true;
         },
 
-        update(delta, { canCollect = false } = {}) {
+        update(delta, { canCollect = false, night = 0 } = {}) {
             time += delta;
+            const targetNight = Math.min(1, Math.max(0, night));
+            nightGlow += (targetNight - nightGlow) * (1 - Math.exp(-2.2 * delta));
             if (state.speedLeft > 0) state.speedLeft = Math.max(0, state.speedLeft - delta);
             if (state.invulnLeft > 0) state.invulnLeft = Math.max(0, state.invulnLeft - delta);
             if (state.slowLeft > 0) state.slowLeft = Math.max(0, state.slowLeft - delta);

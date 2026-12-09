@@ -1,5 +1,5 @@
 import { formatHuntTime, submitScore } from './highScores.js';
-import { huntEndsOnCatchCount } from '../game/zenRules.js';
+import { huntEndsOnCatchCount, zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { createHoldRepeat, onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
 import { createWinConfetti } from '../ui/winConfetti.js';
@@ -15,7 +15,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     let totalRats = 0;
     let ratsRemaining = 0;
     let mode = 'hunt';
-    let zenCaught = 0;
+    let zenMarks = 0;
 
     const timerEl = document.createElement('div');
     timerEl.className = 'pounce-score hud-stat--timer';
@@ -171,7 +171,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         totalRats = total;
         ratsRemaining = total;
         mode = options.mode === 'zen' ? 'zen' : 'hunt';
-        zenCaught = 0;
+        zenMarks = 0;
         overlayEl.hidden = true;
         syncHud();
     }
@@ -184,7 +184,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         totalRats = 0;
         ratsRemaining = 0;
         mode = 'hunt';
-        zenCaught = 0;
+        zenMarks = 0;
         overlayEl.hidden = true;
         syncHud();
     }
@@ -205,9 +205,10 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         if (huntEndsOnCatchCount({ mode, caught: ratsCaught(), goal: RATS_TO_WIN })) finish('win');
     }
 
-    function noteZenCatch() {
-        if (mode !== 'zen' || !active || ended) return;
-        zenCaught += 1;
+    function noteZenCatch(kind) {
+        if (mode !== 'zen' || !active || ended) return 0;
+        zenMarks += zenMarkForKind(kind);
+        return zenMarks;
     }
 
     function loseLifeFromDog() {
@@ -250,7 +251,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         } else if (mode === 'zen') {
             eyebrowEl.textContent = 'QUIET DOOR';
             titleEl.textContent = 'That thing took the last life.';
-            detailEl.textContent = `You caught ${zenCaught} rats in ${formatHuntTime(elapsed)}. The rats were never going to run out.`;
+            detailEl.textContent = `${zenMarks} marks in ${formatHuntTime(elapsed)}. Dumb rats are 100, scouts 200, pouncers 300.`;
             openOverlay();
         } else {
             eyebrowEl.textContent = 'HUNT OVER';
@@ -285,6 +286,9 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         isActive: () => active && !ended,
         isEnded: () => ended,
         getElapsed: () => elapsed,
+        zenResult() {
+            return { marks: zenMarks, timeSeconds: elapsed };
+        },
         getLives: () => lives,
         setHandlers({ onRetry, onMenu }) {
             retryHandler = onRetry;

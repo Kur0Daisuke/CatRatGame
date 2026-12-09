@@ -69,9 +69,13 @@ export function createMenu({ player, onStart, onZen, onExit, onPartyStart, onPar
             <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-leaderboard-title">
                 <button type="button" class="wood-close" data-close aria-label="Close">×</button>
                 <p class="wood-kicker">Field notes</p>
-                <h2 id="board-leaderboard-title">Fastest clears</h2>
+                <h2 id="board-leaderboard-title">Leaderboard</h2>
+                <div class="settings-tabs" role="tablist" aria-label="Leaderboard boards">
+                    <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-board-tab="hunt">Hunt</button>
+                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-board-tab="zen">Zen</button>
+                </div>
                 <div class="high-scores-body wood-body"></div>
-                <p class="wood-foot">Timer starts when you land. Fastest clears with more lives rank higher.</p>
+                <p class="wood-foot" data-board-foot>Hunt clears rank by time. More lives break a tie.</p>
             </div>
         </div>
         <div class="menu-popup" hidden data-popup="achievements">
@@ -184,11 +188,32 @@ export function createMenu({ player, onStart, onZen, onExit, onPartyStart, onPar
     refreshAchievements();
     onAchievementsChange(refreshAchievements);
 
+    let boardTab = 'hunt';
+    const boardFoot = root.querySelector('[data-board-foot]');
+    const boardTabs = [...root.querySelectorAll('[data-board-tab]')];
+    function showBoard(tab) {
+        boardTab = tab === 'zen' ? 'zen' : 'hunt';
+        boardTabs.forEach((button) => {
+            const on = button.dataset.boardTab === boardTab;
+            button.classList.toggle('is-active', on);
+            button.setAttribute('aria-selected', String(on));
+        });
+        if (boardFoot) {
+            boardFoot.textContent = boardTab === 'zen'
+                ? 'Zen marks rank by points. Dumb 100, scout 200, pouncer 300.'
+                : 'Hunt clears rank by time. More lives break a tie.';
+        }
+        if (scoresBody) scoresBody.innerHTML = renderHighScoresHtml(boardTab);
+    }
+    boardTabs.forEach((button) => {
+        button.addEventListener('click', () => showBoard(button.dataset.boardTab));
+    });
+
     async function refreshHighScores() {
         if (!scoresBody) return;
-        scoresBody.innerHTML = '<p class="high-scores-empty">Loading fastest clears…</p>';
+        scoresBody.innerHTML = '<p class="high-scores-empty">Loading the board…</p>';
         await loadLeaderboard();
-        scoresBody.innerHTML = renderHighScoresHtml();
+        showBoard(boardTab);
     }
     void refreshHighScores();
 

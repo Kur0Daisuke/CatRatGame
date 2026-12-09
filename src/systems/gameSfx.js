@@ -34,6 +34,7 @@ import laugh3Url from '../sfx/laugh_3.mp3';
 import laugh4Url from '../sfx/laugh_4.mp3';
 import laugh5Url from '../sfx/laugh_5.mp3';
 import flashbangUrl from '../sfx/flashbang.mp3';
+import snoreUrl from '../sfx/snore.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const SQUEAK_URLS = [squeak1Url, squeak2Url, squeak3Url, squeak4Url, squeak5Url];
@@ -57,12 +58,16 @@ const VOLUMES = {
     shield_break: 0.8,
     teleport: 0.76,
     chase_bark: 0.48,
-    flashbang: 0.95
+    flashbang: 0.95,
+    snore: 0.34
 };
 
 const RAT_NEAR = { refDistance: 1.8, maxDistance: 16, rolloff: 1 };
 const DOG_NEAR = { refDistance: 2.4, maxDistance: 22, rolloff: 1 };
 const BARK_NEAR = { refDistance: 3, maxDistance: 26, rolloff: 1 };
+const SNORE_NEAR = { refDistance: 1.6, maxDistance: 9, rolloff: 1 };
+const SNORE_HEAR = 8;
+const MAX_SNORES = 3;
 
 function pickRandom(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
@@ -107,6 +112,7 @@ export function createGameSfx() {
     let wasBushCover = false;
 
     let chaseBarkLoop = null;
+    const snoreLoops = new Map();
     let drinkLoop = null;
     const listenerPos = { x: 0, y: 0, z: 0 };
 
@@ -154,6 +160,7 @@ export function createGameSfx() {
                 ['shield_break', shieldBreakUrl],
                 ['teleport', teleportUrl],
                 ['flashbang', flashbangUrl],
+                ['snore', snoreUrl],
                 ...SQUEAK_URLS.map((url, i) => [`squeak_${i + 1}`, url]),
                 ...DOG_SPEAK_URLS.map((url, i) => [`dog_speak_${i + 1}`, url]),
                 ...MEOW_URLS.map((url, i) => [`meow_${i + 1}`, url]),
@@ -371,6 +378,59 @@ export function createGameSfx() {
             chaseBarkLoop = { source: src, gain, panner };
         },
 
+        stopSnore(rat) {
+            const loop = snoreLoops.get(rat);
+            if (!loop) return;
+            try {
+                loop.source.stop();
+            } catch {
+                /* already stopped */
+            }
+            snoreLoops.delete(rat);
+        },
+
+        stopAllSnores() {
+            for (const rat of [...snoreLoops.keys()]) this.stopSnore(rat);
+        },
+
+        syncSnores(rats, player) {
+            if (!ctx || !audioSettings.soundEnabled || !player?.container) {
+                this.stopAllSnores();
+                return;
+            }
+            const buffer = buffers.get('snore');
+            if (!buffer) return;
+            const cat = player.container.position;
+            const near = [];
+            for (const rat of rats || []) {
+                if (!rat?.isSleeping || rat.isConsumed || !rat.ratContainer) continue;
+                const pos = rat.ratContainer.position;
+                const dist = Math.hypot(pos.x - cat.x, pos.z - cat.z);
+                if (dist <= SNORE_HEAR) near.push({ rat, pos, dist });
+            }
+            near.sort((a, b) => a.dist - b.dist);
+            const keep = new Set(near.slice(0, MAX_SNORES).map((entry) => entry.rat));
+            for (const rat of [...snoreLoops.keys()]) {
+                if (!keep.has(rat)) this.stopSnore(rat);
+            }
+            for (const entry of near.slice(0, MAX_SNORES)) {
+                let loop = snoreLoops.get(entry.rat);
+                if (!loop) {
+                    const src = ctx.createBufferSource();
+                    const gain = ctx.createGain();
+                    const panner = makePanner(SNORE_NEAR, entry.pos);
+                    src.buffer = buffer;
+                    src.loop = true;
+                    gain.gain.value = VOLUMES.snore;
+                    src.connect(gain).connect(panner).connect(masterGain);
+                    src.start(0);
+                    loop = { source: src, gain, panner };
+                    snoreLoops.set(entry.rat, loop);
+                }
+                setNodePos(loop.panner, entry.pos.x, entry.pos.y + 0.25, entry.pos.z);
+            }
+        },
+
         stopChaseBark() {
             if (!chaseBarkLoop) return;
             try {
@@ -405,16 +465,17 @@ export function createGameSfx() {
             drinkLoop = null;
         },
 
-        tickEnvironment({ player, dog, lookYaw, delta, phase }) {
+        tickEnvironment({ player, dog, lookYaw, delta, phase, rats }) {
             void delta;
             if (phase !== 'playing' || !player?.isDeployed) {
                 if (wasDrinking) this.stopDrinkLoop();
                 wasDrinking = false;
                 wasBushCover = false;
+                this.stopAllSnores();
                 return;
             }
-
             updateListener(player, lookYaw);
+            this.syncSnores(rats, player);
             if (dog?.container) placeChaseBark(dog.container.position);
 
             const drinking = player.isDrinking === true;
@@ -435,6 +496,7 @@ export function createGameSfx() {
             wasBushCover = false;
             this.stopDrinkLoop();
             this.stopChaseBark();
+            this.stopAllSnores();
         }
     };
 }
