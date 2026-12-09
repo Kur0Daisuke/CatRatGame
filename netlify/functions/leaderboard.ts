@@ -1,53 +1,115 @@
 import type { Config, Context } from '@netlify/functions';
 import { getStore } from '@netlify/blobs';
+import { getDatabase } from '@netlify/database';
 import {
     MAX_ENTRIES,
-    compareScores,
     rankInTopList,
     validateScoreBody,
     type LeaderboardRow
 } from './_shared/leaderboard';
 
-const STORE_NAME = 'cat-rat-leaderboard';
-const BLOB_KEY = 'scores';
-
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
+const LEGACY_STORE = 'cat-rat-leaderboard';
+const LEGACY_KEY = 'scores';
+/** Stable lock so two first requests cannot both copy the old blob list. */
+const IMPORT_LOCK = 7482101;
 
-function getLeaderboardStore() {
-    return getStore({ name: STORE_NAME, consistency: 'strong' });
+const TOP_SQL = `
+    SELECT id,
+           time_seconds AS "timeSeconds",
+           lives_left AS "livesLeft",
+           cat_label AS "catLabel",
+           created_at AS "savedAt"
+    FROM hunt_scores
+    ORDER BY time_seconds ASC, lives_left DESC, id ASC
+    LIMIT $1
+`;
+
+function json(body: unknown, status = 200) {
+    return Response.json(body, { status, headers: JSON_HEADERS });
 }
 
-async function loadScores(): Promise<LeaderboardRow[]> {
-    const store = getLeaderboardStore();
-    const data = await store.get(BLOB_KEY, { type: 'json' });
-    if (!Array.isArray(data)) return [];
-    return data
-        .filter((row) => row && typeof row.timeSeconds === 'number')
-        .map((row) => ({
-            id: Number(row.id) || Date.now(),
-            timeSeconds: Number(row.timeSeconds),
-            livesLeft: Number(row.livesLeft),
-            catLabel: String(row.catLabel || 'Cat'),
-            savedAt: typeof row.savedAt === 'string' ? row.savedAt : new Date().toISOString()
-        }));
+function asRows(result: { rows?: Array<Record<string, unknown>> }): LeaderboardRow[] {
+    return (result.rows ?? []).map((row) => ({
+        id: Number(row.id),
+        timeSeconds: Number(row.timeSeconds),
+        livesLeft: Number(row.livesLeft),
+        catLabel: String(row.catLabel || 'Cat'),
+        savedAt:
+            row.savedAt instanceof Date
+                ? row.savedAt.toISOString()
+                : typeof row.savedAt === 'string'
+                  ? row.savedAt
+                  : new Date().toISOString()
+    }));
 }
 
-async function saveScores(scores: LeaderboardRow[]) {
-    const store = getLeaderboardStore();
-    await store.setJSON(BLOB_KEY, scores);
+async function readLegacyBlobScores(): Promise<LeaderboardRow[]> {
+    try {
+        const store = getStore({ name: LEGACY_STORE, consistency: 'strong' });
+        const data = await store.get(LEGACY_KEY, { type: 'json' });
+        if (!Array.isArray(data)) return [];
+        const rows: LeaderboardRow[] = [];
+        for (const row of data) {
+            const parsed = validateScoreBody(row);
+            if ('error' in parsed) continue;
+            const savedAt =
+                row && typeof row === 'object' && typeof (row as { savedAt?: unknown }).savedAt === 'string'
+                    ? (row as { savedAt: string }).savedAt
+                    : new Date().toISOString();
+            rows.push({
+                id: 0,
+                timeSeconds: parsed.timeSeconds,
+                livesLeft: parsed.livesLeft,
+                catLabel: parsed.catLabel,
+                savedAt
+            });
+        }
+        return rows;
+    } catch (err) {
+        console.error('legacy blob leaderboard skipped', err);
+        return [];
+    }
 }
 
-function topScores(scores: LeaderboardRow[]) {
-    return [...scores].sort(compareScores).slice(0, MAX_ENTRIES);
+type SqlClient = {
+    query: (text: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>;
+};
+
+async function importLegacyIfEmpty(client: SqlClient) {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [IMPORT_LOCK]);
+    const count = await client.query('SELECT COUNT(*)::int AS n FROM hunt_scores');
+    if (Number(count.rows[0]?.n) > 0) return;
+    const legacy = await readLegacyBlobScores();
+    for (const row of legacy) {
+        await client.query(
+            `INSERT INTO hunt_scores (time_seconds, lives_left, cat_label, created_at)
+             VALUES ($1, $2, $3, $4)`,
+            [row.timeSeconds, row.livesLeft, row.catLabel, row.savedAt]
+        );
+    }
+}
+
+async function topScores(client: SqlClient) {
+    const result = await client.query(TOP_SQL, [MAX_ENTRIES]);
+    return asRows(result);
 }
 
 async function handleGet() {
+    const db = getDatabase();
+    const client = await db.pool.connect();
     try {
-        const rows = topScores(await loadScores());
-        return Response.json(rows, { headers: JSON_HEADERS });
+        await client.query('BEGIN');
+        await importLegacyIfEmpty(client);
+        const rows = await topScores(client);
+        await client.query('COMMIT');
+        return json(rows);
     } catch (err) {
+        await client.query('ROLLBACK');
         console.error('leaderboard GET failed', err);
-        return Response.json({ error: 'Failed to load leaderboard' }, { status: 500, headers: JSON_HEADERS });
+        return json({ error: 'Failed to load leaderboard' }, 500);
+    } finally {
+        client.release();
     }
 }
 
@@ -56,45 +118,47 @@ async function handlePost(req: Request) {
     try {
         body = await req.json();
     } catch {
-        return Response.json({ error: 'Invalid JSON' }, { status: 400, headers: JSON_HEADERS });
+        return json({ error: 'Invalid JSON' }, 400);
     }
 
     const parsed = validateScoreBody(body);
     if ('error' in parsed) {
-        return Response.json({ error: parsed.error }, { status: 400, headers: JSON_HEADERS });
+        return json({ error: parsed.error }, 400);
     }
 
+    const db = getDatabase();
+    const client = await db.pool.connect();
     try {
-        const inserted: LeaderboardRow = {
-            id: Date.now(),
-            timeSeconds: parsed.timeSeconds,
-            livesLeft: parsed.livesLeft,
-            catLabel: parsed.catLabel,
-            savedAt: new Date().toISOString()
-        };
-
-        const merged = topScores([...(await loadScores()), inserted]);
-        await saveScores(merged);
-
-        const rank = rankInTopList(merged, inserted.id);
-
-        return Response.json(
-            {
-                rank,
-                scores: merged
-            },
-            { status: 201, headers: JSON_HEADERS }
+        await client.query('BEGIN');
+        await importLegacyIfEmpty(client);
+        const inserted = await client.query(
+            `INSERT INTO hunt_scores (time_seconds, lives_left, cat_label)
+             VALUES ($1, $2, $3)
+             RETURNING id`,
+            [parsed.timeSeconds, parsed.livesLeft, parsed.catLabel]
         );
+        const scores = await topScores(client);
+        await client.query('COMMIT');
+        const id = Number(inserted.rows[0]?.id);
+        return json({ rank: rankInTopList(scores, id), scores }, 201);
     } catch (err) {
+        await client.query('ROLLBACK');
         console.error('leaderboard POST failed', err);
-        return Response.json({ error: 'Failed to save score' }, { status: 500, headers: JSON_HEADERS });
+        return json({ error: 'Failed to save score' }, 500);
+    } finally {
+        client.release();
     }
 }
 
 export default async function handler(req: Request, _context: Context) {
-    if (req.method === 'GET') return handleGet();
-    if (req.method === 'POST') return handlePost(req);
-    return new Response('Method not allowed', { status: 405 });
+    try {
+        if (req.method === 'GET') return await handleGet();
+        if (req.method === 'POST') return await handlePost(req);
+        return new Response('Method not allowed', { status: 405 });
+    } catch (err) {
+        console.error('leaderboard failed', err);
+        return json({ error: 'Failed to load leaderboard' }, 500);
+    }
 }
 
 export const config: Config = {

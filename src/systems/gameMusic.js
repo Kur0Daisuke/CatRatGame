@@ -1,5 +1,6 @@
 import menuUrl from '../music/Menu.mp3';
 import bgUrl from '../music/Bg.mp3';
+import nightUrl from '../music/Bg_Night.mp3';
 import chaseUrl from '../music/Chase.mp3';
 import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
@@ -34,17 +35,20 @@ function makeLoopingAudio(url) {
 export function createGameMusic() {
     const menuEl = makeLoopingAudio(menuUrl);
     const bgEl = makeLoopingAudio(bgUrl);
+    const nightEl = makeLoopingAudio(nightUrl);
     const chaseEl = makeLoopingAudio(chaseUrl);
     const sugarEl = makeLoopingAudio(sugarUrl);
 
     let ctx = null;
     let unlocked = false;
     let bgGain = null;
+    let nightGain = null;
     let bushFilter = null;
     let menuGain = null;
     let chaseGain = null;
     let sugarGain = null;
     let masterGain = null;
+    let earFilter = null;
 
     let mode = 'menu';
     let menuParty = false;
@@ -62,6 +66,7 @@ export function createGameMusic() {
         chaseGain = ctx.createGain();
         sugarGain = ctx.createGain();
         bgGain = ctx.createGain();
+        nightGain = ctx.createGain();
         masterGain = ctx.createGain();
         bushFilter = ctx.createBiquadFilter();
         bushFilter.type = 'lowpass';
@@ -70,17 +75,26 @@ export function createGameMusic() {
 
         const menuSrc = ctx.createMediaElementSource(menuEl);
         const bgSrc = ctx.createMediaElementSource(bgEl);
+        const nightSrc = ctx.createMediaElementSource(nightEl);
         const chaseSrc = ctx.createMediaElementSource(chaseEl);
         const sugarSrc = ctx.createMediaElementSource(sugarEl);
 
         menuSrc.connect(menuGain).connect(masterGain);
-        bgSrc.connect(bushFilter).connect(bgGain).connect(masterGain);
+        bgSrc.connect(bgGain).connect(bushFilter);
+        nightSrc.connect(nightGain).connect(bushFilter);
+        bushFilter.connect(masterGain);
         chaseSrc.connect(chaseGain).connect(masterGain);
         sugarSrc.connect(sugarGain).connect(masterGain);
-        masterGain.connect(ctx.destination);
+        earFilter = ctx.createBiquadFilter();
+        earFilter.type = 'lowpass';
+        earFilter.frequency.value = 18000;
+        earFilter.Q.value = 0.65;
+        masterGain.connect(earFilter);
+        earFilter.connect(ctx.destination);
 
         menuGain.gain.value = 0;
         bgGain.gain.value = 0;
+        nightGain.gain.value = 0;
         chaseGain.gain.value = 0;
         sugarGain.gain.value = 0;
         applyMasterMute();
@@ -240,7 +254,13 @@ export function createGameMusic() {
         return { volMul, sneak };
     }
 
-    async function update(delta, { phase, player, dog, dogCatch }) {
+    function settleBed(el, gain, target, delta) {
+        if (target > 0.02) playIfPaused(el);
+        rampGain(gain, target, delta, 1.5);
+        if (gain && gain.gain.value < 0.02 && target < 0.02 && !el.paused) el.pause();
+    }
+
+    async function update(delta, { phase, player, dog, dogCatch, night = 0 }) {
         if (!unlocked) return;
         await ensureRunning();
 
@@ -268,8 +288,10 @@ export function createGameMusic() {
                 }
             }
             rampGain(bgGain, 0, delta, 8);
+            rampGain(nightGain, 0, delta, 8);
             rampGain(chaseGain, 0, delta, 10);
             if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
+            if (nightGain && nightGain.gain.value < 0.02 && !nightEl.paused) nightEl.pause();
             if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
             return;
         }
@@ -287,11 +309,12 @@ export function createGameMusic() {
         }
 
         if (inGame) {
-            playIfPaused(bgEl);
+            const nightMix = Math.min(1, Math.max(0, night));
             const bgTarget = chaseOn
                 ? BG_VOLUME * BG_DUCK_DURING_CHASE * bushVolMul
                 : BG_VOLUME * bushVolMul;
-            rampGain(bgGain, bgTarget, delta);
+            settleBed(bgEl, bgGain, bgTarget * (1 - nightMix), delta);
+            settleBed(nightEl, nightGain, bgTarget * nightMix, delta);
             rampFilter(
                 sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
                 delta
@@ -311,13 +334,24 @@ export function createGameMusic() {
         } else {
             rampBgRate(1, delta);
             rampGain(bgGain, 0, delta, 8);
+            rampGain(nightGain, 0, delta, 8);
             rampGain(chaseGain, 0, delta, 10);
             if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
+            if (nightGain && nightGain.gain.value < 0.02 && !nightEl.paused) nightEl.pause();
             if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
         }
     }
 
     return {
+        muffle(seconds = 3.6) {
+            wireGraph();
+            if (!earFilter || !ctx) return;
+            const now = ctx.currentTime;
+            const freq = earFilter.frequency;
+            freq.cancelScheduledValues(now);
+            freq.setValueAtTime(240, now);
+            freq.exponentialRampToValueAtTime(16000, now + seconds);
+        },
         unlock,
         onMenu,
         onGameplayStart,

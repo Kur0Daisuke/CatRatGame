@@ -46,7 +46,9 @@ export class PounceSystem {
         this.elapsed = 0;
         this.score = 0;
         this.ratTotal = 0;
+        this.scoreMode = 'hunt';
         this.onRatEliminated = null;
+        this.dumbTricks = null;
         this.resolved = false;
 
         this.qteMarker = 0;
@@ -375,12 +377,24 @@ export class PounceSystem {
 
         const rat = this.targetRat;
         if (success && rat) {
-            gameSfx.playSkillHit(this.qteRound);
             if (this.qteRound < this.qteRoundsTotal) {
+                gameSfx.playSkillHit(this.qteRound);
                 this.qteRound += 1;
                 this.startQteRound();
                 return;
             }
+            if (rat.kind === 'dumb') {
+                const trick = this.dumbTricks?.tryCounter(rat, this.score);
+                if (trick) {
+                    this.resolved = true;
+                    this.overlayEl.hidden = true;
+                    this.showToast(trick === 'flash' ? 'Flashbang!' : 'A pine cone?!', 'fail');
+                    this.relockPointer();
+                    this.returnToIdle(true);
+                    return;
+                }
+            }
+            gameSfx.playSkillHit(this.qteRound);
         }
 
         this.resolved = true;
@@ -434,7 +448,17 @@ export class PounceSystem {
         this.syncScoreLabel();
     }
 
+    setScoreMode(mode) {
+        this.scoreMode = mode === 'zen' ? 'zen' : 'hunt';
+        this.syncScoreLabel();
+    }
+
     syncScoreLabel() {
+        if (this.scoreMode === 'zen') {
+            this.scoreEl.textContent = String(this.score);
+            this.scoreEl.setAttribute('aria-label', `Rats caught ${this.score}`);
+            return;
+        }
         this.scoreEl.textContent = `${this.score}/${RATS_TO_WIN}`;
         this.scoreEl.setAttribute('aria-label', `Rats ${this.score} of ${RATS_TO_WIN}`);
     }

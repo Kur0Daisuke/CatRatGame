@@ -1,7 +1,7 @@
 {
-  "name": "firstwebsite",
+  "name": "gatorato",
   "version": "1.0.0",
-  "description": "",
+  "description": "GatoRato, a backyard stealth hunt",
   "main": "src/main.js",
   "scripts": {
     "dev": "vite",
@@ -10,14 +10,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "icons": "node scripts/generate-pwa-icons.mjs",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --experimental-strip-types --test test/rules.test.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
     "@netlify/blobs": "^11.1.8",
+    "@netlify/database": "^2.0.4",
     "@netlify/functions": "^6.1.1",
     "@netlify/vite-plugin": "^3.0.1",
     "three": "^0.186.1"

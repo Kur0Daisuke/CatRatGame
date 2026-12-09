@@ -74,9 +74,9 @@ export function createCatCornerSpeech(player) {
     let showing = false;
 
     function syncPortrait() {
-        if (!player.carModel) return;
+        if (!player.catModel) return;
         if (paintedId === player.catModelId) return;
-        portrait.render(player.carModel);
+        portrait.render(player.catModel);
         paintedId = player.catModelId;
     }
 

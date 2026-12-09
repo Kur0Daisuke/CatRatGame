@@ -14,11 +14,12 @@ export function isClearOfPuddles(x, z, extraMargin, puddles) {
 
 function createPuddleMaterial() {
     return new THREE.MeshStandardMaterial({
-        color: 0x4a8fd4,
-        roughness: 0.1,
-        metalness: 0.62,
+        color: 0x3f739c,
+        roughness: 0.86,
+        metalness: 0,
+        envMapIntensity: 0,
         transparent: true,
-        opacity: 0.84,
+        opacity: 0.78,
         depthWrite: false
     });
 }

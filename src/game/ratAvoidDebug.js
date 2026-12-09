@@ -25,6 +25,7 @@ function sharedMarkerGeometry() {
 }
 
 export function createAvoidDebugGroup(scene) {
+    if (!import.meta.env.DEV) return null;
     const group = new THREE.Group();
     group.name = 'avoid-spot-debug';
     group.visible = debugSettings.showWireframes;

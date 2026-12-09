@@ -33,6 +33,7 @@ import laugh2Url from '../sfx/laugh_2.mp3';
 import laugh3Url from '../sfx/laugh_3.mp3';
 import laugh4Url from '../sfx/laugh_4.mp3';
 import laugh5Url from '../sfx/laugh_5.mp3';
+import flashbangUrl from '../sfx/flashbang.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const SQUEAK_URLS = [squeak1Url, squeak2Url, squeak3Url, squeak4Url, squeak5Url];
@@ -55,7 +56,8 @@ const VOLUMES = {
     shield: 0.74,
     shield_break: 0.8,
     teleport: 0.76,
-    chase_bark: 0.48
+    chase_bark: 0.48,
+    flashbang: 0.95
 };
 
 const RAT_NEAR = { refDistance: 1.8, maxDistance: 16, rolloff: 1 };
@@ -96,6 +98,7 @@ function setListenerPose(listener, x, y, z, fx, fy, fz) {
 export function createGameSfx() {
     let ctx = null;
     let masterGain = null;
+    let earFilter = null;
     let unlocked = false;
     const buffers = new Map();
     let loadPromise = null;
@@ -118,7 +121,12 @@ export function createGameSfx() {
         if (!Ctx) return;
         ctx = new Ctx();
         masterGain = ctx.createGain();
-        masterGain.connect(ctx.destination);
+        earFilter = ctx.createBiquadFilter();
+        earFilter.type = 'lowpass';
+        earFilter.frequency.value = 18000;
+        earFilter.Q.value = 0.7;
+        masterGain.connect(earFilter);
+        earFilter.connect(ctx.destination);
         applyMasterMute();
     }
 
@@ -145,6 +153,7 @@ export function createGameSfx() {
                 ['shield', shieldUrl],
                 ['shield_break', shieldBreakUrl],
                 ['teleport', teleportUrl],
+                ['flashbang', flashbangUrl],
                 ...SQUEAK_URLS.map((url, i) => [`squeak_${i + 1}`, url]),
                 ...DOG_SPEAK_URLS.map((url, i) => [`dog_speak_${i + 1}`, url]),
                 ...MEOW_URLS.map((url, i) => [`meow_${i + 1}`, url]),
@@ -317,6 +326,30 @@ export function createGameSfx() {
 
         playTeleport() {
             playNamed('teleport');
+        },
+
+        /** Loud bang straight to the speakers, then the rest of the mix goes dull. */
+        playFlashbang() {
+            wireCtx();
+            const buffer = buffers.get('flashbang');
+            if (!ctx || !buffer || !audioSettings.soundEnabled) return;
+            const src = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            src.buffer = buffer;
+            gain.gain.value = VOLUMES.flashbang;
+            src.connect(gain).connect(ctx.destination);
+            src.start();
+            this.muffle(3.6);
+        },
+
+        muffle(seconds = 3.6) {
+            wireCtx();
+            if (!earFilter || !ctx) return;
+            const now = ctx.currentTime;
+            const freq = earFilter.frequency;
+            freq.cancelScheduledValues(now);
+            freq.setValueAtTime(280, now);
+            freq.exponentialRampToValueAtTime(17000, now + seconds);
         },
 
         playLaugh() {

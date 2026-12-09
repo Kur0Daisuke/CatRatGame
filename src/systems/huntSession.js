@@ -1,4 +1,5 @@
 import { formatHuntTime, submitScore } from './highScores.js';
+import { huntEndsOnCatchCount } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { createHoldRepeat, onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
 import { createWinConfetti } from '../ui/winConfetti.js';
@@ -13,6 +14,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     let lives = START_LIVES;
     let totalRats = 0;
     let ratsRemaining = 0;
+    let mode = 'hunt';
+    let zenCaught = 0;
 
     const timerEl = document.createElement('div');
     timerEl.className = 'pounce-score hud-stat--timer';
@@ -160,13 +163,15 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         }).join('');
     }
 
-    function begin(total) {
+    function begin(total, options = {}) {
         active = true;
         ended = false;
         elapsed = 0;
         lives = START_LIVES;
         totalRats = total;
         ratsRemaining = total;
+        mode = options.mode === 'zen' ? 'zen' : 'hunt';
+        zenCaught = 0;
         overlayEl.hidden = true;
         syncHud();
     }
@@ -178,6 +183,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         lives = START_LIVES;
         totalRats = 0;
         ratsRemaining = 0;
+        mode = 'hunt';
+        zenCaught = 0;
         overlayEl.hidden = true;
         syncHud();
     }
@@ -195,7 +202,12 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     function setRatsRemaining(count) {
         ratsRemaining = count;
         if (!active || ended) return;
-        if (ratsCaught() >= RATS_TO_WIN) finish('win');
+        if (huntEndsOnCatchCount({ mode, caught: ratsCaught(), goal: RATS_TO_WIN })) finish('win');
+    }
+
+    function noteZenCatch() {
+        if (mode !== 'zen' || !active || ended) return;
+        zenCaught += 1;
     }
 
     function loseLifeFromDog() {
@@ -235,6 +247,11 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             } catch {
                 detailEl.textContent = `${caught} caught in ${formatHuntTime(elapsed)} · ${lives} lives left. Could not save to the global board — try again later.`;
             }
+        } else if (mode === 'zen') {
+            eyebrowEl.textContent = 'QUIET DOOR';
+            titleEl.textContent = 'That thing took the last life.';
+            detailEl.textContent = `You caught ${zenCaught} rats in ${formatHuntTime(elapsed)}. The rats were never going to run out.`;
+            openOverlay();
         } else {
             eyebrowEl.textContent = 'HUNT OVER';
             titleEl.textContent = reason === 'lives' ? 'The dog got the last of your lives.' : 'Time is up.';
@@ -262,7 +279,9 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         reset,
         update,
         setRatsRemaining,
+        noteZenCatch,
         loseLifeFromDog,
+        getMode: () => mode,
         isActive: () => active && !ended,
         isEnded: () => ended,
         getElapsed: () => elapsed,

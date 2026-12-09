@@ -96,12 +96,16 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
     onAudioChange(syncAudioUi);
 
     const wireframe = root.querySelector('#wireframe-toggle');
-    wireframe.checked = debugSettings.showWireframes;
-    wireframe.addEventListener('change', () => setWireframesVisible(wireframe.checked));
-    onWireframesChange(visible => {
-        wireframe.checked = visible;
-        rats.forEach(rat => rat.setDebugVisible(visible));
-    });
+    if (import.meta.env.DEV) {
+        wireframe.checked = debugSettings.showWireframes;
+        wireframe.addEventListener('change', () => setWireframesVisible(wireframe.checked));
+        onWireframesChange(visible => {
+            wireframe.checked = visible;
+            rats.forEach(rat => rat.setDebugVisible(visible));
+        });
+    } else {
+        wireframe.closest('label')?.remove();
+    }
 
     const achMount = root.querySelector('.achievements-mount');
     function refreshAchievements() {

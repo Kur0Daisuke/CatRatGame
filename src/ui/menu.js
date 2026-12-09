@@ -10,10 +10,11 @@ import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from '
 import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
 import { achievementSummary, onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 import { RATS_TO_WIN } from '../systems/huntSession.js';
+import { isZenUnlocked } from '../game/zenRules.js';
 
 const POPUPS = ['leaderboard', 'achievements', 'settings', 'about', 'exit'];
 
-export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onStart, onZen, onExit, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
     const controlsHint = touch
         ? 'Stick to move · drag to look · RUN · SNEAK · POUNCE · TREE · TAP skill checks'
@@ -366,7 +367,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
         }
         clearDiscoLook();
         if (wasParty) onPartyStop?.();
-        if (status && player.carModel) status.textContent = '';
+        if (status && player.catModel) status.textContent = '';
     }
 
     function startParty(direction) {
@@ -464,7 +465,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
 
     function showPreview() {
         if (model) preview.remove(model);
-        model = player.carModel.clone(true);
+        model = player.catModel.clone(true);
         model.position.set(0, 0, 0);
         model.quaternion.identity();
         const box = new THREE.Box3().setFromObject(model);
@@ -498,6 +499,8 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
         showPreview();
         swatches.forEach((button) => { button.disabled = false; });
         startBtn.disabled = false;
+        const zenBtn = root.querySelector('[data-menu="zen"]');
+        if (zenBtn) zenBtn.disabled = false;
         status.textContent = '';
         syncSwatches();
     }
@@ -517,7 +520,7 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
             ready();
         } catch {
             status.textContent = 'Could not load this coat. Try another.';
-            startBtn.disabled = !player.carModel;
+            startBtn.disabled = !player.catModel;
         } finally {
             swatches.forEach((item) => { item.disabled = false; });
         }
@@ -563,18 +566,39 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
         });
     }
 
-    menuItems.forEach((item) => item.addEventListener('click', () => {
+    function handleItem(item) {
         const action = item.dataset.menu;
         setActiveItem(item);
-        if (action === 'start') {
+        if (action === 'start' || action === 'zen') {
             if (item.disabled) return;
             closePopups();
             root.hidden = true;
-            onStart();
+            if (action === 'zen') onZen?.();
+            else onStart();
             return;
         }
         openPopup(action);
-    }));
+    }
+
+    menuItems.forEach((item) => item.addEventListener('click', () => handleItem(item)));
+
+    function mountZenItem({ announce = false } = {}) {
+        if (!isZenUnlocked() || root.querySelector('[data-menu="zen"]')) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'menu-item menu-item--zen';
+        btn.dataset.menu = 'zen';
+        btn.disabled = startBtn.disabled;
+        btn.innerHTML = 'Zen<span class="menu-item-arrow" aria-hidden="true">▶</span>';
+        startBtn.after(btn);
+        menuItems.splice(menuItems.indexOf(startBtn) + 1, 0, btn);
+        btn.addEventListener('mouseenter', () => setActiveItem(btn));
+        btn.addEventListener('focus', () => setActiveItem(btn));
+        btn.addEventListener('click', () => handleItem(btn));
+        if (announce) status.textContent = 'A quiet door opened. Zen is on the menu.';
+    }
+
+    if (isZenUnlocked()) mountZenItem();
 
     root.querySelectorAll('[data-close]').forEach((btn) => {
         btn.addEventListener('click', closePopups);
@@ -609,13 +633,17 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
     sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
     onAudioChange(syncAudioUi);
 
-    wireToggle.checked = debugSettings.showWireframes;
-    wireToggle.addEventListener('change', () => setWireframesVisible(wireToggle.checked));
+    if (import.meta.env.DEV) {
+        wireToggle.checked = debugSettings.showWireframes;
+        wireToggle.addEventListener('change', () => setWireframesVisible(wireToggle.checked));
+        onWireframesChange((visible) => { wireToggle.checked = visible; });
+    } else {
+        wireToggle.closest('label')?.remove();
+    }
     tutorialToggle.checked = catVoiceSettings.tutorials;
     chatterToggle.checked = catVoiceSettings.chatter;
     tutorialToggle.addEventListener('change', () => setTutorialTipsEnabled(tutorialToggle.checked));
     chatterToggle.addEventListener('change', () => setCatChatterEnabled(chatterToggle.checked));
-    onWireframesChange((visible) => { wireToggle.checked = visible; });
 
     root.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && isPopupOpen()) {
@@ -640,7 +668,11 @@ export function createMenu({ player, onStart, onExit, onPartyStart, onPartyStop,
             root.classList.remove('is-exited');
             exitScreen.hidden = true;
             closePopups();
+            mountZenItem({ announce: true });
             setActiveItem(startBtn);
+        },
+        revealZen() {
+            mountZenItem({ announce: true });
         },
         update(delta) {
             if (root.hidden) {

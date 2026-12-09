@@ -93,12 +93,10 @@ export class Terrain {
             }
         }
 
-        const material = new THREE.MeshStandardMaterial({
+        const material = new THREE.MeshLambertMaterial({
             map: grassTexture,
             vertexColors: true,
-            color: 0xffffff,
-            roughness: 0.94,
-            metalness: 0
+            color: 0xffffff
         });
 
         this.mesh = new THREE.Mesh(geometry, material);
@@ -118,11 +116,9 @@ export class Terrain {
             underMap.wrapT = THREE.RepeatWrapping;
             underMap.repeat.set(40, 40);
         }
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshLambertMaterial({
             map: underMap,
-            color: 0x9ec978,
-            roughness: 1,
-            metalness: 0
+            color: 0x9ec978
         });
         const disk = new THREE.Mesh(new THREE.CircleGeometry(130, 64), mat);
         disk.rotation.x = -Math.PI / 2;

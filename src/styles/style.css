@@ -303,6 +303,25 @@ html, body{
     background: linear-gradient(180deg, #2c1a16, #120c0a);
 }
 
+.flashbang-wash{
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    pointer-events: none;
+    background: #fff;
+    opacity: 0;
+}
+
+.flashbang-wash.is-hot{
+    animation: flashbang-fade 2.7s ease-out forwards;
+}
+
+@keyframes flashbang-fade{
+    0%{ opacity: 1; }
+    8%{ opacity: 1; }
+    100%{ opacity: 0; }
+}
+
 .stamina-meter{
     position: fixed;
     left: 16px;
@@ -567,6 +586,77 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--slab-accent
     opacity: 1;
     transform: none;
 }
+.menu-item--zen {
+    color: #c9b6ff;
+}
+.menu-item--zen:hover, .menu-item--zen:focus-visible, .menu-item--zen.is-active {
+    color: #f4efff;
+}
+.portal-prompt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.portal-prompt-label {
+    padding: 7px 8px 6px;
+    background: #1b1030;
+    color: #f4efff;
+    font: 600 13px/1 "Oswald", system-ui, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    box-shadow: 0 4px 0 #08060c;
+}
+.hud-stat--zen {
+    padding: 4px 8px 3px;
+    color: #f4efff;
+    background: #2a1b4a;
+    font: 600 13px/1 "Oswald", system-ui, sans-serif;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    box-shadow: 0 3px 0 #08060c;
+}
+.zen-caption {
+    position: fixed;
+    left: 50%;
+    bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 24;
+    width: min(560px, calc(100% - 32px));
+    padding: 14px 16px 12px;
+    pointer-events: none;
+    background: rgba(18, 12, 28, 0.88);
+    color: #f6f1ff;
+    box-shadow: 0 6px 0 #08060c;
+    text-align: center;
+}
+.zen-caption[hidden] { display: none; }
+.zen-caption__kicker {
+    margin: 0 0 6px;
+    color: #c9b6ff;
+    font: 600 11px/1 "Oswald", system-ui, sans-serif;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+.zen-caption__line {
+    margin: 0;
+    min-height: 1.35em;
+    font: 400 18px/1.35 "Special Elite", Georgia, serif;
+}
+.zen-caption.is-warning .zen-caption__line {
+    color: #ffd0d0;
+}
+.zen-caption__skip {
+    pointer-events: auto;
+    margin-top: 10px;
+    border: 0;
+    background: transparent;
+    color: #b7a8d4;
+    font: 600 11px/1 "Oswald", system-ui, sans-serif;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.zen-caption__skip[hidden] { display: none; }
 .menu-status {
     min-height: 16px;
     margin: 18px 0 0;

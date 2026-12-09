@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAY_RADIUS, randomPointInDisk } from '../core/worldBounds.js';
+import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z, randomPointInDisk } from '../core/worldBounds.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
 import { createSoftPointsMaterial } from './softParticleTexture.js';
 import { gameSfx } from './gameSfx.js';
@@ -103,7 +103,7 @@ function makeShellMaterial(tint) {
         iridescenceThicknessRange: [120, 320],
         transparent: true,
         opacity: 0.32,
-        depthWrite: true
+        depthWrite: false
     });
 }
 
@@ -129,7 +129,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
     for (let i = 0; i < BUBBLE_COUNT; i++) {
         const group = new THREE.Group();
         const shell = new THREE.Mesh(shellGeo, makeShellMaterial(SOAP_TINTS[i % SOAP_TINTS.length]));
-        // Puddles and bush leaves are transparent and used to draw after the bubble.
+        // Above puddle ripples, under speech sprites and the ghosted cat.
         shell.renderOrder = 3;
         group.add(shell);
 
@@ -219,8 +219,8 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             if (nearCat && attempt < 16) {
                 const angle = Math.random() * Math.PI * 2;
                 const radius = 3.4 + Math.random() * 5.5;
-                x = 15 + Math.cos(angle) * radius;
-                z = 15 + Math.sin(angle) * radius;
+                x = YARD_CENTER_X + Math.cos(angle) * radius;
+                z = YARD_CENTER_Z + Math.sin(angle) * radius;
             } else {
                 const point = randomPointInDisk(PLAY_RADIUS - 6);
                 x = point.x;
@@ -369,6 +369,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         } else if (kind === 'invuln') {
             state.invulnLeft = INVULN_SECONDS;
             player.invisible = true;
+            player.applyInvulnLook?.(true, 1);
             if (getHuntDog()?.state === 'hunt') hooks.onInvulnSave?.();
         } else if (kind === 'slow') {
             state.slowLeft = SLOW_SECONDS;
@@ -653,6 +654,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             player.speedBoostMul = 1;
             player.slowMul = 1;
             player.invisible = false;
+            player.applyInvulnLook?.(false, 0);
             hasLastCat = false;
             bubbles.forEach((bubble, index) => place(bubble, index === 0));
             syncSparks();
@@ -679,6 +681,8 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             player.speedBoostMul = state.speedLeft > 0 ? SPEED_MUL : 1;
             player.slowMul = state.slowLeft > 0 ? SLOW_MUL : 1;
             player.invisible = state.invulnLeft > 0;
+            const ghostPulse = state.invulnLeft > 0 ? 0.5 + 0.5 * Math.sin(time * 5.5) : 0;
+            player.applyInvulnLook?.(state.invulnLeft > 0, ghostPulse);
             syncSparks();
             syncPies();
             updateTrail(delta);

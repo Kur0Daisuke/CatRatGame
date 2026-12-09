@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Entity } from '../core/entity.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clampPositionToArena, computeBushBlend, resolveSphereOverlapXZ, applyTerrainPose, sampleTerrainHeight, isInBushCover, BUSH_COVER_EXIT } from '../core/collision.js';
+import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { resolveTreeTrunkOverlapXZ } from '../world/trees.js';
 import { computeCatSourceDecibels } from '../systems/catSound.js';
 import { findPuddleAtPosition } from '../world/puddles.js';
@@ -10,7 +11,7 @@ import { gameSfx } from '../systems/gameSfx.js';
 import { codeMatchesBind, getBind, onKeybindsChange } from '../core/keybinds.js';
 
 export const CAT_MODELS = [
-    { id: 'original', label: 'Original', url: '/car.glb', swatch: '#75695d' },
+    { id: 'original', label: 'Original', url: '/models/cat-original.glb', swatch: '#75695d' },
     { id: 'orange', label: 'Orange', url: '/models/cat-orange.glb', swatch: '#df9755' },
     { id: 'white', label: 'White', url: '/models/cat-white.glb', swatch: '#e8e6df' },
     { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb', swatch: '#6f8eaa' }
@@ -28,10 +29,10 @@ export class Player {
         this.scene = scene;
         this.container = new THREE.Group();
         
-        this.container.position.set(15, 0, 15);
+        this.container.position.set(YARD_CENTER_X, 0, YARD_CENTER_Z);
         this.scene.add(this.container);
 
-        this.carModel = null;
+        this.catModel = null;
         this.catModelId = 'original';
         this.modelCache = new Map();
         this.modelRequest = 0;
@@ -91,6 +92,7 @@ export class Player {
         this.speedBoostMul = 1;
         this.slowMul = 1;
         this.invisible = false;
+        this._invulnLookActive = false;
         this.runStaminaDrain = 26;
         this.runMinStamina = 8;
         this.drinkRate = 38;
@@ -152,14 +154,39 @@ export class Player {
         }
         const model = await this.modelCache.get(id);
         if (request !== this.modelRequest) return;
-        if (this.carModel) {
-            model.position.copy(this.carModel.position);
-            model.quaternion.copy(this.carModel.quaternion);
-            this.container.remove(this.carModel);
+        if (this.catModel) {
+            model.position.copy(this.catModel.position);
+            model.quaternion.copy(this.catModel.quaternion);
+            this.container.remove(this.catModel);
         }
-        this.carModel = model;
+        this.catModel = model;
         this.catModelId = id;
         this.container.add(model);
+        this._invulnLookActive = null;
+        this.applyInvulnLook(this.invisible, 0);
+    }
+
+    /**
+     * Fade the coat while the invulnerability bubble is up.
+     * `flicker` is 0..1 and only affects the ghost opacity.
+     */
+    applyInvulnLook(active, flicker = 0) {
+        if (!this.catModel) return;
+        const opacity = active ? 0.28 + flicker * 0.16 : 1;
+        const switched = this._invulnLookActive !== active;
+        this._invulnLookActive = active;
+        this.catModel.traverse((child) => {
+            if (!child.isMesh) return;
+            child.renderOrder = active ? 6 : 0;
+            const materials = Array.isArray(child.material) ? child.material : [child.material];
+            materials.filter(Boolean).forEach((material) => {
+                material.opacity = opacity;
+                if (!switched) return;
+                material.transparent = active;
+                material.depthWrite = !active;
+                material.needsUpdate = true;
+            });
+        });
     }
 
     setControlsBlocked(blocked) {
@@ -296,14 +323,14 @@ export class Player {
     endPounce() {
         this.isLocked = false;
         this.leapActive = false;
-        if (this.carModel && !this.isStunned && !this.isRecovering) {
-            this.carModel.position.y = 0;
-            this.carModel.rotation.x = 0;
+        if (this.catModel && !this.isStunned && !this.isRecovering) {
+            this.catModel.position.y = 0;
+            this.catModel.rotation.x = 0;
         }
     }
 
     /** Put the cat back on the drop spot, ready for another entrance. */
-    prepareDrop(x = 15, z = 15) {
+    prepareDrop(x = YARD_CENTER_X, z = YARD_CENTER_Z) {
         this.endPounce();
         this.isDeployed = false;
         this.isLocked = false;
@@ -319,6 +346,7 @@ export class Player {
         this.speedBoostMul = 1;
         this.slowMul = 1;
         this.invisible = false;
+        this.applyInvulnLook(false, 0);
         this.walkDirectionX = 0;
         this.walkDirectionZ = 0;
         this.shiftHeld = false;
@@ -342,10 +370,10 @@ export class Player {
         this.container.visible = true;
         applyTerrainPose(this.container, 0, 0);
         this.setControlsBlocked(true);
-        if (this.carModel) {
-            this.carModel.position.y = 0;
-            this.carModel.rotation.set(0, 0, 0);
-            this.carModel.scale.set(1, 1, 1);
+        if (this.catModel) {
+            this.catModel.position.y = 0;
+            this.catModel.rotation.set(0, 0, 0);
+            this.catModel.scale.set(1, 1, 1);
         }
     }
 
@@ -373,15 +401,15 @@ export class Player {
             this.container.quaternion.slerp(this.targetQuaternion, 0.35);
         }
 
-        if (this.carModel) {
-            this.carModel.position.y = Math.sin(t * Math.PI) * 0.35;
-            this.carModel.rotation.z = 0;
+        if (this.catModel) {
+            this.catModel.position.y = Math.sin(t * Math.PI) * 0.35;
+            this.catModel.rotation.z = 0;
         }
 
         if (t >= 1) {
             this.leapActive = false;
             applyTerrainPose(this.container, this.headingYaw, 0, null);
-            if (this.carModel) this.carModel.position.y = 0;
+            if (this.catModel) this.catModel.position.y = 0;
         }
     }
 
@@ -511,15 +539,15 @@ export class Player {
 
         if (this.isStunned) {
             this.stunTimer -= delta;
-            if (this.carModel) {
+            if (this.catModel) {
                 if (this.stunEntryProgress < 1.0) {
                     this.stunEntryProgress += delta * 4.0;
                 }
                 const progress = Math.min(this.stunEntryProgress, 1.0);
-                this.carModel.rotation.x = progress * Math.PI;
+                this.catModel.rotation.x = progress * Math.PI;
                 const flipArc = Math.sin(progress * Math.PI) * 0.8;
-                this.carModel.position.y = 0.4 * progress + flipArc;
-                this.carModel.rotation.z = 0;
+                this.catModel.position.y = 0.4 * progress + flipArc;
+                this.catModel.rotation.z = 0;
             }
             if (this.stunTimer <= 0) {
                 this.isStunned = false;
@@ -531,18 +559,18 @@ export class Player {
 
         if (this.isRecovering) {
             this.recoveryProgress += delta * 3.5; 
-            if (this.carModel) {
+            if (this.catModel) {
                 const progress = Math.min(this.recoveryProgress, 1.0);
-                this.carModel.rotation.x = Math.PI + progress * (Math.PI * 2);
+                this.catModel.rotation.x = Math.PI + progress * (Math.PI * 2);
                 const jumpHeight = Math.sin(progress * Math.PI) * 1.2;
-                this.carModel.position.y = 0.4 * (1.0 - progress) + jumpHeight;
-                this.carModel.rotation.z = 0;
+                this.catModel.position.y = 0.4 * (1.0 - progress) + jumpHeight;
+                this.catModel.rotation.z = 0;
             }
             if (this.recoveryProgress >= 1.0) {
                 this.isRecovering = false;
-                if (this.carModel) {
-                    this.carModel.rotation.x = 0;
-                    this.carModel.position.y = 0;
+                if (this.catModel) {
+                    this.catModel.rotation.x = 0;
+                    this.catModel.position.y = 0;
                 }
             }
             return; 
@@ -579,7 +607,7 @@ export class Player {
             moveLen > 0 ? moveZ : 0
         );
         
-        applyWalkBob(this.walkBob, this.carModel, moveDirection.lengthSq() > 0, delta, 0);
+        applyWalkBob(this.walkBob, this.catModel, moveDirection.lengthSq() > 0, delta, 0);
 
         this.container.position.x += moveX * moveScale * this.speed * delta;
         this.container.position.z += moveZ * moveScale * this.speed * delta;

@@ -70,6 +70,7 @@ export class TreeClimbSystem {
         }
 
         if (this.state !== 'idle') return false;
+        if (this.yieldTo?.()) return true;
 
         const tree = findNearestClimbableTree(this.player.container.position, this.trees);
         if (!tree) return false;
@@ -104,8 +105,8 @@ export class TreeClimbSystem {
         this._euler.set(-0.55 * leanT, this.climbHeading, 0);
         this.player.container.quaternion.setFromEuler(this._euler);
 
-        if (this.player.carModel) {
-            this.player.carModel.rotation.z = 0;
+        if (this.player.catModel) {
+            this.player.catModel.rotation.z = 0;
         }
     }
 
@@ -143,10 +144,10 @@ export class TreeClimbSystem {
         if (!this.player.leapActive) {
             this.player.isLocked = false;
         }
-        if (this.player.carModel) {
-            this.player.carModel.position.y = 0;
-            this.player.carModel.rotation.x = 0;
-            this.player.carModel.rotation.z = 0;
+        if (this.player.catModel) {
+            this.player.catModel.position.y = 0;
+            this.player.catModel.rotation.x = 0;
+            this.player.catModel.rotation.z = 0;
         }
         this.hidePrompt();
     }
@@ -207,9 +208,9 @@ export class TreeClimbSystem {
 
             this.applyClimbTransform(y, eased);
 
-            if (this.player.carModel) {
-                this.player.carModel.position.y = eased * 0.12;
-                this.player.carModel.rotation.x = -0.15 * Math.sin(t * Math.PI);
+            if (this.player.catModel) {
+                this.player.catModel.position.y = eased * 0.12;
+                this.player.catModel.rotation.x = -0.15 * Math.sin(t * Math.PI);
             }
 
             if (t >= 1) {
@@ -218,9 +219,9 @@ export class TreeClimbSystem {
                 this.player.isTreePerched = true;
                 this.player.isLocked = true;
                 this.applyClimbTransform(this.climbTopY, 0.15);
-                if (this.player.carModel) {
-                    this.player.carModel.position.y = 0.08;
-                    this.player.carModel.rotation.x = -0.05;
+                if (this.player.catModel) {
+                    this.player.catModel.position.y = 0.08;
+                    this.player.catModel.rotation.x = -0.05;
                 }
             }
             return;
@@ -239,8 +240,8 @@ export class TreeClimbSystem {
 
             this.applyClimbTransform(y, 1 - eased);
 
-            if (this.player.carModel) {
-                this.player.carModel.rotation.x = -0.2 * (1 - t);
+            if (this.player.catModel) {
+                this.player.catModel.rotation.x = -0.2 * (1 - t);
             }
 
             if (t >= 1) {

@@ -1,28 +1,66 @@
 import * as THREE from 'three';
 import { Entity } from '../core/entity.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { clampPositionToArena, resolveSphereOverlapXZ, applyTerrainPose, nudgePointFromArenaEdge } from '../core/collision.js';
+import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { moveRatOnGround } from './ratMovement.js';
+import { claimSleepBush, ratNight, releaseSleepBush } from './ratNight.js';
 import { syncPouncerGuardAnchor } from './ratSpawn.js';
 import { createAvoidDebugGroup, syncAvoidSpotDebug, disposeAvoidDebug } from './ratAvoidDebug.js';
 import {
-    getAllConversationPhrases,
-    getAllEatPanicPhrases,
     interruptRatConversation,
     RAT_KIND_DEBUG_COLOR
 } from './ratConversation.js';
-import { getAllRoastPhrases, releaseAfterMiss, updateRoast } from './ratRoast.js';
+import { releaseAfterMiss, updateRoast } from './ratRoast.js';
 import {
     tryStartScoutInvestigation,
-    updateRatInvestigation,
-    getAllInvestigationPhrases
+    updateRatInvestigation
 } from './ratInvestigation.js';
-import { updateScoutEscort, getAllCouncilResponsePhrases } from './ratCouncilResponse.js';
-import { getAllKillPanicPhrases } from './ratKillPanic.js';
+import { updateScoutEscort } from './ratCouncilResponse.js';
 import { debugSettings } from '../core/debugSettings.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { paintJaggedSpeech } from '../ui/jaggedSpeech.js';
-import { speakerNearCat } from '../ui/speechBubble.js';
+import { speakerNearCat, SPEECH_RENDER_ORDER } from '../ui/speechBubble.js';
+
+let sleepZTexture = null;
+
+function getSleepZTexture() {
+    if (sleepZTexture) return sleepZTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.fillStyle = '#f7f4ea';
+    ctx.font = '700 46px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Z', 32, 34);
+    sleepZTexture = new THREE.CanvasTexture(canvas);
+    sleepZTexture.colorSpace = THREE.SRGBColorSpace;
+    sleepZTexture.needsUpdate = true;
+    return sleepZTexture;
+}
+
+function makeSleepZs() {
+    const group = new THREE.Group();
+    group.visible = false;
+    const map = getSleepZTexture();
+    const sprites = [];
+    for (let i = 0; i < 3; i++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+            map,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0
+        }));
+        sprite.renderOrder = SPEECH_RENDER_ORDER;
+        group.add(sprite);
+        sprites.push(sprite);
+    }
+    return { group, sprites };
+}
 import { isPointInVisionCone, createVisionConeHelper } from './ratVision.js';
 import { getRatKindConfig } from './ratConfig.js';
 import {
@@ -41,8 +79,7 @@ import {
     beginPouncerEngage,
     updatePouncerEngage as runPouncerEngage,
     canPouncerEngage,
-    cancelPouncerEngage,
-    getAllPouncerTauntPhrases
+    cancelPouncerEngage
 } from './ratPouncer.js';
 
 const RAT_MODELS = {
@@ -50,6 +87,62 @@ const RAT_MODELS = {
     scout: '/models/rat-scout.glb',
     pouncer: '/models/rat-pouncer.glb'
 };
+
+const ratTemplateLoads = new Map();
+const speechTextureCache = new Map();
+const modelAttachQueue = [];
+let modelAttachScheduled = false;
+
+function ratTemplate(kind) {
+    let pending = ratTemplateLoads.get(kind);
+    if (!pending) {
+        pending = new GLTFLoader().loadAsync(RAT_MODELS[kind]).then((gltf) => {
+            gltf.scene.traverse((child) => {
+                if (child.isMesh) child.castShadow = true;
+            });
+            return gltf.scene;
+        });
+        ratTemplateLoads.set(kind, pending);
+    }
+    return pending;
+}
+
+function speechTexture(text, color) {
+    const key = `${color}\n${text}`;
+    const cached = speechTextureCache.get(key);
+    if (cached) return cached;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    paintJaggedSpeech(canvas, text, color, { tail: 'bottom' });
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.needsUpdate = true;
+    speechTextureCache.set(key, texture);
+    return texture;
+}
+
+function scheduleModelAttach(attach) {
+    modelAttachQueue.push(attach);
+    if (modelAttachScheduled) return;
+    modelAttachScheduled = true;
+    requestAnimationFrame(runModelAttachQueue);
+}
+
+function runModelAttachQueue() {
+    const batch = 5;
+    for (let i = 0; i < batch && modelAttachQueue.length; i++) {
+        modelAttachQueue.shift()();
+    }
+    if (modelAttachQueue.length) {
+        requestAnimationFrame(runModelAttachQueue);
+        return;
+    }
+    modelAttachScheduled = false;
+}
+
+for (const kind of Object.keys(RAT_MODELS)) {
+    void ratTemplate(kind).catch((error) => console.error(`Failed to load rat model (${kind}):`, error));
+}
 
 const POUNCER_STAY_RADIUS = 3.35;
 
@@ -94,29 +187,45 @@ export class Rat {
         this.isBeingEscorted = false;
         this.escortLeader = null;
 
-        const debugVisionGeo = new THREE.SphereGeometry(2.5, 16, 16);
         const kindColor = RAT_KIND_DEBUG_COLOR[this.kind] ?? RAT_KIND_DEBUG_COLOR.dumb;
-        const debugVisionMat = new THREE.MeshBasicMaterial({
-            color: kindColor,
-            wireframe: true,
-            transparent: true,
-            opacity: 0.42,
-            depthWrite: false
-        });
-        this.debugVisionSphere = new THREE.Mesh(debugVisionGeo, debugVisionMat);
-        this.debugVisionSphere.visible = debugSettings.showWireframes;
-        this.scene.add(this.debugVisionSphere);
+        this.debugVisionSphere = null;
+        this.guessMesh = null;
+        this.debugTargetMesh = null;
+        this.debugKindRing = null;
+        this.debugKindPole = null;
+        this.debugVisionCone = null;
         this._debugVisionBaseRadius = 2.5;
         this._debugKindColor = kindColor;
 
         this.guessedPosition = new THREE.Vector3(0, 0, 0);
-        const debugGuessGeo = new THREE.SphereGeometry(0.3, 8, 8);
-        const debugGuessMat = new THREE.MeshBasicMaterial({ color: 0xffff00, wireframe: true });
-        this.guessMesh = new THREE.Mesh(debugGuessGeo, debugGuessMat);
-        this.guessMesh.visible = debugSettings.showWireframes;
-        this.scene.add(this.guessMesh);
+        if (import.meta.env.DEV) {
+            const debugVisionGeo = new THREE.SphereGeometry(2.5, 16, 16);
+            const debugVisionMat = new THREE.MeshBasicMaterial({
+                color: kindColor,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.42,
+                depthWrite: false
+            });
+            this.debugVisionSphere = new THREE.Mesh(debugVisionGeo, debugVisionMat);
+            this.debugVisionSphere.visible = debugSettings.showWireframes;
+            this.scene.add(this.debugVisionSphere);
+
+            const debugGuessGeo = new THREE.SphereGeometry(0.3, 8, 8);
+            const debugGuessMat = new THREE.MeshBasicMaterial({ color: 0xffff00, wireframe: true });
+            this.guessMesh = new THREE.Mesh(debugGuessGeo, debugGuessMat);
+            this.guessMesh.visible = debugSettings.showWireframes;
+            this.scene.add(this.guessMesh);
+        }
 
         this.state = 'IDLE';
+        this.sleepsAtNight = this.kind === 'dumb'
+            ? Math.random() < 0.55
+            : this.kind === 'scout' && Math.random() < 0.22;
+        this.isSleeping = false;
+        this.sleepBush = null;
+        this.sleepBreath = Math.random() * Math.PI * 2;
+        this.sleepZs = this.sleepsAtNight ? makeSleepZs() : null;
         this.idleTimer = 0;
         this.idleDuration = 2.0;
         this.targetDestination = new THREE.Vector3();
@@ -125,11 +234,13 @@ export class Rat {
         this.turnTimer = 0;
         this.scanYaw = Math.random() * Math.PI * 2;
 
-        const debugTargetGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
-        const debugTargetMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
-        this.debugTargetMesh = new THREE.Mesh(debugTargetGeo, debugTargetMat);
-        this.debugTargetMesh.visible = debugSettings.showWireframes;
-        this.scene.add(this.debugTargetMesh);
+        if (import.meta.env.DEV) {
+            const debugTargetGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+            const debugTargetMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+            this.debugTargetMesh = new THREE.Mesh(debugTargetGeo, debugTargetMat);
+            this.debugTargetMesh.visible = debugSettings.showWireframes;
+            this.scene.add(this.debugTargetMesh);
+        }
 
         this.ratSpeed = this.kindConfig.wanderSpeed;
         this.nearbyRats = [];
@@ -153,47 +264,49 @@ export class Rat {
         this.scoutTopic = 'Cat that way!';
         this.pouncerTopic = 'Your move, cat.';
 
-        this.prerenderedTextures = {};
-        this.initChatTextures();
+        this.modelRequest = 0;
 
         this._worldPosition = new THREE.Vector3();
         this.ratContainer = new THREE.Group();
         const spawnAngle = index * 2.39996 + (index % 3) * 0.7;
         const spawnRadius = 10 + (index % 6) * 2.8;
         this.ratContainer.position.set(
-            15 + Math.cos(spawnAngle) * spawnRadius,
+            YARD_CENTER_X + Math.cos(spawnAngle) * spawnRadius,
             0,
-            15 + Math.sin(spawnAngle) * spawnRadius
+            YARD_CENTER_Z + Math.sin(spawnAngle) * spawnRadius
         );
 
         this.scene.add(this.ratContainer);
+        if (this.sleepZs) this.ratContainer.add(this.sleepZs.group);
 
-        const ringGeo = new THREE.RingGeometry(0.32, 0.52, 14);
-        const ringMat = new THREE.MeshBasicMaterial({
-            color: this._debugKindColor,
-            wireframe: true,
-            transparent: true,
-            opacity: 0.95,
-            side: THREE.DoubleSide,
-            depthWrite: false
-        });
-        this.debugKindRing = new THREE.Mesh(ringGeo, ringMat);
-        this.debugKindRing.rotation.x = -Math.PI / 2;
-        this.debugKindRing.position.y = 0.06;
-        this.debugKindRing.visible = debugSettings.showWireframes;
-        this.ratContainer.add(this.debugKindRing);
+        if (import.meta.env.DEV) {
+            const ringGeo = new THREE.RingGeometry(0.32, 0.52, 14);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: this._debugKindColor,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.95,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            this.debugKindRing = new THREE.Mesh(ringGeo, ringMat);
+            this.debugKindRing.rotation.x = -Math.PI / 2;
+            this.debugKindRing.position.y = 0.06;
+            this.debugKindRing.visible = debugSettings.showWireframes;
+            this.ratContainer.add(this.debugKindRing);
 
-        const poleGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6);
-        const poleMat = new THREE.MeshBasicMaterial({
-            color: this._debugKindColor,
-            wireframe: true,
-            transparent: true,
-            opacity: 0.85
-        });
-        this.debugKindPole = new THREE.Mesh(poleGeo, poleMat);
-        this.debugKindPole.position.y = 0.35;
-        this.debugKindPole.visible = debugSettings.showWireframes;
-        this.ratContainer.add(this.debugKindPole);
+            const poleGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6);
+            const poleMat = new THREE.MeshBasicMaterial({
+                color: this._debugKindColor,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.85
+            });
+            this.debugKindPole = new THREE.Mesh(poleGeo, poleMat);
+            this.debugKindPole.position.y = 0.35;
+            this.debugKindPole.visible = debugSettings.showWireframes;
+            this.ratContainer.add(this.debugKindPole);
+        }
 
         this.targetQuaternion = new THREE.Quaternion();
         this.tempMatrix = new THREE.Matrix4();
@@ -223,6 +336,7 @@ export class Rat {
         this.conversationSlot = 0;
 
         this.isPinned = false;
+        this.wizardHold = 0;
         this.isConsumed = false;
         this.flipProgress = 0;
         this.isFlipping = false;
@@ -231,77 +345,43 @@ export class Rat {
         this.loadModel();
     }
 
-    initChatTextures() {
-        this.prerenderedTextures = {};
-        const allPhrases = [
-            ...this.conversationTopics,
-            ...getAllConversationPhrases(),
-            ...getAllRoastPhrases(),
-            ...getAllInvestigationPhrases(),
-            ...getAllEatPanicPhrases(),
-            ...getAllCouncilResponsePhrases(),
-            ...getAllKillPanicPhrases(),
-            ...getAllPouncerTauntPhrases(),
-            this.alertTopic,
-            this.panicTopic,
-            this.scoutTopic,
-            this.pouncerTopic
-        ];
-
-        for (const quote of allPhrases) {
-            const canvas = document.createElement('canvas');
-            canvas.width = 512;
-            canvas.height = 256;
-            paintJaggedSpeech(canvas, quote, this.chatColor, { tail: 'bottom' });
-
-            const texture = new THREE.CanvasTexture(canvas);
-            texture.needsUpdate = true;
-            this.prerenderedTextures[quote] = texture;
-        }
-    }
-
     loadModel() {
-        const loader = new GLTFLoader();
-        const modelPath = RAT_MODELS[this.kind];
-        loader.load(
-            modelPath,
-            (gltf) => {
-                if (this.isConsumed) return;
-                this.ratModel = gltf.scene;
-                this.ratModel.position.set(0, 0.1, 0);
-                this.ratModel.rotation.y = Math.PI;
-                this.ratModel.scale.set(0.15, 0.15, 0.15);
-
-                this.ratModel.traverse((child) => {
-                    if (child.isMesh) child.castShadow = true;
-                });
-
+        const request = ++this.modelRequest;
+        const kind = this.kind;
+        ratTemplate(kind).then((template) => {
+            scheduleModelAttach(() => {
+                if (request !== this.modelRequest || this.isConsumed || !this.ratContainer) return;
+                const model = cloneSkinned(template);
+                model.position.set(0, 0.1, 0);
+                model.rotation.y = Math.PI;
+                model.scale.set(0.15, 0.15, 0.15);
+                this.ratModel = model;
                 this.visionSphere.radius = this.visionRange;
                 this.collisionSphere.radius = 0.35;
                 this.visionSphere.center.copy(this.ratContainer.position);
                 this.collisionSphere.center.copy(this.ratContainer.position);
-                this.ratContainer.add(this.ratModel);
+                this.ratContainer.add(model);
 
-                const coneMat = new THREE.MeshBasicMaterial({
-                    color: RAT_KIND_DEBUG_COLOR[this.kind] ?? RAT_KIND_DEBUG_COLOR.dumb,
-                    wireframe: true,
-                    transparent: true,
-                    opacity: 0.38,
-                    depthWrite: false
-                });
-                this.debugVisionCone = createVisionConeHelper(
-                    this.visionRange,
-                    this.visionHalfAngleDeg,
-                    coneMat
-                );
-                this.debugVisionCone.visible = debugSettings.showWireframes;
-                this.ratContainer.add(this.debugVisionCone);
+                if (import.meta.env.DEV) {
+                    const coneMat = new THREE.MeshBasicMaterial({
+                        color: RAT_KIND_DEBUG_COLOR[this.kind] ?? RAT_KIND_DEBUG_COLOR.dumb,
+                        wireframe: true,
+                        transparent: true,
+                        opacity: 0.38,
+                        depthWrite: false
+                    });
+                    this.debugVisionCone = createVisionConeHelper(
+                        this.visionRange,
+                        this.visionHalfAngleDeg,
+                        coneMat
+                    );
+                    this.debugVisionCone.visible = debugSettings.showWireframes;
+                    this.ratContainer.add(this.debugVisionCone);
+                }
 
                 Entity.appendEntity('entity', this, 2);
-            },
-            undefined,
-            (err) => console.error(`Failed to load rat model (${this.kind}):`, err)
-        );
+            });
+        }).catch((error) => console.error(`Failed to load rat model (${kind}):`, error));
     }
 
     setDebugVisible(visible) {
@@ -637,8 +717,89 @@ export class Rat {
         return t >= 1;
     }
 
+    wakeFromSleep() {
+        this.isSleeping = false;
+        releaseSleepBush(this);
+        if (this.sleepZs) this.sleepZs.group.visible = false;
+        if (!this.ratModel) return;
+        this.ratModel.position.y = 0.1;
+        this.ratModel.rotation.z = 0;
+    }
+
+    tickSleepZs() {
+        if (!this.sleepZs) return;
+        this.sleepZs.group.visible = true;
+        for (let i = 0; i < this.sleepZs.sprites.length; i++) {
+            const sprite = this.sleepZs.sprites[i];
+            const u = (this.sleepBreath * 0.22 + i / 3) % 1;
+            sprite.position.set(0.02 + i * 0.03, 0.38 + u * 0.62, 0);
+            sprite.scale.setScalar(0.15 + u * 0.16);
+            sprite.material.opacity = Math.sin(u * Math.PI) * 0.92;
+        }
+    }
+
+    updateNightSleep(delta, senses, catCenter, directCollision) {
+        if (!this.sleepsAtNight) return false;
+        const night = ratNight();
+        if (night < 0.35) {
+            if (this.isSleeping || this.sleepBush) this.wakeFromSleep();
+            return false;
+        }
+        if (this.isPinned || this.isConsumed) return false;
+
+        const danger = directCollision
+            || senses.distance < 2.15
+            || this.threatMeter > 0.55
+            || (senses.canHear && senses.distance < 4.5);
+        if (danger && (this.isSleeping || this.sleepBush)) {
+            this.wakeFromSleep();
+            this.beginFlee(catCenter, 'panic');
+            return true;
+        }
+        if (
+            this.isEscaping || this.isEngaging || this.isWarning || this.isInvestigating
+            || this.isEscorting || this.isBeingEscorted || this.conversationId != null
+        ) {
+            return false;
+        }
+        if (senses.canSee && senses.distance < 6) return false;
+        if (night < 0.62 && !this.isSleeping) return false;
+
+        if (this.isSleeping) {
+            this.sleepBreath += delta;
+            if (this.ratModel) {
+                this.ratModel.position.y = 0.08 + Math.sin(this.sleepBreath * 1.4) * 0.01;
+                this.ratModel.rotation.z = 0;
+            }
+            this.tickSleepZs();
+            this.state = 'IDLE';
+            return true;
+        }
+
+        if (!this.sleepBush || this.sleepBush.sleeper !== this) {
+            this.sleepBush = claimSleepBush(this);
+        }
+        if (!this.sleepBush) return false;
+        const pos = this.ratContainer.position;
+        const dx = this.sleepBush.x - pos.x;
+        const dz = this.sleepBush.z - pos.z;
+        const dist = Math.hypot(dx, dz);
+        const bed = Math.max(0.28, (this.sleepBush.coverRadius ?? 0.45) * 0.7);
+        if (dist <= bed) {
+            this.isSleeping = true;
+            this.state = 'IDLE';
+            return true;
+        }
+        moveRatOnGround(this, dx / dist, dz / dist, this.ratSpeed * 0.72, delta);
+        this.headingYaw = Math.atan2(dx, dz);
+        this.state = 'WALKING';
+        return true;
+    }
+
     dispose() {
         this.isConsumed = true;
+        releaseSleepBush(this);
+        this.modelRequest += 1;
         this.hideChat();
         if (this.chatTimeout) clearTimeout(this.chatTimeout);
         if (this.debugVisionSphere) this.scene.remove(this.debugVisionSphere);
@@ -646,22 +807,11 @@ export class Rat {
         if (this.debugTargetMesh) this.scene.remove(this.debugTargetMesh);
         disposeAvoidDebug(this);
         this.scene.remove(this.ratContainer);
-        for (const texture of Object.values(this.prerenderedTextures)) {
-            texture.dispose?.();
-        }
         Entity.removeEntity(this);
     }
 
     ensureChatTexture(text) {
-        if (this.prerenderedTextures[text]) return this.prerenderedTextures[text];
-        const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 256;
-        paintJaggedSpeech(canvas, text, this.chatColor, { tail: 'bottom' });
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.needsUpdate = true;
-        this.prerenderedTextures[text] = texture;
-        return texture;
+        return speechTexture(text, this.chatColor);
     }
 
     showChatBubble(text) {
@@ -673,8 +823,14 @@ export class Rat {
         gameSfx.playRatSqueak(this.ratContainer.position);
 
         const texture = this.ensureChatTexture(text);
-        const spriteMaterial = new THREE.SpriteMaterial({ map: texture, transparent: true });
+        const spriteMaterial = new THREE.SpriteMaterial({
+            map: texture,
+            transparent: true,
+            depthTest: true,
+            depthWrite: false
+        });
         this.chatBubbleSprite = new THREE.Sprite(spriteMaterial);
+        this.chatBubbleSprite.renderOrder = SPEECH_RENDER_ORDER;
         this.chatBubbleSprite.scale.set(1.5, 0.75, 1);
         this.chatBubbleSprite.position.set(0, 0.8, 0);
         this.ratContainer.add(this.chatBubbleSprite);
@@ -807,6 +963,14 @@ export class Rat {
         this.worldTime += deltaTime;
         const now = this.worldTime;
 
+        if (this.wizardHold > 0) {
+            this.wizardHold = Math.max(0, this.wizardHold - deltaTime);
+            if (this.collisionSphere) {
+                this.collisionSphere.center.set(this.ratContainer.position.x, 80, this.ratContainer.position.z);
+            }
+            return;
+        }
+
         if (this.isPinned) {
             this.stayPinned();
             this.ratModel.getWorldPosition(this._worldPosition);
@@ -923,6 +1087,8 @@ export class Rat {
             }
         } else if (this.isEscaping) {
             this.updateEscape(deltaTime, catCenter);
+        } else if (this.updateNightSleep(deltaTime, senses, catCenter, directCollision)) {
+            /* tucked into a bush, or walking there */
         } else if (this.conversationId != null) {
             if (senses.canSee && !senses.bushHidden && senses.distance <= (cfg.visionRange ?? 3) + 1.2) {
                 interruptRatConversation(this);
@@ -954,6 +1120,7 @@ export class Rat {
         }
 
         if (
+            !this.isSleeping &&
             !this.isEngaging &&
             !this.isEscaping &&
             !this.isWarning &&
@@ -963,6 +1130,7 @@ export class Rat {
             !this.conversationId
         ) {
             this.ratModel.position.y = 0.1;
+            this.ratModel.rotation.z = 0;
         }
 
         for (const otherRat of this.nearbyRats) {

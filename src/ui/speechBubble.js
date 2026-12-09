@@ -8,6 +8,9 @@ const _world = new THREE.Vector3();
 /** Rats and the dog only show a line when the cat is this close on the ground. */
 export const SPEECH_HEAR_RANGE = 8.5;
 
+/** Drawn after soap bubbles, puddle ripples, and the ghosted cat. */
+export const SPEECH_RENDER_ORDER = 12;
+
 export function speakerNearCat(worldPos, range = SPEECH_HEAR_RANGE) {
     const cat = Entity.player?.entity?.container?.position;
     if (!cat || !worldPos) return false;
@@ -52,9 +55,11 @@ export class SpeechBubble {
         const material = new THREE.SpriteMaterial({
             map: this.textureFor(text),
             transparent: true,
+            depthTest: true,
             depthWrite: false
         });
         this.sprite = new THREE.Sprite(material);
+        this.sprite.renderOrder = SPEECH_RENDER_ORDER;
         this.sprite.scale.set(1.7, 0.85, 1);
         this.sprite.position.set(0, this.y, 0);
         this.parent.add(this.sprite);

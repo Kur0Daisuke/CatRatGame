@@ -1,17 +1,15 @@
+import { compareScores } from '../../netlify/functions/_shared/leaderboard.ts';
+
 const LEADERBOARD_URL = '/api/leaderboard';
 const MAX_ENTRIES = 8;
+
+export { compareScores };
 
 /** @type {{ timeSeconds: number, livesLeft: number, catLabel: string, savedAt?: string, id?: number }[]} */
 let cachedScores = [];
 /** @type {'idle' | 'loading' | 'ready' | 'error'} */
 let loadState = 'idle';
 let loadError = null;
-
-/** Lower time is better; more lives breaks ties. */
-export function compareScores(a, b) {
-    if (a.timeSeconds !== b.timeSeconds) return a.timeSeconds - b.timeSeconds;
-    return (b.livesLeft ?? 0) - (a.livesLeft ?? 0);
-}
 
 export function formatHuntTime(seconds) {
     const total = Math.max(0, seconds);

@@ -85,5 +85,18 @@ export function setupScene() {
     window.visualViewport?.addEventListener('resize', resizeRenderer);
     window.visualViewport?.addEventListener('scroll', resizeRenderer);
 
-    return { scene, camera, renderer };
+    return {
+        scene,
+        camera,
+        renderer,
+        sky: {
+            sunVisual,
+            sunGlow: sunGlow.material,
+            sunCore: sunCore.material,
+            sunLight,
+            skyFill,
+            fillLight,
+            dayDirection: sunDirection.clone()
+        }
+    };
 }
