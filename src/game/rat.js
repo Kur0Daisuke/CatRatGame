@@ -336,6 +336,7 @@ export class Rat {
         this.conversationSlot = 0;
 
         this.isPinned = false;
+        this.isAbducted = false;
         this.wizardHold = 0;
         this.isConsumed = false;
         this.flipProgress = 0;
@@ -632,7 +633,7 @@ export class Rat {
     }
 
     canBePounced() {
-        if (!this.ratModel || !this.ratContainer || this.isPinned || this.isConsumed) return false;
+        if (!this.ratModel || !this.ratContainer || this.isPinned || this.isConsumed || this.isAbducted) return false;
         if (this.kind === 'pouncer' && this.isEngaging) return false;
         return true;
     }
@@ -958,6 +959,12 @@ export class Rat {
 
     update(deltaTime) {
         if (!this.ratModel || !Entity.player || this.isConsumed) return;
+        if (this.isAbducted) {
+            if (this.collisionSphere) {
+                this.collisionSphere.center.set(this.ratContainer.position.x, 80, this.ratContainer.position.z);
+            }
+            return;
+        }
         if (!this.isSleeping && this.sleepZs) this.sleepZs.group.visible = false;
         this.syncChatVisibility();
 

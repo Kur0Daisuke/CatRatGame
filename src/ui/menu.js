@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
-import { debugSettings, onWireframesChange, setWireframesVisible } from '../core/debugSettings.js';
 import { matchesBind } from '../core/keybinds.js';
+import { mountResetDataControl } from '../core/savedData.js';
 import { CONTROLLER_HELP, createHoldRepeat, gamepadFrame, navigateDialog } from '../core/gamepad.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
@@ -15,7 +15,7 @@ import { isZenUnlocked } from '../game/zenRules.js';
 import { applyEquippedHat, copyHat } from '../game/catHats.js';
 import {
     HATS,
-    coatMilestone,
+    coatLockedCopy,
     equippedHatId,
     isCoatUnlocked,
     isHatUnlocked,
@@ -102,7 +102,6 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
                     <label class="wood-toggle"><input type="checkbox" id="menu-sound-toggle"> Game sound</label>
                     <label class="wood-slider"><span>Music</span><input type="range" id="menu-music-volume" min="0" max="100" step="1"></label>
                     <label class="wood-slider"><span>Effects</span><input type="range" id="menu-sfx-volume" min="0" max="100" step="1"></label>
-                    <label class="wood-toggle"><input type="checkbox" id="menu-wireframe-toggle"> Debug wireframes</label>
                     <label class="wood-toggle"><input type="checkbox" id="menu-tutorial-toggle"> Tutorial tips <span class="about-hint">(once each)</span></label>
                     <label class="wood-toggle"><input type="checkbox" id="menu-chatter-toggle"> Random cat lines</label>
                 </div>
@@ -167,7 +166,6 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     const soundToggle = root.querySelector('#menu-sound-toggle');
     const musicSlider = root.querySelector('#menu-music-volume');
     const sfxSlider = root.querySelector('#menu-sfx-volume');
-    const wireToggle = root.querySelector('#menu-wireframe-toggle');
     const tutorialToggle = root.querySelector('#menu-tutorial-toggle');
     const chatterToggle = root.querySelector('#menu-chatter-toggle');
 
@@ -524,12 +522,10 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         swatches.forEach((button) => {
             const id = button.dataset.cat;
             const open = isCoatUnlocked(id);
-            const milestone = coatMilestone(id);
+            const label = CAT_SWATCHES.find((cat) => cat.id === id)?.label || 'Cat';
             button.classList.toggle('is-locked', !open);
             button.setAttribute('aria-pressed', String(open && button.dataset.cat === player.catModelId));
-            button.setAttribute('aria-label', open
-                ? `${CAT_SWATCHES.find((cat) => cat.id === id)?.label || 'Cat'} coat`
-                : `${milestone?.label || 'Coat'} coat, ${milestone?.need || ''} achievements`);
+            button.setAttribute('aria-label', open ? `${label} coat` : coatLockedCopy(id));
         });
         hatButtons.forEach((button) => {
             const id = button.dataset.hat;
@@ -564,10 +560,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     swatches.forEach((button) => button.addEventListener('click', async () => {
         const id = button.dataset.cat;
         if (!isCoatUnlocked(id)) {
-            const milestone = coatMilestone(id);
-            status.textContent = milestone
-                ? `${milestone.label} coat unlocks at ${milestone.need} achievements.`
-                : 'That coat is still locked.';
+            status.textContent = coatLockedCopy(id);
             return;
         }
         const nextId = id === player.catModelId ? 'original' : id;
@@ -720,13 +713,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
     onAudioChange(syncAudioUi);
 
-    if (import.meta.env.DEV) {
-        wireToggle.checked = debugSettings.showWireframes;
-        wireToggle.addEventListener('change', () => setWireframesVisible(wireToggle.checked));
-        onWireframesChange((visible) => { wireToggle.checked = visible; });
-    } else {
-        wireToggle.closest('label')?.remove();
-    }
+    mountResetDataControl(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'));
     tutorialToggle.checked = catVoiceSettings.tutorials;
     chatterToggle.checked = catVoiceSettings.chatter;
     tutorialToggle.addEventListener('change', () => setTutorialTipsEnabled(tutorialToggle.checked));

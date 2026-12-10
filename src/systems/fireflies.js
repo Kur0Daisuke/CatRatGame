@@ -155,23 +155,89 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
 
     const guide = makeBug(scene, 0x3cb4ff, 0x9ad8ff);
     const alarm = makeBug(scene, 0xff3a3a, 0xff9a78);
-    const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.22, 1, 10, 1, true),
+    // Narrow at the firefly (y = 0), wide on the rat (y = 1). A stage spotlight, not a hard tube.
+    const BEAM_RADIUS_TIP = 0.02;
+    const BEAM_RADIUS_END = 0.78;
+    const beamGeo = new THREE.CylinderGeometry(BEAM_RADIUS_END, BEAM_RADIUS_TIP, 1, 28, 1, true);
+    beamGeo.translate(0, 0.5, 0);
+    const beam = new THREE.Mesh(beamGeo, new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            side: THREE.FrontSide,
+            fog: false,
+            uniforms: {
+            uColor: { value: new THREE.Color(0xb9dcff) },
+            uOpacity: { value: 0.9 },
+            uTip: { value: BEAM_RADIUS_TIP },
+            uEnd: { value: BEAM_RADIUS_END },
+            uCamLocal: { value: new THREE.Vector3(0, 0.4, 2.4) }
+        },
+        vertexShader: `
+            varying vec3 vPos;
+            void main() {
+                vPos = position;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform vec3 uColor;
+            uniform float uOpacity;
+            uniform float uTip;
+            uniform float uEnd;
+            uniform vec3 uCamLocal;
+            varying vec3 vPos;
+
+            void main() {
+                vec3 ro = uCamLocal;
+                vec3 rd = normalize(vPos - ro);
+                float horiz = rd.x * rd.x + rd.z * rd.z;
+                float t = horiz > 1e-4 ? clamp(-(ro.x * rd.x + ro.z * rd.z) / horiz, 0.0, length(vPos - ro)) : 0.0;
+                vec3 p = ro + rd * t;
+                float y = clamp(p.y, 0.0, 1.0);
+                float rad = max(mix(uTip, uEnd, y), 0.0001);
+                float norm = length(p.xz) / rad;
+                float radial = exp(-norm * norm * 2.4);
+                float along = smoothstep(0.0, 0.2, vPos.y) * (0.45 + 0.55 * vPos.y);
+                vec3 axisOut = vec3(vPos.x, 0.0, vPos.z);
+                float grazing = 1.0;
+                if (dot(axisOut, axisOut) > 1e-6) {
+                    grazing = pow(abs(dot(normalize(ro - vPos), normalize(axisOut))), 0.35);
+                }
+                float alpha = radial * along * grazing * uOpacity;
+                if (alpha < 0.015) discard;
+                vec3 col = mix(uColor, vec3(0.93, 0.97, 1.0), radial);
+                gl_FragColor = vec4(col, alpha);
+            }
+        `
+    }));
+    beam.visible = false;
+    beam.frustumCulled = false;
+    beam.renderOrder = 2;
+    beam.material.toneMapped = false;
+    scene.add(beam);
+    const pool = new THREE.Mesh(
+        new THREE.CircleGeometry(1, 28),
         new THREE.MeshBasicMaterial({
-            color: 0x7ecbff,
+            map: getSoftParticleTexture(),
+            color: 0xd5ecff,
             transparent: true,
-            opacity: 0.42,
+            opacity: 0.45,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
             side: THREE.DoubleSide,
             fog: false
         })
     );
-    beam.visible = false;
-    beam.frustumCulled = false;
-    scene.add(beam);
+    pool.rotation.x = -Math.PI / 2;
+    pool.material.toneMapped = false;
+    pool.visible = false;
+    pool.frustumCulled = false;
+    pool.renderOrder = 2;
+    scene.add(pool);
     const beamUp = new THREE.Vector3(0, 1, 0);
     const beamDir = new THREE.Vector3();
+    const camLocal = new THREE.Vector3();
     const speakerAnchor = new THREE.Group();
     scene.add(speakerAnchor);
     const speech = new SpeechBubble(speakerAnchor, { y: 0.55, color: '#e7ffb0' });
@@ -210,23 +276,37 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
     function hideBugs() {
         guide.root.visible = false;
         alarm.root.visible = false;
-        beam.visible = false;
+        hideBeam();
         guideHired = false;
     }
 
     function hideBeam() {
         beam.visible = false;
+        pool.visible = false;
     }
 
-    function showBeam(from, to) {
+    function showBeam(from, to, camera) {
         beamDir.set(to.x - from.x, to.y - from.y, to.z - from.z);
         const length = Math.max(0.2, beamDir.length());
         beamDir.multiplyScalar(1 / length);
-        beam.position.set((from.x + to.x) * 0.5, (from.y + to.y) * 0.5, (from.z + to.z) * 0.5);
+        beam.position.set(from.x, from.y, from.z);
         beam.scale.set(1, length, 1);
         beam.quaternion.setFromUnitVectors(beamUp, beamDir);
         beam.visible = true;
-        beam.material.opacity = 0.34 + Math.sin(performance.now() * 0.006) * 0.1;
+        const flicker = 0.86 + Math.sin(performance.now() * 0.006) * 0.14;
+        beam.material.uniforms.uOpacity.value = flicker * 0.28;
+        if (camera) {
+            beam.updateMatrixWorld(true);
+            camLocal.copy(camera.position);
+            beam.worldToLocal(camLocal);
+            beam.material.uniforms.uCamLocal.value.copy(camLocal);
+        }
+        const ground = sampleTerrainHeight(to.x, to.z);
+        pool.position.set(to.x, ground + 0.045, to.z);
+        const poolSize = 0.72 + Math.sin(performance.now() * 0.004) * 0.03;
+        pool.scale.set(poolSize, poolSize, 1);
+        pool.material.opacity = 0.08 + flicker * 0.05;
+        pool.visible = true;
     }
 
     function flap(bug, time, amount) {
@@ -276,7 +356,7 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
         flap(bug, time, amount);
     }
 
-    function updateGuide(delta, time, cat, rats, amount) {
+    function updateGuide(delta, time, cat, rats, amount, camera) {
         const found = cat ? nearestRat(cat, rats) : null;
         if (fairyNearCat(guideRoam, cat) && found && found.dist < 22) guideHired = true;
         if (guideHired && (!found || found.dist > 24)) guideHired = false;
@@ -291,11 +371,12 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
             flap(guide, time, amount);
             const above = Math.hypot(guideRoam.x - ratPos.x, guideRoam.z - ratPos.z) < 1.15;
             if (above) {
+                const ground = sampleTerrainHeight(ratPos.x, ratPos.z);
                 showBeam(guide.root.position, {
                     x: ratPos.x,
-                    y: ratPos.y + 0.2,
+                    y: Math.max(ground + 0.08, ratPos.y + 0.16),
                     z: ratPos.z
-                });
+                }, camera);
             }
             else hideBeam();
             return;
@@ -414,7 +495,7 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
         if (bugAmount < 0.04) {
             hideBugs();
         } else {
-            updateGuide(delta, time, cat, options.rats, bugAmount);
+            updateGuide(delta, time, cat, options.rats, bugAmount, options.camera);
             updateAlarm(delta, time, cat, options.dog, bugAmount);
         }
         updateTalk(delta, cat, options.allowTalk, bugAmount > 0.2);

@@ -5,8 +5,9 @@ export const debugSettings = {
 };
 
 export function setWireframesVisible(visible) {
-    debugSettings.showWireframes = visible;
-    listeners.forEach((fn) => fn(visible));
+    if (!import.meta.env.DEV) return;
+    debugSettings.showWireframes = Boolean(visible);
+    listeners.forEach((fn) => fn(debugSettings.showWireframes));
 }
 
 export function onWireframesChange(fn) {

@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { rollDumbTrick } from './dumbTrickChance.js';
+import { ratNight } from './ratNight.js';
 
 const PINE_LIFE = 10;
 const VANISH_DELAY = 0.42;
@@ -223,7 +224,7 @@ export function createDumbRatTricks({ scene, player, catVfx, trees = [], music =
          */
         tryCounter(rat, ratsCaught) {
             if (!rat || rat.kind !== 'dumb' || rat.isConsumed) return null;
-            const trick = rollDumbTrick(ratsCaught);
+            const trick = rollDumbTrick(ratsCaught, Math.random, 25, ratNight());
             if (trick === 'pine') playPine(rat);
             else if (trick === 'flash') throwFlash(rat);
             return trick;

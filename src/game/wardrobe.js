@@ -10,6 +10,11 @@ export const COAT_MILESTONES = [
     { id: 'blue', need: 15, label: 'Blue' }
 ];
 
+/** Coats earned by a specific feat, not the achievement count. */
+export const SPECIAL_COATS = [
+    { id: 'green', label: 'Green', how: 'Slip out of a UFO beam during Zen at night.' }
+];
+
 export const HATS = [
     { id: 'tophat', label: 'Top hat', how: 'Spin the menu cat until it dances.' },
     { id: 'fisher', label: 'Fisherman hat', how: 'Find the quiet door and open Zen.' },
@@ -78,6 +83,30 @@ export function onWardrobeChange(listener) {
 
 export function coatMilestone(id) {
     return COAT_MILESTONES.find((coat) => coat.id === id) || null;
+}
+
+export function coatLockedCopy(id) {
+    const milestone = coatMilestone(id);
+    if (milestone) return `${milestone.label} coat unlocks at ${milestone.need} achievements.`;
+    const special = SPECIAL_COATS.find((coat) => coat.id === id);
+    if (special) return special.how;
+    return 'That coat is still locked.';
+}
+
+/**
+ * @param {string} id
+ * @param {{ silent?: boolean }} [options]
+ * @returns {boolean} true the first time this coat is earned
+ */
+export function unlockCoat(id, { silent = false } = {}) {
+    if (!id || id === 'original' || state.coats[id]) return false;
+    const milestone = coatMilestone(id);
+    const special = SPECIAL_COATS.find((coat) => coat.id === id);
+    if (!milestone && !special) return false;
+    state.coats[id] = true;
+    persist();
+    if (!silent) announce(`${(special || milestone).label} coat unlocked`);
+    return true;
 }
 
 export function isCoatUnlocked(id) {

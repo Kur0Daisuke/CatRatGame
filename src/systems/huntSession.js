@@ -57,6 +57,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     const choices = [retryBtn, menuBtn];
     const confetti = createWinConfetti();
     let choice = 0;
+    let openedAt = 0;
 
     let retryHandler = null;
     let menuHandler = null;
@@ -95,9 +96,22 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         choice = 0;
         syncChoice();
         syncKeyHint();
+        // Releasing the mouse lock clicks the center of the screen. The card
+        // sits there, so ignore that click or it instantly hits Try again.
+        openedAt = performance.now();
+        overlayEl.classList.add('is-settling');
         overlayEl.hidden = false;
         if (document.pointerLockElement) document.exitPointerLock();
-        choices[choice].focus();
+        window.setTimeout(() => {
+            overlayEl.classList.remove('is-settling');
+            if (!overlayEl.hidden) choices[choice].focus();
+        }, 600);
+    }
+
+    function acceptChoice(handler) {
+        if (performance.now() - openedAt < 700) return;
+        closeOverlay();
+        handler?.();
     }
 
     function closeOverlay() {
@@ -105,14 +119,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         confetti.stop();
     }
 
-    retryBtn.addEventListener('click', () => {
-        closeOverlay();
-        retryHandler?.();
-    });
-    menuBtn.addEventListener('click', () => {
-        closeOverlay();
-        menuHandler?.();
-    });
+    retryBtn.addEventListener('click', () => acceptChoice(retryHandler));
+    menuBtn.addEventListener('click', () => acceptChoice(menuHandler));
     choices.forEach((button, index) => {
         button.addEventListener('mouseenter', () => {
             choice = index;
@@ -145,6 +153,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         }
         if (event.code === 'Enter' || event.code === 'NumpadEnter') {
             event.preventDefault();
+            if (performance.now() - openedAt < 700) return;
             choices[choice].click();
         }
     });
@@ -248,6 +257,13 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             } catch {
                 detailEl.textContent = `${caught} caught in ${formatHuntTime(elapsed)} · ${lives} lives left. Could not save to the global board — try again later.`;
             }
+        } else if (reason === 'ufo') {
+            eyebrowEl.textContent = 'TAKEN';
+            titleEl.textContent = 'The light took you.';
+            detailEl.textContent = mode === 'zen'
+                ? `${zenMarks} marks in ${formatHuntTime(elapsed)}. Three seconds in the beam was enough.`
+                : `The beam held. You caught ${caught} of ${RATS_TO_WIN}.`;
+            openOverlay();
         } else if (mode === 'zen') {
             eyebrowEl.textContent = 'QUIET DOOR';
             titleEl.textContent = 'That thing took the last life.';
@@ -279,6 +295,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         begin,
         reset,
         update,
+        finish,
         setRatsRemaining,
         noteZenCatch,
         loseLifeFromDog,

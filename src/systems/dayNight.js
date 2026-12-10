@@ -43,27 +43,32 @@ const STOPS = [
         sun: 0xffb56a, fill: 0xffd8c0, glow: 0xffd2a4, core: 0xffe0b0,
         dome: 0xf2c4a6, cloud: 0xf6dcc8
     }),
-    stop(0.18, 0, 2.55, 0.58, 1.15, 0.7, 38, 100, {
+    stop(0.10, 0, 2.55, 0.58, 1.15, 0.7, 38, 100, {
         bg: 0xb7dcff, fog: 0xd4ecff, sky: 0xfff4e4, ground: 0x7ec850,
         sun: 0xfff0c0, fill: 0xe7f3ff, glow: 0xfff3d0, core: 0xfff6d8,
         dome: 0xffffff, cloud: 0xffffff
     }),
-    stop(0.36, 0, 3.65, 0.94, 1.48, 0.92, 42, 108, {
+    stop(0.22, 0, 3.65, 0.94, 1.48, 0.92, 42, 108, {
         bg: 0x7ec8ff, fog: 0xc6e8ff, sky: 0xfffef6, ground: 0x8ed060,
         sun: 0xfff6c8, fill: 0xf4fbff, glow: 0xfff6d4, core: 0xfff0a8,
         dome: 0xffffff, cloud: 0xffffff
     }),
-    stop(0.55, 0.28, 1.7, 0.4, 0.85, 0.48, 34, 96, {
+    stop(0.34, 0.28, 1.7, 0.4, 0.85, 0.48, 34, 96, {
         bg: 0xf0a878, fog: 0xe8c49a, sky: 0xffd0a0, ground: 0x6a9844,
         sun: 0xffb060, fill: 0xffd2b0, glow: 0xffc090, core: 0xffd8a8,
         dome: 0xf0c090, cloud: 0xf2d0b4
     }),
-    stop(0.72, 0.7, 0.48, 0.14, 0.38, 0.22, 24, 72, {
+    stop(0.42, 0.7, 0.48, 0.14, 0.38, 0.22, 24, 72, {
         bg: 0x5c3e68, fog: 0x7a5568, sky: 0xc08090, ground: 0x3e5a30,
         sun: 0xff8855, fill: 0xc898a8, glow: 0xffa070, core: 0xffc8a0,
         dome: 0x6a5078, cloud: 0x8a7090
     }),
-    stop(0.86, 1, 0.1, 0.22, 0.14, 0.08, 14, 46, {
+    stop(0.50, 1, 0.1, 0.22, 0.14, 0.08, 14, 46, {
+        bg: 0x05060e, fog: 0x080a14, sky: 0x14182c, ground: 0x10160f,
+        sun: 0x8ea0c8, fill: 0x1a2038, glow: 0xd7e2ff, core: 0xf4f7ff,
+        dome: 0x101624, cloud: 0x1a2038
+    }),
+    stop(0.88, 1, 0.1, 0.22, 0.14, 0.08, 14, 46, {
         bg: 0x05060e, fog: 0x080a14, sky: 0x14182c, ground: 0x10160f,
         sun: 0x8ea0c8, fill: 0x1a2038, glow: 0xd7e2ff, core: 0xf4f7ff,
         dome: 0x101624, cloud: 0x1a2038
@@ -252,7 +257,8 @@ export function createDayNight({ scene, sky, player }) {
         setActive(on) {
             active = on;
             if (on) {
-                elapsed = 0;
+                // elapsed = 0;
+                elapsed = CYCLE_SECONDS * 0.50; // TEST: Zen starts at full night. Restore 0.
                 applyCycle();
                 return;
             }

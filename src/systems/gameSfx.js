@@ -35,6 +35,10 @@ import laugh4Url from '../sfx/laugh_4.mp3';
 import laugh5Url from '../sfx/laugh_5.mp3';
 import flashbangUrl from '../sfx/flashbang.mp3';
 import snoreUrl from '../sfx/snore.mp3';
+import ufoEnterUrl from '../sfx/ufo_enter.mp3';
+import ufoFlyawayUrl from '../sfx/ufo_flyaway.mp3';
+import ufoMovingUrl from '../sfx/ufo_moving.mp3';
+import ufoAbductingUrl from '../sfx/ufo_abducting.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const SQUEAK_URLS = [squeak1Url, squeak2Url, squeak3Url, squeak4Url, squeak5Url];
@@ -59,7 +63,11 @@ const VOLUMES = {
     teleport: 0.76,
     chase_bark: 0.48,
     flashbang: 0.95,
-    snore: 0.34
+    snore: 0.34,
+    ufo_enter: 0.86,
+    ufo_flyaway: 0.86,
+    ufo_moving: 0.7,
+    ufo_abducting: 0.74
 };
 
 const RAT_NEAR = { refDistance: 1.8, maxDistance: 16, rolloff: 1 };
@@ -67,6 +75,8 @@ const DOG_NEAR = { refDistance: 2.4, maxDistance: 22, rolloff: 1 };
 const BARK_NEAR = { refDistance: 3, maxDistance: 26, rolloff: 1 };
 const SNORE_NEAR = { refDistance: 1.6, maxDistance: 9, rolloff: 1 };
 const SNORE_HEAR = 8;
+/** Full volume roughly overhead; gone once the saucer is a short walk away. */
+const UFO_NEAR = { refDistance: 12, maxDistance: 28, rolloff: 1 };
 const MAX_SNORES = 3;
 
 function pickRandom(arr) {
@@ -114,6 +124,8 @@ export function createGameSfx() {
     let chaseBarkLoop = null;
     const snoreLoops = new Map();
     let drinkLoop = null;
+    let ufoMoveLoop = null;
+    let ufoAbductLoop = null;
     const listenerPos = { x: 0, y: 0, z: 0 };
 
     function applyMasterMute() {
@@ -161,6 +173,10 @@ export function createGameSfx() {
                 ['teleport', teleportUrl],
                 ['flashbang', flashbangUrl],
                 ['snore', snoreUrl],
+                ['ufo_enter', ufoEnterUrl],
+                ['ufo_flyaway', ufoFlyawayUrl],
+                ['ufo_moving', ufoMovingUrl],
+                ['ufo_abducting', ufoAbductingUrl],
                 ...SQUEAK_URLS.map((url, i) => [`squeak_${i + 1}`, url]),
                 ...DOG_SPEAK_URLS.map((url, i) => [`dog_speak_${i + 1}`, url]),
                 ...MEOW_URLS.map((url, i) => [`meow_${i + 1}`, url]),
@@ -251,6 +267,48 @@ export function createGameSfx() {
     function placeChaseBark(worldPos) {
         if (!chaseBarkLoop?.panner || !worldPos) return;
         setNodePos(chaseBarkLoop.panner, worldPos.x, (worldPos.y ?? 0) + 0.5, worldPos.z);
+    }
+
+    function distTo(pos) {
+        const dx = pos.x - listenerPos.x;
+        const dy = (pos.y ?? 0) - (listenerPos.y + 0.45);
+        const dz = pos.z - listenerPos.z;
+        return Math.hypot(dx, dy, dz);
+    }
+
+    function stopHeld(loop) {
+        if (!loop) return;
+        try {
+            loop.source.stop();
+        } catch {
+            /* already stopped */
+        }
+    }
+
+    function startHeld(name, spatial, worldPos) {
+        if (!audioSettings.soundEnabled || !ctx || !worldPos) return null;
+        const buffer = buffers.get(name);
+        if (!buffer) return null;
+        const src = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        const panner = makePanner(spatial, worldPos);
+        src.buffer = buffer;
+        src.loop = true;
+        gain.gain.value = VOLUMES[name] ?? 0.7;
+        src.connect(gain).connect(panner).connect(masterGain);
+        src.start(0);
+        return { source: src, gain, panner };
+    }
+
+    function syncHeld(current, active, name, spatial, worldPos) {
+        const inRange = !!(worldPos && distTo(worldPos) <= spatial.maxDistance);
+        if (!active || !audioSettings.soundEnabled || !inRange) {
+            stopHeld(current);
+            return null;
+        }
+        if (!current) return startHeld(name, spatial, worldPos);
+        setNodePos(current.panner, worldPos.x, worldPos.y ?? 0, worldPos.z);
+        return current;
     }
 
     return {
@@ -361,6 +419,28 @@ export function createGameSfx() {
 
         playLaugh() {
             playUrlVaried(pickRandom(LAUGH_URLS), 0.42, 0.68, 0.94, 1.08);
+        },
+
+        /** Arrival and departure, flat in the mix so the whole yard hears them. */
+        playUfoEnter() {
+            playNamed('ufo_enter');
+        },
+
+        playUfoFlyaway() {
+            playNamed('ufo_flyaway');
+        },
+
+        /** Engine hum and beam, both pinned to the saucer and quiet beyond a short walk. */
+        syncUfo(worldPos, moving, abducting) {
+            ufoMoveLoop = syncHeld(ufoMoveLoop, moving, 'ufo_moving', UFO_NEAR, worldPos);
+            ufoAbductLoop = syncHeld(ufoAbductLoop, abducting, 'ufo_abducting', UFO_NEAR, worldPos);
+        },
+
+        stopUfo() {
+            stopHeld(ufoMoveLoop);
+            stopHeld(ufoAbductLoop);
+            ufoMoveLoop = null;
+            ufoAbductLoop = null;
         },
 
         startChaseBark(worldPos) {
@@ -497,6 +577,7 @@ export function createGameSfx() {
             this.stopDrinkLoop();
             this.stopChaseBark();
             this.stopAllSnores();
+            this.stopUfo();
         }
     };
 }

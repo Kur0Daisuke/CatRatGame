@@ -1,11 +1,10 @@
-import { debugSettings, onWireframesChange, setWireframesVisible } from '../core/debugSettings.js';
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 import { CONTROLLER_HELP, createHoldRepeat, navigateDialog } from '../core/gamepad.js';
 
-export function createSettings({ rats, onChange, onRestart, onMenu }) {
+export function createSettings({ onChange, onRestart, onMenu }) {
     const touch = document.body.classList.contains('touch-ui');
     const controls = touch
         ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold <kbd>RUN</kbd> to sprint, <kbd>SNEAK</kbd> for quiet steps</p><p><kbd>POUNCE</kbd> attacks. <kbd>TREE</kbd> climbs or hops down</p><p><kbd>TAP</kbd> in the zone for skill checks. Puddles restore stamina.</p>'
@@ -28,7 +27,6 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
             <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> Game sound</label>
             <label class="wood-slider"><span>Music</span><input type="range" id="music-volume" min="0" max="100" step="1"></label>
             <label class="wood-slider"><span>Effects</span><input type="range" id="sfx-volume" min="0" max="100" step="1"></label>
-            <label class="wood-toggle"><input type="checkbox" id="wireframe-toggle"> Show debug wireframes</label>
             <label class="wood-toggle"><input type="checkbox" id="tutorial-toggle"> Tutorial tips <span class="about-hint">(once each)</span></label>
             <label class="wood-toggle"><input type="checkbox" id="chatter-toggle"> Random cat lines</label>
         </div>
@@ -94,18 +92,6 @@ export function createSettings({ rats, onChange, onRestart, onMenu }) {
     musicSlider.addEventListener('input', () => setMusicVolume(Number(musicSlider.value) / 100));
     sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
     onAudioChange(syncAudioUi);
-
-    const wireframe = root.querySelector('#wireframe-toggle');
-    if (import.meta.env.DEV) {
-        wireframe.checked = debugSettings.showWireframes;
-        wireframe.addEventListener('change', () => setWireframesVisible(wireframe.checked));
-        onWireframesChange(visible => {
-            wireframe.checked = visible;
-            rats.forEach(rat => rat.setDebugVisible(visible));
-        });
-    } else {
-        wireframe.closest('label')?.remove();
-    }
 
     const achMount = root.querySelector('.achievements-mount');
     function refreshAchievements() {

@@ -16,7 +16,8 @@ export const CAT_MODELS = [
     { id: 'original', label: 'Original', url: '/models/cat-original.glb', swatch: '#75695d' },
     { id: 'orange', label: 'Orange', url: '/models/cat-orange.glb', swatch: '#df9755' },
     { id: 'white', label: 'White', url: '/models/cat-white.glb', swatch: '#e8e6df' },
-    { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb', swatch: '#6f8eaa' }
+    { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb', swatch: '#6f8eaa' },
+    { id: 'green', label: 'Green', url: '/models/cat-original.glb', swatch: '#3caf62', tint: 0x3dcc6a }
 ];
 
 /** Three coat colors shown on the menu; original stays the default until a swatch is picked. */
@@ -118,6 +119,7 @@ export class Player {
 
         this.isTreeClimbing = false;
         this.isTreePerched = false;
+        this.isAbducted = false;
 
         this.initControls();
         this.loadModel();
@@ -138,14 +140,20 @@ export class Player {
         const request = ++this.modelRequest;
         if (!this.modelCache.has(id)) {
             const pending = new GLTFLoader().loadAsync(variant.url).then(({ scene }) => {
+                const tint = variant.tint != null ? new THREE.Color(variant.tint) : null;
                 scene.traverse((child) => {
                     if (!child.isMesh) return;
                     child.castShadow = true;
                     const materials = Array.isArray(child.material) ? child.material : [child.material];
-                    materials.filter(Boolean).forEach((material) => {
-                        material.transparent = false;
-                        material.opacity = 1;
+                    const next = materials.filter(Boolean).map((material) => {
+                        const colored = tint ? material.clone() : material;
+                        colored.transparent = false;
+                        colored.opacity = 1;
+                        if (tint && colored.color) colored.color.lerp(tint, 0.72);
+                        return colored;
                     });
+                    if (!next.length) return;
+                    child.material = Array.isArray(child.material) ? next : next[0];
                 });
                 return scene;
             }).catch((error) => {
@@ -333,6 +341,11 @@ export class Player {
         }
     }
 
+    /** A successful catch gives back a fifth of the stamina bar. */
+    restoreCatchStamina() {
+        this.stamina = Math.min(this.staminaMax, this.stamina + this.staminaMax * 0.2);
+    }
+
     /** Put the cat back on the drop spot, ready for another entrance. */
     prepareDrop(x = YARD_CENTER_X, z = YARD_CENTER_Z) {
         this.endPounce();
@@ -370,6 +383,7 @@ export class Player {
         this._prevTargetBushBlend = 0;
         this.isTreeClimbing = false;
         this.isTreePerched = false;
+        this.isAbducted = false;
         this.container.position.set(x, 0, z);
         this.container.visible = true;
         applyTerrainPose(this.container, 0, 0);
@@ -419,6 +433,15 @@ export class Player {
 
     update(delta, bushes = [], cameraYaw = 0, puddles = [], trees = []) {
         if (!this.aerialSphere || !this.sightSphere || !this.collisionSphere) return;
+
+        if (this.isAbducted) {
+            this.leapActive = false;
+            this.walkDirectionX = 0;
+            this.walkDirectionZ = 0;
+            this.isMoving = false;
+            this.isRunning = false;
+            return;
+        }
 
         if (this.leapActive) {
             this.updateLeap(delta);
@@ -627,7 +650,7 @@ export class Player {
         const rats = Entity.getEntitiesByType('entity');
         for (const rat of rats) {
             if (!rat.collisionSphere || !rat.ratContainer) continue;
-            if (rat.isPinned || rat.isConsumed) continue;
+            if (rat.isPinned || rat.isConsumed || rat.isAbducted) continue;
             resolveSphereOverlapXZ(
                 this.container.position,
                 this.collisionSphere.radius,
