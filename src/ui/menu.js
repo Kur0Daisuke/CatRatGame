@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
+import { mountAimAssistControls } from '../core/aimAssist.js';
 import { matchesBind } from '../core/keybinds.js';
 import { mountResetDataControl } from '../core/savedData.js';
 import { CONTROLLER_HELP, createHoldRepeat, gamepadFrame, navigateDialog } from '../core/gamepad.js';
@@ -155,6 +156,8 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     `;
     document.body.appendChild(root);
     const menuSettingsTabs = bindSettingsTabs(root.querySelector('[data-popup="settings"]'));
+    const menuControls = root.querySelector('[data-popup="settings"] [data-settings-pane="controls"]');
+    mountAimAssistControls(menuControls, { before: menuControls.firstChild });
     if (!touch) mountKeybindSettings(root.querySelector('.wood-controls'));
 
     const scoresBody = root.querySelector('.high-scores-body');

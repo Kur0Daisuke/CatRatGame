@@ -84,7 +84,7 @@ const PANIC_ON_EAT = {
 };
 
 function canSocialize(rat) {
-    if (!rat?.ratModel || rat.isConsumed || rat.isPinned) return false;
+    if (!rat?.ratModel || rat.isConsumed || rat.isPinned || rat.isAbducted) return false;
     if (rat.isEscorting || rat.isBeingEscorted) return false;
     if (rat.isEscaping || rat.isEngaging || rat.isWarning || rat.isInvestigating) return false;
     if (rat.threatMeter > 0.42 || rat.isAlerted) return false;
@@ -179,7 +179,7 @@ function layoutCircle(conv, delta) {
     const angleStep = (Math.PI * 2) / n;
     for (let i = 0; i < n; i++) {
         const rat = conv.members[i];
-        if (!rat.ratContainer) continue;
+        if (!rat.ratContainer || rat.isAbducted) continue;
         const angle = angleStep * i + conv.elapsed * 0.08;
         _slot.set(
             conv.center.x + Math.sin(angle) * CIRCLE_RADIUS,
@@ -220,7 +220,7 @@ function tryStartNewConversations(allRats) {
 export function updateRatConversations(allRats, delta, catPos = null) {
     for (let c = conversations.length - 1; c >= 0; c--) {
         const conv = conversations[c];
-        conv.members = conv.members.filter((r) => !r.isConsumed && r.ratContainer);
+        conv.members = conv.members.filter((r) => !r.isConsumed && !r.isAbducted && r.ratContainer);
         if (conv.members.length < 2) {
             dissolveConversation(conv);
             continue;

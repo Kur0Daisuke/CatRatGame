@@ -97,7 +97,7 @@ function tryHitCatEffects(rat, playerEntity, cfg) {
     }
 
     if (!rat.hasStunnedCat && playerEntity.stun) {
-        playerEntity.stun(cfg.stunDuration);
+        playerEntity.stun(cfg.stunDuration, { staminaCost: 0.1 });
         rat.hasStunnedCat = true;
     }
 

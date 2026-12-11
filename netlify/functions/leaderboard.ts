@@ -108,10 +108,10 @@ async function readLegacyBlobScores(): Promise<LeaderboardRow[]> {
     }
 }
 
-async function readBoard(): Promise<{ board: Board; etag: string | null }> {
+async function readBoard(): Promise<{ board: Board; etag: string | null; exists: boolean }> {
     const entry = await store().getWithMetadata(BOARD_KEY, { type: 'json', consistency: 'strong' });
     if (entry) {
-        return { board: asBoard(entry.data) ?? emptyBoard(), etag: entry.etag };
+        return { board: asBoard(entry.data) ?? emptyBoard(), etag: entry.etag ?? null, exists: true };
     }
     const legacy = await readLegacyBlobScores();
     const board = emptyBoard();
@@ -119,20 +119,26 @@ async function readBoard(): Promise<{ board: Board; etag: string | null }> {
         board.clears = legacy;
         board.nextId = Math.max(...legacy.map((row) => row.id)) + 1;
     }
-    return { board, etag: null };
+    return { board, etag: null, exists: false };
 }
 
 async function writeBoard(change: (board: Board) => void): Promise<Board> {
     const blobs = store();
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
-        const { board, etag } = await readBoard();
+        const { board, etag, exists } = await readBoard();
         change(board);
         board.clears = topClears(board.clears);
         board.zen = topZen(board.zen);
+        // A missing etag with an existing key happens in local dev. onlyIfNew can never win then.
         const result = etag
             ? await blobs.setJSON(BOARD_KEY, board, { onlyIfMatch: etag })
-            : await blobs.setJSON(BOARD_KEY, board, { onlyIfNew: true });
-        if (result.modified) return board;
+            : exists
+                ? await blobs.setJSON(BOARD_KEY, board)
+                : await blobs.setJSON(BOARD_KEY, board, { onlyIfNew: true });
+        if (result.modified || (exists && !etag)) return board;
+        if (attempt < WRITE_ATTEMPTS - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)));
+        }
     }
     throw new Error('leaderboard busy');
 }
@@ -162,15 +168,7 @@ function addZen(board: Board, entry: ZenScoreEntry) {
 }
 
 async function handleGet() {
-    const { board, etag } = await readBoard();
-    if (!etag) {
-        try {
-            const saved = await writeBoard(() => {});
-            return json({ clears: saved.clears, zen: saved.zen });
-        } catch (err) {
-            console.error('leaderboard import skipped', err);
-        }
-    }
+    const { board } = await readBoard();
     return json({ clears: topClears(board.clears), zen: topZen(board.zen) });
 }
 

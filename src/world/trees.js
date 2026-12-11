@@ -20,13 +20,16 @@ export function rollTreeCount(min = 5, max = 10) {
     return min + Math.floor(Math.random() * (max - min + 1));
 }
 
-export function loadTrees(scene, terrain = null, puddles = [], count = rollTreeCount()) {
+export function loadTrees(scene, terrain = null, puddles = [], trees = [], token = null, count = rollTreeCount()) {
     const loader = new GLTFLoader();
-    const trees = [];
+    const group = new THREE.Group();
+    group.name = 'trees';
+    scene.add(group);
 
     loader.load(
         TREE_MODEL_URL,
         (gltf) => {
+            if (token?.cancelled) return;
             const template = gltf.scene;
             template.updateMatrixWorld(true);
             const bounds = new THREE.Box3().setFromObject(template);
@@ -37,6 +40,7 @@ export function loadTrees(scene, terrain = null, puddles = [], count = rollTreeC
             const maxAttempts = count * 40;
 
             for (let attempt = 0; attempt < maxAttempts && placed.length < count; attempt++) {
+                if (token?.cancelled) return;
                 const disk = randomPointInDisk(YARD_SPAWN_RADIUS - 6);
                 const x = YARD_CENTER_X + disk.x;
                 const z = YARD_CENTER_Z + disk.z;
@@ -67,7 +71,7 @@ export function loadTrees(scene, terrain = null, puddles = [], count = rollTreeC
                     if (child.isMesh) child.castShadow = true;
                 });
 
-                scene.add(instance);
+                group.add(instance);
                 instance.updateMatrixWorld(true);
 
                 const worldBox = new THREE.Box3().setFromObject(instance);
@@ -96,12 +100,13 @@ export function loadTrees(scene, terrain = null, puddles = [], count = rollTreeC
                 placed.push(entry);
                 trees.push(entry);
             }
+            token?.onReady?.();
         },
         undefined,
         (err) => console.error('tree model load failed', err)
     );
 
-    return trees;
+    return group;
 }
 
 /** Keep the cat outside solid trunks on XZ. */

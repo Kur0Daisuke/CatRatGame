@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { interruptRatConversation } from './ratConversation.js';
+import { dissolveConversationForVictim, interruptRatConversation } from './ratConversation.js';
 import { beginPouncerEngage } from './ratPouncer.js';
 import { moveRatOnGround } from './ratMovement.js';
 
@@ -30,6 +30,35 @@ const POUNCER_STALL_LINES = [
     'You want a jump? Come get it.'
 ];
 
+const ABDUCT_VICTIM_LINES = [
+    'The light has me!',
+    'I am lifting! Help!',
+    'Put me down! Put me down!',
+    'My feet are gone!',
+    'Not up! Not up!'
+];
+
+const ABDUCT_PANIC = {
+    dumb: [
+        'They took one of us!',
+        'The sky is hungry!',
+        'Run! Do not stand still!',
+        'I do not want to float!'
+    ],
+    scout: [
+        'Beam on the council — scatter!',
+        'Out of the light, now!',
+        'Sky threat! Move!',
+        'Do not look up — run!'
+    ],
+    pouncer: [
+        'It took them! Go!',
+        'Clear the open ground!',
+        'I cannot jump a sky!',
+        'Everyone, away from the light!'
+    ]
+};
+
 function findNearestFreeDumb(fromRat, allRats, taken, maxDist) {
     const from = fromRat.ratContainer.position;
     let best = null;
@@ -47,7 +76,43 @@ function findNearestFreeDumb(fromRat, allRats, taken, maxDist) {
 }
 
 export function getAllCouncilResponsePhrases() {
-    return [...SCOUT_ESCORT_LINES, ...DUMB_ESCORT_LINES, ...POUNCER_STALL_LINES];
+    return [
+        ...SCOUT_ESCORT_LINES,
+        ...DUMB_ESCORT_LINES,
+        ...POUNCER_STALL_LINES,
+        ...ABDUCT_VICTIM_LINES,
+        ...ABDUCT_PANIC.dumb,
+        ...ABDUCT_PANIC.scout,
+        ...ABDUCT_PANIC.pouncer
+    ];
+}
+
+function pick(lines) {
+    return lines[Math.floor(Math.random() * lines.length)];
+}
+
+function fleeFromBeam(rat, beamPos, line) {
+    rat.isEscorting = false;
+    rat.isBeingEscorted = false;
+    rat.escortPartner = null;
+    rat.escortLeader = null;
+    rat.isEscaping = false;
+    rat.isEngaging = false;
+    rat.beginFlee(beamPos, 'panic');
+    rat.showChatBubble(line);
+}
+
+/** The caught rat yells. Anyone still in that council drops the chat and runs from the beam. */
+export function panicCouncilFromAbduction(victim, beamPos) {
+    if (!victim) return;
+    victim.abductLine = pick(ABDUCT_VICTIM_LINES);
+    victim.showChatBubble?.(victim.abductLine);
+    const members = dissolveConversationForVictim(victim);
+    for (const ally of members) {
+        if (ally === victim || !ally.ratContainer || ally.isConsumed || ally.isPinned || ally.isAbducted) continue;
+        const lines = ABDUCT_PANIC[ally.kind] ?? ABDUCT_PANIC.dumb;
+        fleeFromBeam(ally, beamPos, pick(lines));
+    }
 }
 
 function computeConvCenter(members) {

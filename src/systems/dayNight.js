@@ -257,8 +257,7 @@ export function createDayNight({ scene, sky, player }) {
         setActive(on) {
             active = on;
             if (on) {
-                // elapsed = 0;
-                elapsed = CYCLE_SECONDS * 0.50; // TEST: Zen starts at full night. Restore 0.
+                elapsed = Math.random() * CYCLE_SECONDS;
                 applyCycle();
                 return;
             }

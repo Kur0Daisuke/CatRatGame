@@ -297,7 +297,7 @@ export class Player {
         onKeybindsChange(() => this.applyHeldMovement());
     }
 
-    stun(duration = 1.5) {
+    stun(duration = 1.5, { staminaCost = 0 } = {}) {
         if (!this.isDeployed) return;
         if (this.isLocked) return;
         if (!this.isStunned && !this.isRecovering) {
@@ -306,6 +306,9 @@ export class Player {
             this.stunEntryProgress = 0;
             this.walkDirectionX = 0;
             this.walkDirectionZ = 0;
+            if (staminaCost > 0) {
+                this.stamina = Math.max(0, this.stamina - this.staminaMax * staminaCost);
+            }
             gameSfx.playStun();
             this.onStunned?.();
         }

@@ -92,20 +92,44 @@ function pick(pool) {
 
 export function createFireflies({ scene, puddles = [], trees = [] }) {
     const flies = [];
-    for (const puddle of puddles) {
-        addCluster(flies, puddle.x, puddle.z, 2 + Math.floor(Math.random() * 2), puddle.radius + 0.8, 0.35);
+    const lamps = [];
+
+    function clearLamps() {
+        for (const lamp of lamps) {
+            scene.remove(lamp.orb);
+            lamp.orb.material.dispose();
+        }
+        lamps.length = 0;
     }
-    for (let i = 0; i < 6; i++) {
-        const angle = (i / 6) * Math.PI * 2 + 0.3;
-        const radius = 12 + (i % 3) * 7;
-        addCluster(
-            flies,
-            YARD_CENTER_X + Math.cos(angle) * radius,
-            YARD_CENTER_Z + Math.sin(angle) * radius,
-            3,
-            2.4,
-            0.55
-        );
+
+    function seedGarden(nextPuddles) {
+        flies.length = 0;
+        clearLamps();
+        for (const puddle of nextPuddles) {
+            addCluster(flies, puddle.x, puddle.z, 2 + Math.floor(Math.random() * 2), puddle.radius + 0.8, 0.35);
+        }
+        for (let i = 0; i < 6; i++) {
+            const angle = (i / 6) * Math.PI * 2 + 0.3;
+            const radius = 12 + (i % 3) * 7;
+            addCluster(
+                flies,
+                YARD_CENTER_X + Math.cos(angle) * radius,
+                YARD_CENTER_Z + Math.sin(angle) * radius,
+                3,
+                2.4,
+                0.55
+            );
+        }
+        const puddleStep = Math.max(1, Math.ceil(nextPuddles.length / 6));
+        for (let i = 0; i < nextPuddles.length; i += puddleStep) addLamp(nextPuddles[i].x, nextPuddles[i].z);
+        for (let i = 0; i < 4; i++) {
+            const angle = (i / 4) * Math.PI * 2;
+            addLamp(
+                YARD_CENTER_X + Math.cos(angle) * 14,
+                YARD_CENTER_Z + Math.sin(angle) * 14,
+                0xffc56a
+            );
+        }
     }
 
     const positions = new Float32Array(MAX_FLIES * 3);
@@ -122,7 +146,6 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
     points.visible = false;
     scene.add(points);
 
-    const lamps = [];
     function addLamp(x, z, color = 0xc6f56a) {
         if (lamps.length >= MAX_LAMPS) return;
         const ground = sampleTerrainHeight(x, z);
@@ -141,17 +164,7 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
         lamps.push({ orb, x, z, ground, phase: Math.random() * Math.PI * 2 });
     }
 
-    const puddleStep = Math.max(1, Math.ceil(puddles.length / 6));
-    for (let i = 0; i < puddles.length; i += puddleStep) addLamp(puddles[i].x, puddles[i].z);
-
-    for (let i = 0; i < 4; i++) {
-        const angle = (i / 4) * Math.PI * 2;
-        addLamp(
-            YARD_CENTER_X + Math.cos(angle) * 14,
-            YARD_CENTER_Z + Math.sin(angle) * 14,
-            0xffc56a
-        );
-    }
+    seedGarden(puddles);
 
     const guide = makeBug(scene, 0x3cb4ff, 0x9ad8ff);
     const alarm = makeBug(scene, 0xff3a3a, 0xff9a78);
@@ -505,5 +518,10 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
         }
     }
 
-    return { update };
+    return {
+        update,
+        relayout(nextPuddles = []) {
+            seedGarden(nextPuddles);
+        }
+    };
 }

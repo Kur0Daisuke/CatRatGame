@@ -128,6 +128,35 @@ export class Terrain {
         scene.add(disk);
         this.underfill = disk;
     }
+
+    /** New hills for the next round. The mesh stays; only the heights change. */
+    reshuffle() {
+        this.seed = 1 + Math.random() * 40;
+        const geometry = this.mesh?.geometry;
+        const pos = geometry?.attributes?.position;
+        const colorAttr = geometry?.attributes?.color;
+        if (!pos || !colorAttr) return;
+        const lowColor = new THREE.Color(0x8ec971);
+        const highColor = new THREE.Color(0xd8f5a8);
+        const dirtColor = new THREE.Color(0xa8926a);
+        const tmp = new THREE.Color();
+        const colors = colorAttr.array;
+        for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            const z = pos.getZ(i);
+            const y = this.getHeightAt(x, z);
+            pos.setY(i, y);
+            const hNorm = THREE.MathUtils.clamp(y / this.maxHeight, 0, 1);
+            tmp.copy(lowColor).lerp(highColor, hNorm);
+            if (hNorm < 0.22) tmp.lerp(dirtColor, 0.28 * (1 - hNorm / 0.22));
+            colors[i * 3] = tmp.r;
+            colors[i * 3 + 1] = tmp.g;
+            colors[i * 3 + 2] = tmp.b;
+        }
+        pos.needsUpdate = true;
+        colorAttr.needsUpdate = true;
+        geometry.computeVertexNormals();
+    }
 }
 
 function terrainRimHeight(x, z, dist) {

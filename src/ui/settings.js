@@ -1,4 +1,5 @@
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
+import { mountAimAssistControls } from '../core/aimAssist.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
@@ -45,6 +46,8 @@ export function createSettings({ onChange, onRestart, onMenu }) {
         <p class="settings-help">${help}</p>
     </section>`;
     document.body.appendChild(root);
+    const controlsPane = root.querySelector('[data-settings-pane="controls"]');
+    mountAimAssistControls(controlsPane, { before: controlsPane.firstChild });
     const controlsHost = root.querySelector('.settings-controls');
     if (!touch) mountKeybindSettings(controlsHost);
     const settingsTabs = bindSettingsTabs(root);

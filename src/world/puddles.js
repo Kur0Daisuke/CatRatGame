@@ -35,10 +35,9 @@ function createPuddleMesh(radiusX, radiusZ) {
 }
 
 /** Water puddles scattered in the playable yard — stand in one to restore stamina. */
-export function spawnWaterPuddles(scene, terrain, count = 24) {
+export function spawnWaterPuddles(scene, terrain, count = 24, puddles = []) {
     const group = new THREE.Group();
     group.name = 'water-puddles';
-    const puddles = [];
     const spawnRadius = PLAY_RADIUS - 5;
     const avoid = [{ x: 15, z: 15, r: 7 }];
 
@@ -93,7 +92,7 @@ export function spawnWaterPuddles(scene, terrain, count = 24) {
     }
 
     scene.add(group);
-    return puddles;
+    return group;
 }
 
 export function findPuddleAtPosition(puddles, x, z, padding = 0.35) {

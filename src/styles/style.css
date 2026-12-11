@@ -1160,6 +1160,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--slab-accent
     cursor: pointer;
 }
 .wood-toggle input { width: 16px; height: 16px; accent-color: var(--slab-accent); flex-shrink: 0; }
+.aim-assist-settings { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.aim-assist-settings.is-off .wood-slider { opacity: 0.45; }
 .wood-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 .wood-btn {
     flex: 1;

@@ -7,11 +7,14 @@ import { applyTerrainPose } from '../core/collision.js';
 const BUSH_PUDDLE_CLEARANCE = 1.85;
 const CAT_LANDING_CLEAR_RADIUS = 11;
 
-export function loadBushes(scene, terrain = null, puddles = []) {
+export function loadBushes(scene, terrain = null, puddles = [], bushes = [], token = null) {
     const loader = new GLTFLoader();
-    const bushes = [];
+    const group = new THREE.Group();
+    group.name = 'bushes';
+    scene.add(group);
 
     loader.load('/bush.glb', (gltf) => {
+        if (token?.cancelled) return;
         const totalBushes = 520;
         const numberOfClusters = 34;
         const clusterSpreadMax = 7.5;
@@ -27,6 +30,7 @@ export function loadBushes(scene, terrain = null, puddles = []) {
         }
 
         for (let i = 0; i < totalBushes; i++) {
+            if (token?.cancelled) return;
             let randomPosX = 0;
             let randomPosZ = 0;
             let placed = false;
@@ -61,7 +65,7 @@ export function loadBushes(scene, terrain = null, puddles = []) {
             bushInstance.traverse((child) => {
                 if (child.isMesh) child.castShadow = true;
             });
-            scene.add(bushInstance);
+            group.add(bushInstance);
             bushInstance.updateMatrixWorld(true);
 
             const coverRadius = 0.22 + bushSize * 0.32;
@@ -75,5 +79,5 @@ export function loadBushes(scene, terrain = null, puddles = []) {
         }
     }, undefined, (err) => console.error('bush.glb load failed', err));
 
-    return bushes;
+    return group;
 }
