@@ -25,15 +25,16 @@ export function createPwaInstallPrompt(options = {}) {
     const touch = window.matchMedia('(pointer: coarse)').matches;
     const showIosHint = touch && isIos();
 
+    if (showIosHint) root.classList.add('is-ios');
     root.innerHTML = showIosHint
         ? `
         <p class="pwa-install__label">Play as an app</p>
-        <p class="pwa-install__copy">Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong> for fullscreen landscape mode.</p>
+        <p class="pwa-install__copy">Share, then <strong>Add to Home Screen</strong>.</p>
     `
         : `
         <p class="pwa-install__label">Play as an app</p>
-        <p class="pwa-install__copy">Install for fullscreen landscape play without browser bars.</p>
-        <button type="button" class="pwa-install__btn">Install app</button>
+        <p class="pwa-install__copy">Fullscreen, no browser bars.</p>
+        <button type="button" class="pwa-install__btn">Install</button>
     `;
 
     if (showIosHint) {
@@ -62,7 +63,7 @@ export function createPwaInstallPrompt(options = {}) {
         event.preventDefault();
         deferredPrompt = event;
         root.hidden = false;
-        if (copy) copy.textContent = 'Install for fullscreen landscape play without browser bars.';
+        if (copy) copy.textContent = 'Fullscreen, no browser bars.';
     }
 
     function onInstalled() {

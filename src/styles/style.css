@@ -1695,19 +1695,40 @@ body:not([data-phase="playing"]) .bush-sneak-vignette {
     .pwa-install:not([hidden]) {
         position: fixed;
         left: 50%;
-        bottom: calc(14px + env(safe-area-inset-bottom));
+        bottom: calc(12px + env(safe-area-inset-bottom));
         transform: translateX(-50%);
         z-index: 5;
-        width: min(340px, calc(100vw - 28px));
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: max-content;
+        max-width: calc(100vw - 28px);
         margin: 0;
-        padding: 12px 14px;
-        text-align: center;
-        background: linear-gradient(180deg, #2c221b, #14110e);
-        border: 1px solid rgba(215, 176, 122, 0.45);
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+        padding: 5px 5px 5px 12px;
+        text-align: left;
+        background: #1a1410;
+        border: 1px solid rgba(224, 196, 154, 0.55);
+        border-radius: 999px;
+        box-shadow: 0 4px 0 #080604, 0 8px 16px rgba(0, 0, 0, 0.4);
     }
-    .pwa-install__copy { font-size: 13px; }
-    .pwa-install__btn { width: auto; min-width: 148px; padding: 0 16px; }
+    .pwa-install__label { margin: 0; font-size: 11px; letter-spacing: 0.12em; }
+    .pwa-install__copy { display: none; }
+    .pwa-install.is-ios .pwa-install__copy {
+        display: block;
+        margin: 0;
+        font-size: 11px;
+        line-height: 1.2;
+    }
+    .pwa-install__btn {
+        width: auto;
+        min-width: 0;
+        min-height: 28px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 999px;
+        background: #e0c49a;
+        color: #1a1410;
+    }
     .menu-stage { min-height: 42vh; }
     .menu-popup[data-popup="customize"] .wood-board { width: min(300px, calc(100vw - 32px)); }
     .game-hud { left: 18px; bottom: 22px; grid-template-columns: min(300px, 72vw); }
@@ -1739,19 +1760,39 @@ body.touch-ui .cat-swatch { width: 32px; height: 32px; }
 body.touch-ui .pwa-install:not([hidden]) {
     position: fixed;
     left: 50%;
-    bottom: calc(14px + env(safe-area-inset-bottom));
+    bottom: calc(12px + env(safe-area-inset-bottom));
     transform: translateX(-50%);
     z-index: 5;
-    width: min(340px, calc(100vw - 28px));
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: calc(100vw - 28px);
     margin: 0;
-    padding: 12px 14px;
-    text-align: center;
-    background: linear-gradient(180deg, #2c221b, #14110e);
-    border: 1px solid rgba(215, 176, 122, 0.45);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    padding: 5px 5px 5px 12px;
+    text-align: left;
+    background: #1a1410;
+    border: 1px solid rgba(224, 196, 154, 0.55);
+    border-radius: 999px;
+    box-shadow: 0 4px 0 #080604, 0 8px 16px rgba(0, 0, 0, 0.4);
 }
-body.touch-ui .pwa-install__copy { font-size: 13px; margin-bottom: 10px; }
-body.touch-ui .pwa-install__btn { width: auto; min-width: 148px; padding: 0 16px; }
+body.touch-ui .pwa-install__label { margin: 0; font-size: 11px; letter-spacing: 0.12em; }
+body.touch-ui .pwa-install__copy { display: none; margin: 0; }
+body.touch-ui .pwa-install.is-ios .pwa-install__copy {
+    display: block;
+    font-size: 11px;
+    line-height: 1.2;
+}
+body.touch-ui .pwa-install__btn {
+    width: auto;
+    min-width: 0;
+    min-height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: #e0c49a;
+    color: #1a1410;
+}
 .main-menu:has(.menu-popup:not([hidden])) .pwa-install { visibility: hidden; }
 body.touch-ui .hunt-end-actions button,
 body.touch-ui .resume-game,
