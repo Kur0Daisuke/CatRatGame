@@ -100,10 +100,13 @@ export function loadTrees(scene, terrain = null, puddles = [], trees = [], token
                 placed.push(entry);
                 trees.push(entry);
             }
-            token?.onReady?.();
+            token?.pieceDone?.();
         },
         undefined,
-        (err) => console.error('tree model load failed', err)
+        (err) => {
+            console.error('tree model load failed', err);
+            token?.pieceDone?.();
+        }
     );
 
     return group;

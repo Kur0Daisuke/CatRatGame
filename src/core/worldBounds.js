@@ -8,6 +8,9 @@ export const YARD_CENTER_Z = 15;
 /** Soft band before hard clamp where rats pick alternate paths. */
 export const ARENA_EDGE_MARGIN = 3.2;
 
+/** Optional disk around the yard focus. Rats roam the full play area. */
+export const RAT_HOME_RADIUS = 13.5;
+
 /** Wooden fence ring — outside the playable limit. */
 export const FENCE_RADIUS = 46;
 

@@ -300,6 +300,8 @@ export function shouldPouncerBreakCatAim(rat, playerEntity, senses) {
 
     if (rat.kind !== 'pouncer') return false;
 
+    if ((rat.pouncerCatchWindow ?? 0) > 0) return false;
+
     if (rat.isEngaging || rat.isPinned || rat.isEscaping) return false;
 
     if (playerEntity.pounceAimRat !== rat) return false;

@@ -22,6 +22,14 @@ import { debugSettings } from '../core/debugSettings.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { paintJaggedSpeech } from '../ui/jaggedSpeech.js';
 import { speakerNearCat, SPEECH_RENDER_ORDER } from '../ui/speechBubble.js';
+import {
+    createFleeBolts,
+    DUMB_BOLT_MUL,
+    DUMB_BOLT_SECONDS,
+    fleeBoltLine,
+    jukedFleeDir,
+    rollFleeStyle
+} from './ratFlee.js';
 
 let sleepZTexture = null;
 
@@ -78,6 +86,7 @@ import {
 import {
     beginPouncerEngage,
     updatePouncerEngage as runPouncerEngage,
+    updatePouncerEscort,
     canPouncerEngage,
     cancelPouncerEngage
 } from './ratPouncer.js';
@@ -321,6 +330,9 @@ export class Rat {
         this.pouncerJumpPhase = 'none';
         this.leapTimer = 0;
         this.pouncerEngageCooldown = 0;
+        this.pouncerCatchWindow = 0;
+        this.pouncerHunter = false;
+        this.pouncerEscortChat = 2;
         this.pouncerCircleSign = 1;
         this.isWarning = false;
         this.warningTimer = 0;
@@ -330,6 +342,12 @@ export class Rat {
         this.hearHoldTimer = 0;
         this._wasHearingCat = false;
         this.currentEscapeDir = new THREE.Vector3();
+        this.fleeBaseDir = new THREE.Vector3(0, 0, 1);
+        this.fleeJuke = false;
+        this.fleeBolt = false;
+        this.fleeBolts = createFleeBolts(this.scene);
+        this.fleeBoltCooldown = 0;
+        this.lastFleePos = new THREE.Vector3();
         this.encounterTime = 0;
         this.hasStunnedCat = false;
         this.conversationId = null;
@@ -349,9 +367,13 @@ export class Rat {
     loadModel() {
         const request = ++this.modelRequest;
         const kind = this.kind;
+        this.modelReady = new Promise((resolve) => {
         ratTemplate(kind).then((template) => {
             scheduleModelAttach(() => {
-                if (request !== this.modelRequest || this.isConsumed || !this.ratContainer) return;
+                if (request !== this.modelRequest || this.isConsumed || !this.ratContainer) {
+                    resolve();
+                    return;
+                }
                 const model = cloneSkinned(template);
                 model.position.set(0, 0.1, 0);
                 model.rotation.y = Math.PI;
@@ -381,8 +403,13 @@ export class Rat {
                 }
 
                 Entity.appendEntity('entity', this, 2);
+                resolve();
             });
-        }).catch((error) => console.error(`Failed to load rat model (${kind}):`, error));
+        }).catch((error) => {
+            console.error(`Failed to load rat model (${kind}):`, error);
+            resolve();
+        });
+        });
     }
 
     setDebugVisible(visible) {
@@ -582,6 +609,17 @@ export class Rat {
                 ? (cfg.braveRetreatDuration ?? cfg.fleeDuration ?? 1.35)
                 : cfg.fleeDuration;
         this.ratSpeed = cfg.fleeSpeed;
+        this.fleeBaseDir.copy(this.currentEscapeDir);
+        const style = rollFleeStyle(this.kind);
+        this.fleeJuke = style.juke;
+        this.fleeBolt = style.bolt;
+        this.fleeBoltCooldown = 0;
+        this.lastFleePos.copy(ratPos);
+        if (this.fleeBolt) {
+            this.escapeDelay = 0.08;
+            this.escapeDuration = Math.min(this.escapeDuration, DUMB_BOLT_SECONDS);
+            this.showChatBubble(fleeBoltLine());
+        }
     }
 
     handlePouncerAlarm(senses, catCenter, now) {
@@ -634,6 +672,7 @@ export class Rat {
 
     canBePounced() {
         if (!this.ratModel || !this.ratContainer || this.isPinned || this.isConsumed || this.isAbducted) return false;
+        if (this.kind === 'pouncer' && (this.pouncerCatchWindow ?? 0) > 0) return true;
         if (this.kind === 'pouncer' && this.isEngaging) return false;
         return true;
     }
@@ -807,6 +846,7 @@ export class Rat {
         if (this.guessMesh) this.scene.remove(this.guessMesh);
         if (this.debugTargetMesh) this.scene.remove(this.debugTargetMesh);
         disposeAvoidDebug(this);
+        this.fleeBolts?.clear();
         this.scene.remove(this.ratContainer);
         Entity.removeEntity(this);
     }
@@ -921,10 +961,31 @@ export class Rat {
         this.escapeTimer += delta;
         const cfg = this.kindConfig;
 
-        if (this.escapeTimer >= this.escapeDelay) {
-            const escapeSpeed = Math.min(cfg.fleeSpeed * (1 + this.encounterTime * 0.1), 6.25);
+        const running = this.escapeTimer >= this.escapeDelay;
+        if (running) {
+            const weave = jukedFleeDir(
+                this.fleeBaseDir.x,
+                this.fleeBaseDir.z,
+                this.escapeTimer,
+                this.fleeJuke
+            );
+            this.currentEscapeDir.set(weave.x, 0, weave.z);
+            let escapeSpeed = Math.min(cfg.fleeSpeed * (1 + this.encounterTime * 0.1), 6.25);
+            if (this.fleeBolt) escapeSpeed *= DUMB_BOLT_MUL;
             moveRatOnGround(this, this.currentEscapeDir.x, this.currentEscapeDir.z, escapeSpeed, delta);
             this.ratModel.position.y = 0.1;
+            if (this.fleeBolt) {
+                const pos = this.ratContainer.position;
+                const dx = pos.x - this.lastFleePos.x;
+                const dz = pos.z - this.lastFleePos.z;
+                const moved = Math.hypot(dx, dz);
+                this.fleeBoltCooldown -= delta;
+                if (moved > 0.02 && this.fleeBoltCooldown <= 0) {
+                    this.fleeBolts.spawn(this.lastFleePos.x, this.lastFleePos.y, this.lastFleePos.z, dx / moved, dz / moved);
+                    this.fleeBoltCooldown = 0.045;
+                }
+                this.lastFleePos.copy(pos);
+            }
         } else {
             const jumpProgress = this.escapeTimer / Math.max(this.escapeDelay, 0.01);
             const hop = Math.sin(jumpProgress * Math.PI) * (this.kind === 'dumb' ? 0.35 : 0.55);
@@ -932,10 +993,13 @@ export class Rat {
         }
 
         const lookTarget = this.ratContainer.position.clone().add(this.currentEscapeDir);
-        this.rotateTowards(lookTarget, cfg.turnSpeed * 1.8);
+        const turn = this.fleeJuke ? Math.max(cfg.turnSpeed, 0.22) * 2.4 : cfg.turnSpeed * 1.8;
+        this.rotateTowards(lookTarget, turn);
 
         if (this.escapeTimer >= this.escapeDuration) {
             this.isEscaping = false;
+            this.fleeBolt = false;
+            this.fleeJuke = false;
             this.state = 'IDLE';
             this.idleTimer = 0;
             this.ratModel.position.y = 0.1;
@@ -959,6 +1023,7 @@ export class Rat {
 
     update(deltaTime) {
         if (!this.ratModel || !Entity.player || this.isConsumed) return;
+        this.fleeBolts.update(deltaTime);
         if (this.isAbducted) {
             if (this.collisionSphere) {
                 this.collisionSphere.center.set(this.ratContainer.position.x, 80, this.ratContainer.position.z);
@@ -1001,6 +1066,7 @@ export class Rat {
 
         if (this.pouncerAlarmCooldown > 0) this.pouncerAlarmCooldown -= deltaTime;
         if (this.pouncerEngageCooldown > 0) this.pouncerEngageCooldown -= deltaTime;
+        if (this.pouncerCatchWindow > 0) this.pouncerCatchWindow = Math.max(0, this.pouncerCatchWindow - deltaTime);
 
         this.groupUpdateTimer += deltaTime;
         if (this.groupUpdateTimer >= this.groupUpdateInterval) {
@@ -1084,6 +1150,9 @@ export class Rat {
             }
         } else if (this.isEngaging) {
             runPouncerEngage(this, deltaTime, catCenter, playerEntity, senses);
+        } else if (this.kind === 'pouncer' && this.pouncerCatchWindow > 0) {
+            this.state = 'IDLE';
+            if (this.ratModel) this.ratModel.position.y = 0.1;
         } else if (this.isWarning) {
             const warnResult = updateScoutWarning(this, deltaTime, catCenter, intelTargets, now, senses);
             if (warnResult === 'flee') {
@@ -1095,6 +1164,8 @@ export class Rat {
             }
         } else if (this.isEscaping) {
             this.updateEscape(deltaTime, catCenter);
+        } else if (this.kind === 'pouncer' && !this.pouncerHunter) {
+            updatePouncerEscort(this, deltaTime, catCenter);
         } else if (this.updateNightSleep(deltaTime, senses, catCenter, directCollision)) {
             /* tucked into a bush, or walking there */
         } else if (this.conversationId != null) {

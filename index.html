@@ -16,6 +16,17 @@
     <link rel="stylesheet" href="/src/styles/style.css">
   </head>
   <body>
+    <div id="boot-loader" class="boot-loader" role="status" aria-live="polite" aria-busy="true">
+      <div class="boot-loader__panel">
+        <p class="boot-loader__kicker">Gato Rato</p>
+        <h1 class="boot-loader__title">Setting the yard</h1>
+        <p class="boot-loader__detail">Loading models…</p>
+        <div class="boot-loader__track" aria-hidden="true">
+          <span class="boot-loader__fill"></span>
+        </div>
+        <p class="boot-loader__pct">0%</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z, ARENA_EDGE_MARGIN } from './worldBounds.js';
+import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z, ARENA_EDGE_MARGIN, RAT_HOME_RADIUS } from './worldBounds.js';
 
 /** Soft falloff beyond each bush's hard cover radius (world units). */
 export const BUSH_COVER_FADE = 0.28;
@@ -216,6 +216,48 @@ export function deflectDirFromArenaEdge(x, z, dirX, dirZ, radius = PLAY_RADIUS, 
     const len = Math.hypot(dx, dz);
     if (len < 1e-5) return { x: inX, z: inZ };
     return { x: dx / len, z: dz / len };
+}
+
+/**
+ * Turn movement back toward the yard before a rat reaches the home-disk rim.
+ */
+export function deflectDirFromHome(x, z, dirX, dirZ, radius = RAT_HOME_RADIUS, soft = 4.2) {
+    const dx = x - YARD_CENTER_X;
+    const dz = z - YARD_CENTER_Z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1e-5) return { x: dirX, z: dirZ };
+
+    const edgeStart = radius - soft;
+    if (dist < edgeStart) return { x: dirX, z: dirZ };
+
+    const outwardX = dx / dist;
+    const outwardZ = dz / dist;
+    const t = THREE.MathUtils.clamp((dist - edgeStart) / Math.max(soft, 0.01), 0, 1);
+    const outDot = dirX * outwardX + dirZ * outwardZ;
+    let mx = dirX;
+    let mz = dirZ;
+    if (outDot > 0) {
+        mx -= outwardX * outDot * t;
+        mz -= outwardZ * outDot * t;
+    }
+    mx = mx * (1 - t * 0.55) + (-outwardX) * (t * 0.85);
+    mz = mz * (1 - t * 0.55) + (-outwardZ) * (t * 0.85);
+    const len = Math.hypot(mx, mz);
+    if (len < 1e-5) return { x: -outwardX, z: -outwardZ };
+    return { x: mx / len, z: mz / len };
+}
+
+/** Keep a point inside the rat home disk around the yard focus. */
+export function pullInsideHome(point, radius = RAT_HOME_RADIUS) {
+    const dx = point.x - YARD_CENTER_X;
+    const dz = point.z - YARD_CENTER_Z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > radius && dist > 1e-6) {
+        const scale = radius / dist;
+        point.x = YARD_CENTER_X + dx * scale;
+        point.z = YARD_CENTER_Z + dz * scale;
+    }
+    return point;
 }
 
 export function nudgePointFromArenaEdge(point, radius = PLAY_RADIUS, softMargin = ARENA_EDGE_MARGIN) {

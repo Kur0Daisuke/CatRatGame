@@ -11,9 +11,10 @@ export const RAT_KIND_DEBUG_COLOR = {
     pouncer: 0xff8833
 };
 
-const MEET_DISTANCE = 2.45;
+const MEET_DISTANCE = 3.2;
 const JOIN_DISTANCE = 4.8;
 const CIRCLE_RADIUS = 1.05;
+const SUMMON_COUNT = 10;
 const MIN_DURATION = 5.5;
 const MAX_DURATION = 11;
 const LINE_INTERVAL_MIN = 2.2;
@@ -173,18 +174,32 @@ function startConversation(members) {
     });
 }
 
+function admitNearby(conv, allRats) {
+    for (const rat of allRats) {
+        if (!canSocialize(rat) || rat.conversationId != null) continue;
+        if (!rat.ratContainer) continue;
+        if (rat.ratContainer.position.distanceTo(conv.center) > JOIN_DISTANCE) continue;
+        conv.members.push(rat);
+        rat.conversationId = conv.id;
+        rat.conversationSlot = conv.members.length - 1;
+        rat.state = 'CHATTING';
+        rat.hideChat?.();
+    }
+}
+
 function layoutCircle(conv, delta) {
     const n = conv.members.length;
     conv.center.copy(computeCenter(conv.members));
+    const radius = CIRCLE_RADIUS;
     const angleStep = (Math.PI * 2) / n;
     for (let i = 0; i < n; i++) {
         const rat = conv.members[i];
         if (!rat.ratContainer || rat.isAbducted) continue;
         const angle = angleStep * i + conv.elapsed * 0.08;
         _slot.set(
-            conv.center.x + Math.sin(angle) * CIRCLE_RADIUS,
+            conv.center.x + Math.sin(angle) * radius,
             conv.center.y,
-            conv.center.z + Math.cos(angle) * CIRCLE_RADIUS
+            conv.center.z + Math.cos(angle) * radius
         );
         const pos = rat.ratContainer.position;
         const dx = _slot.x - pos.x;
@@ -250,6 +265,7 @@ export function updateRatConversations(allRats, delta, catPos = null) {
             continue;
         }
 
+        admitNearby(conv, allRats);
         conv.elapsed += delta;
         layoutCircle(conv, delta);
 
@@ -269,6 +285,19 @@ export function updateRatConversations(allRats, delta, catPos = null) {
     if (conversations.length < Math.ceil(allRats.length / 6)) {
         tryStartNewConversations(allRats);
     }
+}
+
+/** Council big enough to call the summoning light. */
+export function getCouncilSummon() {
+    let best = null;
+    for (const conv of conversations) {
+        const count = conv.members.length;
+        if (count <= SUMMON_COUNT) continue;
+        if (!best || count > best.count) {
+            best = { count, x: conv.center.x, z: conv.center.z };
+        }
+    }
+    return best;
 }
 
 export function interruptRatConversation(rat) {

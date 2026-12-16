@@ -17,7 +17,10 @@ function dropGroup(group) {
  */
 export function loadWorld(scene, terrain, world = null) {
     const target = world ?? { bushes: [], puddles: [], trees: [] };
-    if (target.token) target.token.cancelled = true;
+    if (target.token) {
+        target.token.cancelled = true;
+        target.token.finish?.();
+    }
     dropGroup(target.bushGroup);
     dropGroup(target.treeGroup);
     dropGroup(target.puddleGroup);
@@ -27,13 +30,37 @@ export function loadWorld(scene, terrain, world = null) {
     target.bushes.length = 0;
     target.puddles.length = 0;
     target.trees.length = 0;
-    target.token = { cancelled: false, onReady: () => target.onReady?.() };
+
+    let resolveReady = () => {};
+    target.ready = new Promise((resolve) => {
+        resolveReady = resolve;
+    });
+    const token = {
+        cancelled: false,
+        settled: false,
+        left: 3,
+        finish() {
+            if (this.settled) return;
+            this.settled = true;
+            this.cancelled = true;
+            resolveReady();
+        },
+        pieceDone() {
+            if (this.cancelled || this.settled) return;
+            this.left -= 1;
+            if (this.left > 0) return;
+            this.settled = true;
+            resolveReady();
+            target.onReady?.();
+        }
+    };
+    target.token = token;
 
     target.puddleGroup = spawnWaterPuddles(scene, terrain, 24, target.puddles);
     target.bushGroup = loadBushes(scene, terrain, target.puddles, target.bushes, target.token);
     target.treeGroup = loadTrees(scene, terrain, target.puddles, target.trees, target.token);
     target.fenceGroup = buildBorderFences(scene, terrain);
-    target.flowerGroup = scatterFlowers(scene, terrain);
+    target.flowerGroup = scatterFlowers(scene, terrain, 140, target.token);
     target.backdropGroup = buildWorldBackdrop(scene, terrain);
     target.clouds = target.clouds ?? createSkyClouds(scene);
     return target;

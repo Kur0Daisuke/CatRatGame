@@ -1,19 +1,34 @@
 import * as THREE from 'three';
 
 /**
- * Per-round skill-check setup: random LTR/RTL and zone size jitter.
+ * Per-round skill-check setup.
+ * The first round of every check (rats and the dog) parks the zone on the
+ * middle of the track. Its width is the configured hit length, which is the
+ * difficulty. Later rounds jitter size and position.
  * @param {object} state — host with qteMarker, qteZoneStart, qteDirection, qteRoundZoneWidth
  * @param {{ zoneWidth: number }} cfg — base zone width from QTE config
+ * @param {{ centerZone?: boolean }} [options]
  */
-export function initSkillQteRound(state, cfg) {
+export function initSkillQteRound(state, cfg, options = {}) {
     const base = cfg.zoneWidth;
-    state.qteDirection = Math.random() < 0.5 ? 1 : -1;
-    state.qteMarker = state.qteDirection > 0 ? 0 : 1;
-    const jitter = 0.68 + Math.random() * 0.82;
-    state.qteRoundZoneWidth = THREE.MathUtils.clamp(base * jitter, 0.08, 0.28);
-    const margin = 0.34;
-    const maxStart = 1 - state.qteRoundZoneWidth - 0.08;
-    state.qteZoneStart = margin + Math.random() * Math.max(maxStart - margin, 0.05);
+
+    if (options.centerZone) {
+        state.qteRoundZoneWidth = THREE.MathUtils.clamp(base, 0.08, 0.5);
+        const w = state.qteRoundZoneWidth;
+        state.qteDirection = 1;
+        state.qteMarker = 0;
+        state.qteZoneStart = 0.5 - w * 0.5;
+    } else {
+        const jitter = 0.68 + Math.random() * 0.82;
+        state.qteRoundZoneWidth = THREE.MathUtils.clamp(base * jitter, 0.08, 0.28);
+        const w = state.qteRoundZoneWidth;
+        state.qteDirection = Math.random() < 0.5 ? 1 : -1;
+        state.qteMarker = state.qteDirection > 0 ? 0 : 1;
+        const margin = 0.34;
+        const maxStart = 1 - w - 0.08;
+        state.qteZoneStart = margin + Math.random() * Math.max(maxStart - margin, 0.05);
+    }
+
     state.elapsed = 0;
     state.resolved = false;
 }

@@ -202,7 +202,9 @@ export class DogCatchSystem {
     startQteRound() {
         const cfg = this.qteConfig;
         if (!cfg) return;
-        initSkillQteRound(this, cfg);
+        initSkillQteRound(this, cfg, {
+            centerZone: this.qteRound === 1
+        });
         if (this.qteLabelEl) {
             this.qteLabelEl.innerHTML =
                 `press <kbd class="pounce-qte-key">${this.skillKeyLabel()}</kbd> in the zone`;

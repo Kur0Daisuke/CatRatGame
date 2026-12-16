@@ -123,10 +123,10 @@ function tutorialLine(id) {
         return 'Scout rat. Sharp eyes, and it warns the others. Sneak, or the whole yard hears.';
     }
     if (id === 'pouncer') {
-        return 'Pouncer. It jumps and fakes you out. Hide in a bush so it loses you, then pounce from the leaves.';
+        return 'Pouncer. It jumps at you. If that jump misses, the pounce button comes up — catch it then.';
     }
     if (id === 'pouncer-hide') {
-        return 'Still losing to that pouncer? Slip into a bush. It cannot see you there. Charge the pounce, then jump it.';
+        return 'Only three pouncers chase at once. The rest walk a slow rat to safety. Punish the one that misses.';
     }
     if (id === 'pond') {
         return 'Stamina is low. Walk into a pond and drink. Standing in the water fills it back up.';

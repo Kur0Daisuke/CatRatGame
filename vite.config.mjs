@@ -1,12 +1,24 @@
+import dns from 'node:dns';
 import { defineConfig } from 'vite';
 import netlify from '@netlify/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
+
+// VPNs often black-hole IPv6 loopback. Node then resolves "localhost" to ::1
+// and the dev server never accepts the browser. Prefer 127.0.0.1.
+dns.setDefaultResultOrder('ipv4first');
 
 /** When the site is linked (.netlify/state.json), the plugin calls Netlify's API on dev start.
  *  If that fails (offline, firewall, expired login), use: npm run dev:local  */
 const useNetlifyPlugin = process.env.SKIP_NETLIFY !== '1';
 
 export default defineConfig({
+    server: {
+        host: '127.0.0.1',
+        port: 5173
+    },
+    preview: {
+        host: '127.0.0.1'
+    },
     plugins: [
         ...(useNetlifyPlugin
             ? [

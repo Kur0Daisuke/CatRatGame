@@ -1,5 +1,127 @@
+import * as THREE from 'three';
 import { moveRatOnGround } from './ratMovement.js';
 import { interruptRatConversation } from './ratConversation.js';
+import { clearanceFromArenaEdge } from '../core/collision.js';
+
+/** How many pouncers may chase and stun the cat at once. */
+export const POUNCER_LOCK_CAP = 3;
+
+const ESCORT_LINES = ['Stay with me.', 'Safe ground — this way.', 'I have the slow one.', 'Keep walking.'];
+
+/**
+ * Keep up to `cap` hunters. Rats already hunting keep their slot.
+ * Empty slots go to whoever is closest to the cat.
+ * @param {{ id: unknown, hunter: boolean, dist: number }[]} entries
+ */
+export function choosePouncerHunters(entries, cap = POUNCER_LOCK_CAP) {
+    const kept = [];
+    for (const entry of entries) {
+        if (entry.hunter && kept.length < cap) kept.push(entry.id);
+    }
+    const rest = entries
+        .filter((entry) => !kept.includes(entry.id))
+        .sort((a, b) => a.dist - b.dist);
+    for (const entry of rest) {
+        if (kept.length >= cap) break;
+        kept.push(entry.id);
+    }
+    return kept;
+}
+
+function activePouncer(rat) {
+    return rat?.kind === 'pouncer'
+        && rat.ratContainer
+        && !rat.isConsumed
+        && !rat.isPinned
+        && !rat.isAbducted;
+}
+
+export function assignPouncerDuties(rats, catPos) {
+    const pouncers = rats.filter(activePouncer);
+    const entries = pouncers.map((rat) => ({
+        id: rat,
+        hunter: rat.pouncerHunter === true,
+        dist: rat.ratContainer.position.distanceToSquared(catPos)
+    }));
+    const hunters = new Set(choosePouncerHunters(entries, POUNCER_LOCK_CAP));
+    for (const rat of pouncers) {
+        const hunt = hunters.has(rat);
+        if (hunt && !rat.pouncerHunter) rat.pouncerEscortChat = 1.2;
+        rat.pouncerHunter = hunt;
+        if (!hunt && rat.isEngaging && (rat.pouncerCatchWindow ?? 0) <= 0) {
+            cancelPouncerEngage(rat);
+        }
+    }
+}
+
+function nearestDumb(rat, rats) {
+    const from = rat.ratContainer.position;
+    let best = null;
+    let bestD = Infinity;
+    for (const other of rats) {
+        if (other.kind !== 'dumb' || !other.ratContainer) continue;
+        if (other.isConsumed || other.isPinned || other.isAbducted) continue;
+        const dist = from.distanceToSquared(other.ratContainer.position);
+        if (dist < bestD) {
+            bestD = dist;
+            best = other;
+        }
+    }
+    return best;
+}
+
+/** Spare pouncers walk a nearby dumb rat away from the cat, staying in the yard. */
+export function updatePouncerEscort(rat, delta, catPos) {
+    const rats = rat.getAllRats?.() ?? [];
+    let dumb = rat.guardDumbRat;
+    if (!dumb?.ratContainer || dumb.isConsumed || dumb.isPinned || dumb.isAbducted) {
+        dumb = nearestDumb(rat, rats);
+        rat.guardDumbRat = dumb;
+    }
+    if (!dumb?.ratContainer) return;
+    const dumbPos = dumb.ratContainer.position;
+    const catDist = Math.hypot(dumbPos.x - catPos.x, dumbPos.z - catPos.z);
+    if (rat.conversationId != null) {
+        if (catDist < 7.5) interruptRatConversation(rat);
+        else return;
+    }
+
+    if (!rat.guardClusterCenter) rat.guardClusterCenter = new THREE.Vector3();
+    rat.guardClusterCenter.copy(dumbPos);
+    const pos = rat.ratContainer.position;
+    const awayX = dumbPos.x - catPos.x;
+    const awayZ = dumbPos.z - catPos.z;
+    const awayLen = Math.hypot(awayX, awayZ) || 1;
+    const dx = awayX / awayLen;
+    const dz = awayZ / awayLen;
+
+    const room = clearanceFromArenaEdge(dumbPos.x, dumbPos.z) > 6;
+    const dumbFree = !dumb.isBeingEscorted
+        && !dumb.isEscaping
+        && !dumb.isPinned
+        && dumb.conversationId == null
+        && !dumb.isEngaging;
+    if (dumbFree && catDist < 12 && room) {
+        moveRatOnGround(dumb, dx, dz, (dumb.kindConfig?.wanderSpeed ?? 0.9) * 1.2, delta);
+    }
+
+    const lead = dumbFree && catDist < 12 && room;
+    const goalX = lead ? dumbPos.x + dx * 1.35 : dumbPos.x + Math.cos(rat.pouncerCircleSign) * 1.25;
+    const goalZ = lead ? dumbPos.z + dz * 1.35 : dumbPos.z + Math.sin(rat.pouncerCircleSign) * 1.25;
+    const toX = goalX - pos.x;
+    const toZ = goalZ - pos.z;
+    const toLen = Math.hypot(toX, toZ);
+    if (toLen > 0.18) {
+        moveRatOnGround(rat, toX / toLen, toZ / toLen, (rat.kindConfig?.wanderSpeed ?? 1.1) * 1.05, delta);
+        rat.rotateTowards(dumbPos, rat.kindConfig.turnSpeed, delta);
+    }
+
+    rat.pouncerEscortChat = (rat.pouncerEscortChat ?? 2.4) - delta;
+    if (rat.pouncerEscortChat <= 0) {
+        rat.pouncerEscortChat = 4.2 + Math.random() * 1.6;
+        rat.showChatBubble(ESCORT_LINES[Math.floor(Math.random() * ESCORT_LINES.length)]);
+    }
+}
 
 const FEINT_LINES = ['Psyche!', 'Wrong way!', 'Over here!', 'Too slow!'];
 const REENGAGE_LINES = ['Again!', 'Come get me!', 'Not done!'];
@@ -12,9 +134,22 @@ export function canPouncerEngage(senses, dist, cfg) {
     return senses.proximity && dist <= (cfg.engageProximityDist ?? 2.85);
 }
 
+function locksInUse(rat) {
+    const all = rat.getAllRats?.() ?? [];
+    let count = 0;
+    for (const other of all) {
+        if (other === rat || other.kind !== 'pouncer' || !other.isEngaging) continue;
+        count += 1;
+    }
+    return count;
+}
+
 export function beginPouncerEngage(rat, catPos) {
     const cfg = rat.kindConfig;
     if (rat.kind !== 'pouncer' || rat.isEngaging || rat.pouncerEngageCooldown > 0) return false;
+    if (!rat.pouncerHunter) return false;
+    if ((rat.pouncerCatchWindow ?? 0) > 0) return false;
+    if (locksInUse(rat) >= POUNCER_LOCK_CAP) return false;
 
     interruptRatConversation(rat);
 
@@ -83,8 +218,8 @@ function repelPouncer(rat, playerEntity) {
         moveRatOnGround(rat, dx, dz, 0, 0);
     }
     cancelPouncerEngage(rat);
-    const cfg = rat.kindConfig;
-    rat.pouncerEngageCooldown = Math.max(rat.pouncerEngageCooldown || 0, (cfg?.engageCooldown ?? 3.8) * 0.4);
+    rat.pouncerCatchWindow = Math.max(rat.pouncerCatchWindow ?? 0, 2.6);
+    rat.pouncerEngageCooldown = Math.max(rat.pouncerEngageCooldown || 0, rat.pouncerCatchWindow);
     rat.showChatBubble('Bounced!');
 }
 
@@ -267,6 +402,25 @@ export function finishPouncerEngage(rat, catPos, senses, playerEntity) {
     if (rat.ratModel) {
         rat.ratModel.position.y = 0.1;
         rat.ratModel.rotation.z = 0;
+    }
+
+    if (!rat.hasStunnedCat) {
+        rat.isEngaging = false;
+        rat.pouncerJumpPhase = 'none';
+        rat.state = 'IDLE';
+        rat.idleTimer = 0;
+        rat.pouncerCatchWindow = 3.6;
+        rat.pouncerEngageCooldown = rat.pouncerCatchWindow;
+        rat.threatMeter = Math.max(0, rat.threatMeter - 0.45);
+        rat.showChatBubble('Missed!');
+        if (rat.ratModel) {
+            rat.ratModel.position.y = 0.1;
+            rat.ratModel.rotation.z = 0;
+        }
+        void catPos;
+        void senses;
+        void playerEntity;
+        return;
     }
 
     const dist = rat.ratContainer.position.distanceTo(catPos);

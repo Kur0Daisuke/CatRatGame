@@ -5,9 +5,13 @@ import {
     clampPositionToArena,
     computeBushBlend,
     isInBushCover,
+    pullInsideHome,
     resolveSphereOverlapXZ,
     setTerrainSampler
 } from '../src/core/collision.js';
+import { RAT_HOME_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../src/core/worldBounds.js';
+import { choosePouncerHunters } from '../src/game/ratPouncer.js';
+import { DUMB_BOLT_CHANCE, jukedFleeDir, rollFleeStyle } from '../src/game/ratFlee.js';
 import { PLAY_RADIUS } from '../src/core/worldBounds.js';
 import {
     canRatHearCat,
@@ -17,6 +21,7 @@ import {
 } from '../src/systems/catSound.js';
 import { effectiveVisionHalfAngle, isPointInVisionConeFromYaw } from '../src/game/ratVision.js';
 import {
+    initSkillQteRound,
     isSkillQteMarkerInZone,
     skillQteTimedOut,
     stepSkillQteMarker
@@ -110,6 +115,44 @@ describe('skill check', () => {
         stepSkillQteMarker(state, { speed: 1 }, 0.3);
         assert.equal(skillQteTimedOut(state), true);
     });
+
+    it('centers the first check and uses the configured hit length', () => {
+        const state = {};
+        initSkillQteRound(state, { zoneWidth: 0.16 }, { centerZone: true });
+        assert.equal(state.qteMarker, 0);
+        assert.equal(state.qteDirection, 1);
+        assert.equal(state.qteRoundZoneWidth, 0.16);
+        assert.ok(Math.abs(state.qteZoneStart + state.qteRoundZoneWidth / 2 - 0.5) < 1e-6);
+    });
+});
+
+describe('rat home and pouncers', () => {
+    it('pulls a far point onto the home-disk radius', () => {
+        const point = new THREE.Vector3(YARD_CENTER_X + 40, 0, YARD_CENTER_Z);
+        pullInsideHome(point);
+        const dist = Math.hypot(point.x - YARD_CENTER_X, point.z - YARD_CENTER_Z);
+        assert.ok(Math.abs(dist - RAT_HOME_RADIUS) < 1e-6);
+    });
+
+    it('lets only three pouncers hunt and keeps the ones already hunting', () => {
+        const first = choosePouncerHunters([
+            { id: 'a', hunter: false, dist: 5 },
+            { id: 'b', hunter: false, dist: 1 },
+            { id: 'c', hunter: false, dist: 4 },
+            { id: 'd', hunter: false, dist: 2 },
+            { id: 'e', hunter: false, dist: 3 }
+        ]);
+        assert.deepEqual(first, ['b', 'd', 'e']);
+
+        const kept = choosePouncerHunters([
+            { id: 'a', hunter: true, dist: 9 },
+            { id: 'b', hunter: true, dist: 8 },
+            { id: 'c', hunter: true, dist: 7 },
+            { id: 'd', hunter: false, dist: 0.2 },
+            { id: 'e', hunter: false, dist: 0.1 }
+        ]);
+        assert.deepEqual(kept, ['a', 'b', 'c']);
+    });
 });
 
 describe('rat roster', () => {
@@ -127,6 +170,26 @@ describe('rat roster', () => {
             rollRatRoster().filter((kind) => kind === 'scout').length
         ));
         assert.ok(new Set(scoutCounts).size > 1);
+    });
+});
+
+describe('rat flee', () => {
+    it('holds a straight escape unless the juke roll hits', () => {
+        const straight = jukedFleeDir(0, 1, 1.2, false);
+        assert.equal(straight.x, 0);
+        assert.equal(straight.z, 1);
+
+        const cut = jukedFleeDir(0, 1, Math.PI / 2 / 6.4, true);
+        const back = jukedFleeDir(0, 1, (3 * Math.PI) / 2 / 6.4, true);
+        assert.ok(cut.z > 0.4 && cut.x < -0.4);
+        assert.ok(back.z > 0.4 && back.x > 0.4);
+    });
+
+    it('gives every rat a juke sometimes, and only dumb rats a lightning sprint', () => {
+        assert.deepEqual(rollFleeStyle('dumb', () => 0), { juke: true, bolt: true });
+        assert.deepEqual(rollFleeStyle('scout', () => 0), { juke: true, bolt: false });
+        assert.deepEqual(rollFleeStyle('dumb', () => 0.99), { juke: false, bolt: false });
+        assert.ok(DUMB_BOLT_CHANCE < 0.15);
     });
 });
 

@@ -163,7 +163,7 @@ export function startScoutEscort(scout, dumb, catPos) {
 }
 
 export function startPouncerStall(pouncer, catPos) {
-    if (!pouncer?.ratContainer) return;
+    if (!pouncer?.ratContainer || !pouncer.pouncerHunter) return;
     interruptRatConversation(pouncer);
     pouncer.isEscorting = false;
     pouncer.isBeingEscorted = false;

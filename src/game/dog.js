@@ -84,31 +84,37 @@ export class Dog {
     }
 
     loadModel() {
-        new GLTFLoader().load(
-            MODEL_URL,
-            (gltf) => {
-                const model = gltf.scene;
-                model.traverse((child) => {
-                    if (!child.isMesh) return;
-                    child.castShadow = true;
-                    child.receiveShadow = true;
-                });
-                const bounds = new THREE.Box3().setFromObject(model);
-                const size = bounds.getSize(new THREE.Vector3());
-                const scale = TARGET_HEIGHT / Math.max(size.y, 0.001);
-                model.scale.setScalar(scale);
-                model.updateMatrixWorld(true);
-                const fitted = new THREE.Box3().setFromObject(model);
-                this.footY = -fitted.min.y;
-                this.modelHeight = fitted.max.y - fitted.min.y;
-                model.position.y = this.footY;
-                this.speech.setHeight(this.footY + this.modelHeight + 0.18);
-                this.model = model;
-                this.container.add(model);
-            },
-            undefined,
-            (error) => console.error('Could not load shiba:', error)
-        );
+        this.ready = new Promise((resolve) => {
+            new GLTFLoader().load(
+                MODEL_URL,
+                (gltf) => {
+                    const model = gltf.scene;
+                    model.traverse((child) => {
+                        if (!child.isMesh) return;
+                        child.castShadow = true;
+                        child.receiveShadow = true;
+                    });
+                    const bounds = new THREE.Box3().setFromObject(model);
+                    const size = bounds.getSize(new THREE.Vector3());
+                    const scale = TARGET_HEIGHT / Math.max(size.y, 0.001);
+                    model.scale.setScalar(scale);
+                    model.updateMatrixWorld(true);
+                    const fitted = new THREE.Box3().setFromObject(model);
+                    this.footY = -fitted.min.y;
+                    this.modelHeight = fitted.max.y - fitted.min.y;
+                    model.position.y = this.footY;
+                    this.speech.setHeight(this.footY + this.modelHeight + 0.18);
+                    this.model = model;
+                    this.container.add(model);
+                    resolve();
+                },
+                undefined,
+                (error) => {
+                    console.error('Could not load shiba:', error);
+                    resolve();
+                }
+            );
+        });
     }
 
     say(text) {

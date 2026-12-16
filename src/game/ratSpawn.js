@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Rat } from './rat.js';
-import { randomPointInDisk, YARD_SPAWN_RADIUS } from '../core/worldBounds.js';
-import { applyTerrainPose } from '../core/collision.js';
+import { randomPointInDisk, PLAY_RADIUS } from '../core/worldBounds.js';
+import { applyTerrainPose, clampPositionToArena } from '../core/collision.js';
 import { rollRatRoster } from './ratRoster.js';
 
 export { RAT_TOTAL, rollRatRoster } from './ratRoster.js';
@@ -9,15 +9,21 @@ export { RAT_TOTAL, rollRatRoster } from './ratRoster.js';
 const POUNCER_ORBIT_MIN = 1.85;
 const POUNCER_ORBIT_MAX = 2.75;
 
+/** A point on the play disk, kept off the fence. */
+function playPoint(margin = 8) {
+    return randomPointInDisk(Math.max(8, PLAY_RADIUS - margin));
+}
+
 function placeRatOnTerrain(rat, x, z, yaw = Math.random() * Math.PI * 2) {
     rat.ratContainer.position.set(x, 0, z);
+    clampPositionToArena(rat.ratContainer.position, PLAY_RADIUS, 6);
     rat.headingYaw = yaw;
     applyTerrainPose(rat.ratContainer, rat.headingYaw, 0);
 }
 
 /**
- * Dumb rats in the yard; every pouncer orbits a dumb rat; scouts on the rim.
- * Kind counts are rolled per hunt unless a roster is passed in.
+ * Small groups of dumb rats scattered across the yard. Pouncers orbit one of them.
+ * Scouts start anywhere on the play disk. Kind counts are rolled per hunt unless a roster is passed in.
  */
 export function spawnRats(scene, terrain = null, roster = null) {
     const kinds = roster ? [...roster] : rollRatRoster();
@@ -27,16 +33,18 @@ export function spawnRats(scene, terrain = null, roster = null) {
 
     const rats = [];
     let index = 0;
-    const yardCenter = { x: 15, z: 15 };
+    const groupSize = 4;
+    const groupCount = Math.max(1, Math.ceil(dumbCount / groupSize));
+    const groupCenters = [];
+    for (let g = 0; g < groupCount; g++) groupCenters.push(playPoint(12));
 
     const dumbRats = [];
     for (let i = 0; i < dumbCount; i++) {
         const rat = new Rat(scene, 'dumb', index++);
-        const clusterAngle = (i / Math.max(1, dumbCount)) * Math.PI * 2 + 0.15 * i;
-        const clusterR = 6 + (i % 4) * 3.2;
-        const wx = yardCenter.x + Math.cos(clusterAngle) * clusterR + (Math.random() - 0.5) * 1.2;
-        const wz = yardCenter.z + Math.sin(clusterAngle) * clusterR + (Math.random() - 0.5) * 1.2;
-        placeRatOnTerrain(rat, wx, wz);
+        const center = groupCenters[Math.floor(i / groupSize) % groupCount];
+        const ang = Math.random() * Math.PI * 2;
+        const r = 0.45 + Math.random() * 1.15;
+        placeRatOnTerrain(rat, center.x + Math.cos(ang) * r, center.z + Math.sin(ang) * r);
         dumbRats.push(rat);
         rats.push(rat);
     }
@@ -54,16 +62,16 @@ export function spawnRats(scene, terrain = null, roster = null) {
             rat.guardDumbRat = dumb;
             rat.guardClusterCenter = new THREE.Vector3(dumbPos.x, dumbPos.y, dumbPos.z);
         } else {
-            const pt = randomPointInDisk(YARD_SPAWN_RADIUS - 4);
-            placeRatOnTerrain(rat, yardCenter.x + pt.x, yardCenter.z + pt.z, orbitAngle);
+            const pt = playPoint(10);
+            placeRatOnTerrain(rat, pt.x, pt.z, orbitAngle);
         }
         rats.push(rat);
     }
 
     for (let s = 0; s < scoutCount; s++) {
         const rat = new Rat(scene, 'scout', index++);
-        const pt = randomPointInDisk(YARD_SPAWN_RADIUS - 3);
-        placeRatOnTerrain(rat, yardCenter.x + pt.x, yardCenter.z + pt.z);
+        const pt = playPoint(8);
+        placeRatOnTerrain(rat, pt.x, pt.z);
         rats.push(rat);
     }
 
@@ -77,13 +85,12 @@ export function spawnRats(scene, terrain = null, roster = null) {
 /** Drop one rat back into the yard, away from the cat, so a Zen hunt never runs dry. */
 export function spawnReplacementRat(scene, rats, kind, avoid = null) {
     const rat = new Rat(scene, kind, rats.length + 1 + Math.floor(Math.random() * 1000));
-    const yardCenter = { x: 15, z: 15 };
-    let x = yardCenter.x;
-    let z = yardCenter.z;
+    let x = 0;
+    let z = 0;
     for (let i = 0; i < 8; i++) {
-        const pt = randomPointInDisk(YARD_SPAWN_RADIUS - 4);
-        x = yardCenter.x + pt.x;
-        z = yardCenter.z + pt.z;
+        const pt = playPoint(8);
+        x = pt.x;
+        z = pt.z;
         if (!avoid || Math.hypot(x - avoid.x, z - avoid.z) > 10) break;
     }
     placeRatOnTerrain(rat, x, z);

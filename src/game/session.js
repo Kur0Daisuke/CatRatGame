@@ -1,3 +1,11 @@
+import {
+    finish as finishBootLoader,
+    holdMenu,
+    setDetail as setBootDetail,
+    setFloor as setBootFloor,
+    show as showBootLoader,
+    whenDownloadsSettled
+} from '../ui/bootLoader.js';
 import * as THREE from 'three';
 import { getCatLabel, Player } from './player.js';
 import { applyEquippedHat } from './catHats.js';
@@ -17,7 +25,9 @@ import { CatVfx } from '../systems/catVfx.js';
 import { CatSoundVisual } from '../systems/soundVisual.js';
 import { StaminaVisual } from '../systems/staminaVisual.js';
 import { PuddleWaveSystem } from '../systems/puddleWaves.js';
-import { updateRatConversations } from './ratConversation.js';
+import { getCouncilSummon, updateRatConversations } from './ratConversation.js';
+import { createCouncilBeam } from './councilBeam.js';
+import { assignPouncerDuties } from './ratPouncer.js';
 import { createBushVignette } from '../ui/bushVignette.js';
 import { createBushCoverDebug } from '../world/bushCoverDebug.js';
 import { Dog } from './dog.js';
@@ -75,6 +85,9 @@ export function startSession({ scene, camera, renderer, sky }) {
     player.collisionSphere.center.set(YARD_CENTER_X, 1000, YARD_CENTER_Z);
 
     let phase = 'menu';
+    let gardenGeneration = 0;
+    let gardenPendingPlay = false;
+    let dropStarting = false;
     let dropTime = 0;
     let landingSmokeSpawned = false;
     let gardenTime = 0;
@@ -137,6 +150,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     hudStats.append(treeClimb.hudEl);
 
     const bushVignette = createBushVignette();
+    const councilBeam = createCouncilBeam(scene);
     const bushCoverDebug = import.meta.env.DEV ? createBushCoverDebug(scene, () => bushes) : null;
     hudBars.append(staminaVisual.meterEl, soundVisual.meterEl);
 
@@ -157,6 +171,8 @@ export function startSession({ scene, camera, renderer, sky }) {
     }
 
     function rebuildGarden() {
+        gardenGeneration += 1;
+        gardenPendingPlay = false;
         terrain.reshuffle();
         loadWorld(scene, terrain, environment);
         fireflies.relayout(environment.puddles);
@@ -166,19 +182,75 @@ export function startSession({ scene, camera, renderer, sky }) {
         powerups?.reset();
     }
 
+    async function warmScene() {
+        landingY = sampleTerrainHeight(YARD_CENTER_X, YARD_CENTER_Z);
+        player.container.visible = true;
+        camera.position.set(YARD_CENTER_X, landingY + 14, YARD_CENTER_Z + 22);
+        camera.lookAt(YARD_CENTER_X, landingY + 1.2, YARD_CENTER_Z);
+        try {
+            if (typeof renderer.compileAsync === 'function') {
+                await renderer.compileAsync(scene, camera);
+            } else {
+                renderer.compile(scene, camera);
+            }
+            renderer.render(scene, camera);
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        } finally {
+            if (phase !== 'dropping' && phase !== 'playing') player.container.visible = false;
+        }
+    }
+
+    function settleCurrentGarden() {
+        const generation = gardenGeneration;
+        return (async () => {
+            const loaded = await Promise.race([
+                (async () => {
+                    await environment.ready;
+                    await Promise.all(rats.map((rat) => rat.modelReady ?? Promise.resolve()));
+                    await (dog.ready ?? Promise.resolve());
+                    await player.ready.catch(() => {});
+                    await whenDownloadsSettled();
+                    return true;
+                })(),
+                new Promise((resolve) => setTimeout(() => resolve(false), 45000))
+            ]);
+            if (!loaded) console.warn('Yard load timed out; continuing with what is ready.');
+            if (generation !== gardenGeneration) return false;
+            landingY = sampleTerrainHeight(YARD_CENTER_X, YARD_CENTER_Z);
+            setBootDetail('Rendering the yard…', true);
+            setBootFloor(0.92);
+            await warmScene();
+            if (generation !== gardenGeneration) return false;
+            gardenPendingPlay = true;
+            return true;
+        })().catch((error) => {
+            console.error('Garden failed to finish loading:', error);
+            if (generation !== gardenGeneration) return false;
+            gardenPendingPlay = true;
+            return true;
+        });
+    }
+
+    function revealPreparedGarden(generation) {
+        if (generation !== gardenGeneration || !gardenPendingPlay) return;
+        finishBootLoader();
+    }
+
     function parkOffstage() {
         player.aerialSphere.center.set(YARD_CENTER_X, 1000, YARD_CENTER_Z);
         player.sightSphere.center.set(YARD_CENTER_X, 1000, YARD_CENTER_Z);
         player.collisionSphere.center.set(YARD_CENTER_X, 1000, YARD_CENTER_Z);
     }
 
-    function startDrop(mode = playMode) {
+    async function startDrop(mode = playMode) {
+        if (dropStarting) return;
+        dropStarting = true;
+        try {
         playMode = mode === 'zen' ? 'zen' : 'hunt';
         endHunt();
         void gameMusic.unlock();
         void gameSfx.unlock();
         gameSfx.resetEnvironment();
-        gameMusic.onGameplayStart();
         void requestMobilePlayMode(renderer.domElement).then(() => refreshVisualViewportLayout());
         refreshVisualViewportLayout();
         pounce.cancelForReset();
@@ -188,7 +260,21 @@ export function startSession({ scene, camera, renderer, sky }) {
         catTips.hide();
         huntSession.hideOverlay();
         huntSession.reset();
-        rebuildGarden();
+        if (!gardenPendingPlay) {
+            showBootLoader('Setting the yard', 'Growing the garden…');
+            phase = 'menu';
+            document.body.dataset.phase = phase;
+            player.container.visible = false;
+            player.setControlsBlocked(true);
+            rebuildGarden();
+            const generation = gardenGeneration;
+            const ready = await settleCurrentGarden();
+            if (generation !== gardenGeneration) return;
+            if (ready) revealPreparedGarden(generation);
+            if (!ready) return;
+        }
+        gardenPendingPlay = false;
+        gameMusic.onGameplayStart();
         player.prepareDrop(YARD_CENTER_X, YARD_CENTER_Z);
         applyEquippedHat(player.catModel, { roll: true });
         player.container.position.y = landingY + 24;
@@ -211,6 +297,9 @@ export function startSession({ scene, camera, renderer, sky }) {
             YARD_CENTER_Z + Math.cos(look.pitch) * cameraDistance
         );
         camera.lookAt(YARD_CENTER_X, landingY + 0.45, YARD_CENTER_Z);
+        } finally {
+            dropStarting = false;
+        }
     }
 
     const leaveZenEl = document.createElement('div');
@@ -281,10 +370,13 @@ export function startSession({ scene, camera, renderer, sky }) {
         player.isAbducted = false;
         player.container.visible = false;
         player.isDeployed = false;
-        rebuildGarden();
         player.setControlsBlocked(true);
         gardenTime = 0;
         menu.show();
+        showBootLoader('Setting the yard', 'Growing a new garden…');
+        rebuildGarden();
+        const generation = gardenGeneration;
+        void settleCurrentGarden().then(() => revealPreparedGarden(generation));
     }
 
     if (import.meta.env.DEV) {
@@ -347,7 +439,6 @@ export function startSession({ scene, camera, renderer, sky }) {
             pounce.cancelForReset();
             ufo.stop();
             player.isAbducted = false;
-            rebuildGarden();
             applyTerrainPose(player.container, player.headingYaw, 0);
             const titles = result.reason === 'win' ? noteWin(result) : endHunt();
             if (titles.length) {
@@ -791,8 +882,10 @@ export function startSession({ scene, camera, renderer, sky }) {
 
             if (phase !== 'cutscene') {
                 dumbTricks?.update(delta);
+                assignPouncerDuties(rats, player.container.position);
                 rats.forEach((rat) => rat.update(delta));
                 updateRatConversations(rats, delta, player.container.position);
+                councilBeam.update(getCouncilSummon(), delta);
                 dog.update(delta, player, rats);
             }
             if (phase === 'menu') {
@@ -846,6 +939,10 @@ export function startSession({ scene, camera, renderer, sky }) {
 
         renderer.render(scene, camera);
     }
+
+    holdMenu(menu.element);
+    const bootGeneration = gardenGeneration;
+    void settleCurrentGarden().then(() => revealPreparedGarden(bootGeneration));
 
     renderer.setAnimationLoop(animate);
 }

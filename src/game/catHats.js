@@ -58,10 +58,6 @@ function bodyMesh(model) {
     return best;
 }
 
-function localDirection(mesh, worldDir) {
-    return worldDir.clone().transformDirection(mesh.matrixWorld.clone().invert());
-}
-
 function nativeSize(template) {
     const probe = cloneSkinned(template);
     probe.position.set(0, 0, 0);
@@ -73,23 +69,44 @@ function nativeSize(template) {
 }
 
 /**
- * Moves the hat so the brim sits on `anchor` in world space.
- * The model pivots are not on the brim, so the box is measured after it is parented.
+ * Mesh-local points to the cat model's local space, with the cat's world yaw and tilt removed.
+ * Fitting in this space keeps the hat on the head when the cat is turned or standing on a slope.
  */
-function seatBrim(mesh, hat, anchor) {
-    mesh.add(hat);
-    mesh.updateWorldMatrix(true, true);
+function meshToModel(model, mesh) {
+    model.updateWorldMatrix(true, true);
+    const invModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+    return new THREE.Matrix4().multiplyMatrices(invModel, mesh.matrixWorld);
+}
+
+function boundsInModel(model, mesh) {
+    const toModel = meshToModel(model, mesh);
+    const position = mesh.geometry.getAttribute('position');
+    const box = new THREE.Box3();
+    const corner = new THREE.Vector3();
+    // Rest-pose vertices only. The geometry box is inflated by morph extremes.
+    for (let i = 0; i < position.count; i++) {
+        mesh.getVertexPosition(i, corner);
+        box.expandByPoint(corner.applyMatrix4(toModel));
+    }
+    return { box, toModel };
+}
+
+/**
+ * Moves the hat so the brim sits on `localAnchor` in the body mesh's space.
+ * Measured on an unrotated holder so the cat's current pose cannot shift the brim.
+ */
+function seatBrim(mesh, hat, localAnchor) {
+    const holder = new THREE.Group();
+    holder.add(hat);
+    holder.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(hat, true);
     const brim = new THREE.Vector3(
         (box.min.x + box.max.x) * 0.5,
         box.min.y,
         (box.min.z + box.max.z) * 0.5
     );
-    const world = new THREE.Vector3();
-    hat.getWorldPosition(world);
-    world.add(anchor).sub(brim);
-    mesh.worldToLocal(world);
-    hat.position.copy(world);
+    hat.position.copy(localAnchor).sub(brim);
+    mesh.add(hat);
 }
 
 let hatSerial = 0;
@@ -111,20 +128,20 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
 
     return loadTemplate(id).then((template) => {
         if (model.userData.hatReq !== req || equippedHatId() !== id) return false;
-        model.updateWorldMatrix(true, true, true);
         const mesh = bodyMesh(model);
-        if (!mesh) return;
-        const catBox = new THREE.Box3().setFromObject(mesh, true);
-        if (catBox.isEmpty()) return;
-        const size = catBox.getSize(new THREE.Vector3());
-        const center = catBox.getCenter(new THREE.Vector3());
+        if (!mesh?.geometry) return;
+        const { box, toModel } = boundsInModel(model, mesh);
+        if (box.isEmpty()) return;
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const toMesh = new THREE.Matrix4().copy(toModel).invert();
+        const relScale = new THREE.Vector3();
+        toModel.decompose(new THREE.Vector3(), new THREE.Quaternion(), relScale);
+        const unit = Math.max(Math.abs(relScale.x), Math.abs(relScale.y), Math.abs(relScale.z), 0.0001);
 
         const hat = cloneSkinned(template);
         hat.name = 'cat-hat';
         const span = nativeSize(template);
-        const worldScale = new THREE.Vector3();
-        mesh.getWorldScale(worldScale);
-        const unit = Math.max(Math.abs(worldScale.x), Math.abs(worldScale.y), Math.abs(worldScale.z), 0.0001);
         const nativeBrim = Math.max(span.x, span.z, 0.0001);
         const target = Math.min(size.x, size.z) * (BRIM_FIT[id] || 0.8);
         hat.scale.setScalar(THREE.MathUtils.clamp(target / (nativeBrim * unit), 0.02, 400));
@@ -132,43 +149,23 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
         const onButt = butt == null ? roll && Math.random() < BUTT_CHANCE : butt;
         hat.userData.butt = onButt;
         const anchor = new THREE.Vector3();
+        const up = new THREE.Vector3(0, 1, 0);
         if (onButt) {
-            hat.quaternion.setFromUnitVectors(
-                new THREE.Vector3(0, 1, 0),
-                localDirection(mesh, new THREE.Vector3(0, 1, -0.35).normalize())
-            );
-            anchor.set(center.x, catBox.max.y - size.y * 0.34, catBox.min.z + size.z * 0.4);
+            up.set(0, 1, -0.35).normalize();
+            anchor.set(center.x, box.max.y - size.y * 0.34, box.min.z + size.z * 0.4);
         } else {
-            hat.quaternion.setFromUnitVectors(
-                new THREE.Vector3(0, 1, 0),
-                localDirection(mesh, new THREE.Vector3(0, 1, 0))
-            );
             // Sit the brim on the skull, a little toward the nose and the cat's right.
             anchor.set(
                 center.x + size.x * 0.02,
-                catBox.max.y - size.y * 0.175,
-                catBox.max.z - size.z * 0.1
+                box.max.y - size.y * 0.175,
+                box.max.z - size.z * 0.1
             );
         }
+        hat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up.transformDirection(toMesh));
+        anchor.applyMatrix4(toMesh);
         seatBrim(mesh, hat, anchor);
         return true;
     }).catch((error) => {
         console.error('Could not load hat', error);
     });
-}
-
-/** Copy the live hat, including a butt placement, onto another copy of the cat. */
-export function copyHat(from, to) {
-    if (!from || !to) return;
-    const old = to.getObjectByName('cat-hat');
-    if (old) old.removeFromParent();
-    const src = from.getObjectByName('cat-hat');
-    const mesh = bodyMesh(to);
-    if (!src || !mesh) return;
-    const hat = cloneSkinned(src);
-    mesh.add(hat);
-    hat.position.copy(src.position);
-    hat.quaternion.copy(src.quaternion);
-    hat.scale.copy(src.scale);
-    hat.name = 'cat-hat';
 }

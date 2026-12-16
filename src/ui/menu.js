@@ -13,7 +13,7 @@ import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
 import { achievementSummary, onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 import { RATS_TO_WIN } from '../systems/huntSession.js';
 import { isZenUnlocked } from '../game/zenRules.js';
-import { applyEquippedHat, copyHat } from '../game/catHats.js';
+import { applyEquippedHat } from '../game/catHats.js';
 import {
     HATS,
     coatLockedCopy,
@@ -61,7 +61,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
                 <button type="button" class="menu-item" data-menu="settings">Settings</button>
                 <button type="button" class="menu-item" data-menu="customize">Customization</button>
             </nav>
-            <p class="menu-status" role="status">Getting your paws ready.</p>
+            <p class="menu-status" role="status"></p>
             <div class="menu-extras"></div>
         </aside>
         <section class="menu-stage">
@@ -394,10 +394,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         spinVel = 0;
         discoEl.hidden = false;
         root.classList.add('is-disco');
-        const freshHat = unlockHat('tophat', { equip: true });
-        void applyEquippedHat(player.catModel, { roll: false }).then((applied) => {
-            if (applied && model) copyHat(player.catModel, model);
-        });
+        const freshHat = unlockHat('tophat');
         refreshWardrobe();
         status.textContent = freshHat ? 'Top hat. Sugar high.' : 'Sugar high.';
         onPartyStart?.();
