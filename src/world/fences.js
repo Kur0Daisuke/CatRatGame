@@ -12,6 +12,12 @@ export function buildBorderFences(scene, terrain) {
     const postGeo = new THREE.BoxGeometry(0.14, 1.05, 0.14);
     const railGeo = new THREE.BoxGeometry(0.08, 0.08, 1);
 
+    const posts = new THREE.InstancedMesh(postGeo, postMat, segments);
+    const rails = new THREE.InstancedMesh(railGeo, railMat, segments * 2);
+    posts.castShadow = posts.receiveShadow = rails.castShadow = true;
+    group.add(posts, rails);
+    const post = new THREE.Object3D();
+    const rail = new THREE.Object3D();
     const points = [];
     for (let i = 0; i <= segments; i++) {
         const t = (i / segments) * Math.PI * 2;
@@ -20,12 +26,11 @@ export function buildBorderFences(scene, terrain) {
         const y = terrain.getHeightAt(x, z);
         points.push(new THREE.Vector3(x, y, z));
 
-        const post = new THREE.Mesh(postGeo, postMat);
+        if (i === segments) break; // Closing point shares the first post.
         post.position.set(x, y, z);
         applyTerrainPose(post, -t + Math.PI * 0.5, 0.525);
-        post.castShadow = true;
-        post.receiveShadow = true;
-        group.add(post);
+        post.updateMatrix();
+        posts.setMatrixAt(i, post.matrix);
     }
 
     for (let i = 0; i < segments; i++) {
@@ -33,17 +38,14 @@ export function buildBorderFences(scene, terrain) {
         const b = points[i + 1];
         const mid = a.clone().add(b).multiplyScalar(0.5);
         const len = a.distanceTo(b);
-        const railLow = new THREE.Mesh(railGeo, railMat);
-        railLow.scale.set(1, 1, len);
-        railLow.position.copy(mid);
-        railLow.position.y = a.y + 0.32;
-        railLow.lookAt(b.x, railLow.position.y, b.z);
-        railLow.castShadow = true;
-        group.add(railLow);
-
-        const railHigh = railLow.clone();
-        railHigh.position.y = a.y + 0.72;
-        group.add(railHigh);
+        rail.scale.set(1, 1, len);
+        rail.position.set(mid.x, a.y + 0.32, mid.z);
+        rail.lookAt(b.x, rail.position.y, b.z);
+        rail.updateMatrix();
+        rails.setMatrixAt(i * 2, rail.matrix);
+        rail.position.y = a.y + 0.72;
+        rail.updateMatrix();
+        rails.setMatrixAt(i * 2 + 1, rail.matrix);
     }
 
     scene.add(group);

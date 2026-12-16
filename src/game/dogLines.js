@@ -30,20 +30,6 @@ export const DOG_ACK = [
     'Stay clear. I will catch it.'
 ];
 
-export const DOG_CHASE = [
-    'There you are, cat!',
-    'I am coming for you!',
-    'No more hiding!',
-    'Got your scent!'
-];
-
-export const CAT_CHASE = [
-    'Oh no, the dog found me!',
-    'The dog knows where I am!',
-    'Run — it is hunting me!',
-    'A dog?! Not just the rats!'
-];
-
 export const DOG_LOST = [
     'Trail went cold.',
     'The cat slipped off.',
@@ -63,7 +49,7 @@ export const CAT_CAUGHT = [
 ];
 
 export const DOG_ESCAPE = [
-    'Oof… five seconds…',
+    'Oof… seeing stars…',
     'You slippery cat!',
     'My head is spinning!'
 ];

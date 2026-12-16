@@ -46,6 +46,19 @@ export class CatVfx {
         this._ground = new THREE.Vector3();
     }
 
+    spawnDogDust(pos) {
+        const ground = sampleTerrainHeight(pos.x, pos.z);
+        const puff = makeBurst(this.scene, 18, 0xdab486, 0.22, 0.44, (i, xyz, velocities, colors, color) => {
+            const angle = Math.random() * Math.PI * 2;
+            const x = Math.sin(angle), z = Math.cos(angle);
+            xyz.set([pos.x + x * 0.22, ground + 0.05, pos.z + z * 0.22], i * 3);
+            velocities.push(new THREE.Vector3(x * 1.8, Math.random() * 1.4, z * 1.8));
+            color.toArray(colors, i * 3);
+        });
+        puff.gravity = -1.7;
+        this.bursts.push(puff);
+    }
+
     spawnLandingSmoke(worldPos) {
         const y = sampleTerrainHeight(worldPos.x, worldPos.z) + 0.08;
         this._ground.set(worldPos.x, y, worldPos.z);

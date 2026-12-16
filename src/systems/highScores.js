@@ -15,9 +15,10 @@ let loadError = null;
 
 export function formatHuntTime(seconds) {
     const total = Math.max(0, seconds);
-    const mins = Math.floor(total / 60);
-    const secs = Math.floor(total % 60);
-    const tenths = Math.floor((total % 1) * 10);
+    const ticks = Math.floor(total * 10);
+    const mins = Math.floor(ticks / 600);
+    const secs = Math.floor(ticks / 10) % 60;
+    const tenths = ticks % 10;
     if (mins > 0) {
         return `${mins}:${String(secs).padStart(2, '0')}.${tenths}`;
     }
@@ -83,8 +84,10 @@ export async function loadLeaderboard() {
 export async function submitScore(entry) {
     const res = await fetch(LEADERBOARD_URL, {
         method: 'POST',
+        signal: AbortSignal.timeout(12000),
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
+            runId: entry.runId,
             timeSeconds: entry.timeSeconds,
             livesLeft: entry.livesLeft ?? 0,
             catLabel: entry.catLabel ?? 'Cat'
@@ -92,16 +95,13 @@ export async function submitScore(entry) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
+        throw Object.assign(new Error(data.error || 'Score submission failed'), { status: res.status });
     }
-    if (Array.isArray(data.scores) || Array.isArray(data.clears)) {
-        cachedScores = (data.clears || data.scores).map(normalizeRow);
-        if (Array.isArray(data.zen)) cachedZen = data.zen.map(normalizeZenRow);
-        loadState = 'ready';
-        loadError = null;
-    } else {
-        await loadLeaderboard();
-    }
+    if (!Array.isArray(data.scores) && !Array.isArray(data.clears)) throw new Error('Invalid response');
+    cachedScores = (data.clears || data.scores).map(normalizeRow);
+    if (Array.isArray(data.zen)) cachedZen = data.zen.map(normalizeZenRow);
+    loadState = 'ready';
+    loadError = null;
     const rank = typeof data.rank === 'number' ? data.rank : null;
     return { rank, scores: getHighScores() };
 }
@@ -109,24 +109,83 @@ export async function submitScore(entry) {
 export async function submitZenScore(entry) {
     const res = await fetch(LEADERBOARD_URL, {
         method: 'POST',
+        signal: AbortSignal.timeout(12000),
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
             mode: 'zen',
             marks: entry.marks,
+            runId: entry.runId,
             timeSeconds: entry.timeSeconds,
             catLabel: entry.catLabel ?? 'Cat'
         })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
+        throw Object.assign(new Error(data.error || 'Score submission failed'), { status: res.status });
     }
-    if (Array.isArray(data.zen)) cachedZen = data.zen.map(normalizeZenRow);
+    if (!Array.isArray(data.zen)) throw new Error('Invalid response');
+    cachedZen = data.zen.map(normalizeZenRow);
     if (Array.isArray(data.clears)) cachedScores = data.clears.map(normalizeRow);
     loadState = 'ready';
     loadError = null;
     const rank = typeof data.rank === 'number' ? data.rank : null;
     return { rank, scores: getZenScores() };
+}
+
+// One key per run keeps concurrent tabs from overwriting other pending scores.
+const prefix = 'catrat-pending-score-';
+const sending = new Set();
+
+async function sendRun(entry, stored) {
+    const key = prefix + entry.runId;
+    sending.add(key);
+    let remove = false;
+    try {
+        const { rank } = await (entry.mode === 'zen' ? submitZenScore(entry) : submitScore(entry));
+        remove = true;
+        return { ok: true, message: rank ? 'Saved · Rank #' + rank : 'Saved outside the top eight.' };
+    } catch (error) {
+        if (error.status === 400) {
+            remove = true;
+            return { ok: false, message: 'Score rejected by the leaderboard.' };
+        }
+        return { ok: false, message: stored
+            ? 'Saved locally. Will retry when online or on next launch.'
+            : 'Score could not be saved online or on this device.' };
+    } finally {
+        sending.delete(key);
+        if (remove && stored) {
+            try { localStorage.removeItem(key); } catch { /* storage disabled */ }
+        }
+    }
+}
+
+export function saveRun(result) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const runId = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const entry = { ...result, mode: result.marks == null ? 'hunt' : 'zen', runId };
+    let stored = false;
+    try {
+        localStorage.setItem(prefix + runId, JSON.stringify(entry));
+        stored = true;
+    } catch { /* try the network even when storage is disabled */ }
+    return sendRun(entry, stored);
+}
+
+export async function retryPendingScores() {
+    let keys;
+    try { keys = Object.keys(localStorage).filter((key) => key.startsWith(prefix)); }
+    catch { return 0; }
+    let saved = 0;
+    for (const key of keys) {
+        if (sending.has(key)) continue;
+        try {
+            const entry = JSON.parse(localStorage.getItem(key));
+            if (!entry?.runId || prefix + entry.runId !== key) continue;
+            if ((await sendRun(entry, true)).ok) saved++;
+        } catch { /* skip unreadable entries */ }
+    }
+    return saved;
 }
 
 /** @deprecated Use submitScore — kept for any stray imports */

@@ -153,7 +153,9 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
 
     const glow = new THREE.PointLight(0xdfffe8, 0, 16, 2);
     glow.position.y = -1.4;
-    holder.add(glow);
+    // Changing the number of visible lights recompiles materials across the
+    // yard. Keep this light in the scene at zero intensity between visits.
+    scene.add(glow);
 
     const beamGeo = new THREE.CylinderGeometry(BEAM_TIP * 2.4, BEAM_RADIUS * 1.75, 1, 48, 1, true);
     beamGeo.translate(0, -0.5, 0);
@@ -523,7 +525,7 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         return null;
     }
 
-    new GLTFLoader().load(MODEL_URL, (gltf) => {
+    const modelReady = new GLTFLoader().loadAsync(MODEL_URL).then((gltf) => {
         craft = gltf.scene;
         craft.scale.setScalar(1 / EXPORT_SCALE);
         craft.traverse((child) => {
@@ -542,7 +544,30 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         });
         spin.add(craft);
         ready = true;
-    }, undefined, (error) => console.error('ufov2.glb load failed', error));
+    }).catch((error) => console.error('ufov2.glb load failed', error));
+
+    let warmed = false;
+    function warmUp(renderer, camera) {
+        if (warmed || !ready || state !== 'idle') return;
+        // Draw once synchronously beneath the loading screen. The regular yard
+        // render immediately replaces this frame before the browser presents it.
+        const scissor = renderer.getScissor(new THREE.Vector4());
+        const clipped = renderer.getScissorTest();
+        try {
+            holder.visible = true;
+            beamOn('scan');
+            const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(16).add(camera.position);
+            placeRig(ahead.x, ahead.y, ahead.z);
+            renderer.setScissorTest(true);
+            renderer.setScissor(0, 0, 1, 1);
+            renderer.render(scene, camera);
+            warmed = true;
+        } finally {
+            hideAll();
+            renderer.setScissor(scissor);
+            renderer.setScissorTest(clipped);
+        }
+    }
 
     function craftAudio() {
         if (state === 'idle' || !holder.visible) {
@@ -610,14 +635,15 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
 
         if (state === 'idle') {
             if (!yardLive) return;
+            flyTimer -= delta;
             const dev = devUfoMode();
             if (dev && !devHandled && flyTimer <= 0) {
                 devHandled = true;
+                flyTimer = FLYBY_GAP;
                 if (dev === 'scan' && mode === 'zen') startAbduction();
                 else startFlyby();
                 return;
             }
-            if (yardLive) flyTimer -= delta;
             const deepNight = mode === 'zen' && night >= NIGHT_LINE;
             if (!deepNight) nightArmed = true;
             if (deepNight && nightArmed && dev !== 'scan') {
@@ -821,5 +847,5 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         }
     }
 
-    return { begin, stop, update, isActive: () => state !== 'idle' };
+    return { modelReady, warmUp, begin, stop, update, isActive: () => state !== 'idle' };
 }

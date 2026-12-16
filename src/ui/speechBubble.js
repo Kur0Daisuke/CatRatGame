@@ -48,7 +48,7 @@ export class SpeechBubble {
         if (this.sprite) this.sprite.position.y = y;
     }
 
-    say(text, seconds = 2.8, { meow = true } = {}) {
+    say(text, seconds = 2.8, { meow = true, voice = true } = {}) {
         if (!text || !this.parent) return;
         this.hide();
         this.showing = true;
@@ -65,7 +65,7 @@ export class SpeechBubble {
         this.parent.add(this.sprite);
         this.parent.getWorldPosition(_world);
         if (this.voice !== 'cat') this.sprite.visible = speakerNearCat(_world);
-        if (this.voice === 'dog') gameSfx.playDogSpeak(_world);
+        if (voice && this.voice === 'dog') gameSfx.playDogSpeak(_world);
         else if (this.voice === 'cat' && meow) gameSfx.playMeow();
         this.timer = setTimeout(() => this.hide(), seconds * 1000);
     }

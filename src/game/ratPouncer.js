@@ -1,56 +1,51 @@
 import * as THREE from 'three';
+import { isCatConcealed } from './ratDetection.js';
 import { moveRatOnGround } from './ratMovement.js';
 import { interruptRatConversation } from './ratConversation.js';
 import { clearanceFromArenaEdge } from '../core/collision.js';
 
-/** How many pouncers may chase and stun the cat at once. */
-export const POUNCER_LOCK_CAP = 3;
-
 const ESCORT_LINES = ['Stay with me.', 'Safe ground — this way.', 'I have the slow one.', 'Keep walking.'];
 
-/**
- * Keep up to `cap` hunters. Rats already hunting keep their slot.
- * Empty slots go to whoever is closest to the cat.
- * @param {{ id: unknown, hunter: boolean, dist: number }[]} entries
- */
-export function choosePouncerHunters(entries, cap = POUNCER_LOCK_CAP) {
-    const kept = [];
-    for (const entry of entries) {
-        if (entry.hunter && kept.length < cap) kept.push(entry.id);
-    }
-    const rest = entries
-        .filter((entry) => !kept.includes(entry.id))
-        .sort((a, b) => a.dist - b.dist);
-    for (const entry of rest) {
-        if (kept.length >= cap) break;
-        kept.push(entry.id);
-    }
-    return kept;
-}
-
-function activePouncer(rat) {
-    return rat?.kind === 'pouncer'
-        && rat.ratContainer
-        && !rat.isConsumed
-        && !rat.isPinned
-        && !rat.isAbducted;
-}
-
-export function assignPouncerDuties(rats, catPos) {
-    const pouncers = rats.filter(activePouncer);
-    const entries = pouncers.map((rat) => ({
-        id: rat,
-        hunter: rat.pouncerHunter === true,
-        dist: rat.ratContainer.position.distanceToSquared(catPos)
-    }));
-    const hunters = new Set(choosePouncerHunters(entries, POUNCER_LOCK_CAP));
-    for (const rat of pouncers) {
-        const hunt = hunters.has(rat);
+// Guards join a nearby fight independently. Perception still decides whether
+// to attack, and a distant guard can continue leading a dumb rat to safety.
+export function assignPouncerDuties(rats, catPos, delta = 0, rng = Math.random) {
+    const attackers = [];
+    for (const rat of rats) {
+        if (rat.kind !== 'pouncer') continue;
+        if (!rat.isEngaging || rat.isConsumed || rat.isPinned || rat.isAbducted) rat.flankPlan = null;
+        if (!rat.ratContainer || rat.isConsumed || rat.isPinned || rat.isAbducted) continue;
+        if (!catPos) {
+            rat.pouncerHunter = false;
+            rat.flankPlan = null;
+            continue;
+        }
+        if (rat.isEngaging) attackers.push(rat);
+        const pos = rat.ratContainer.position;
+        const range = Math.max(rat.kindConfig.visionRange, rat.kindConfig.engageRange + 0.3);
+        const hunt = rat.isEngaging || Math.hypot(pos.x - catPos.x, pos.z - catPos.z) <= range;
         if (hunt && !rat.pouncerHunter) rat.pouncerEscortChat = 1.2;
         rat.pouncerHunter = hunt;
-        if (!hunt && rat.isEngaging && (rat.pouncerCatchWindow ?? 0) <= 0) {
-            cancelPouncerEngage(rat);
-        }
+    }
+    if (attackers.length < 2) {
+        if (attackers.length) attackers[0].flankPlan = null;
+        return;
+    }
+    // Roll once for the group. Keep lanes stable while the cat moves.
+    let plan = attackers.find((rat) => rat.flankPlan)?.flankPlan;
+    if (!plan) {
+        attackers.sort((a, b) => a.ratContainer.position.distanceToSquared(catPos)
+            - b.ratContainer.position.distanceToSquared(catPos));
+        plan = { enabled: rng() < attackers[0].kindConfig.flankChance, strikeDelay: 0 };
+    }
+    // Use shared simulation time even when Zen replacements have different ages.
+    plan.strikeDelay = Math.max(0, plan.strikeDelay - delta);
+    for (const rat of attackers) {
+        if (rat.flankPlan === plan && rat.flankSlot < attackers.length) continue;
+        let slot = 0;
+        while (attackers.some((other) => other.flankPlan === plan && other.flankSlot === slot)) slot++;
+        rat.flankPlan = plan;
+        rat.flankSlot = slot;
+        rat.flankTime = 0;
     }
 }
 
@@ -80,7 +75,9 @@ export function updatePouncerEscort(rat, delta, catPos) {
     }
     if (!dumb?.ratContainer) return;
     const dumbPos = dumb.ratContainer.position;
-    const catDist = Math.hypot(dumbPos.x - catPos.x, dumbPos.z - catPos.z);
+    const awayX = catPos ? dumbPos.x - catPos.x : 0;
+    const awayZ = catPos ? dumbPos.z - catPos.z : 0;
+    const catDist = catPos ? Math.hypot(awayX, awayZ) : Infinity;
     if (rat.conversationId != null) {
         if (catDist < 7.5) interruptRatConversation(rat);
         else return;
@@ -89,14 +86,12 @@ export function updatePouncerEscort(rat, delta, catPos) {
     if (!rat.guardClusterCenter) rat.guardClusterCenter = new THREE.Vector3();
     rat.guardClusterCenter.copy(dumbPos);
     const pos = rat.ratContainer.position;
-    const awayX = dumbPos.x - catPos.x;
-    const awayZ = dumbPos.z - catPos.z;
     const awayLen = Math.hypot(awayX, awayZ) || 1;
     const dx = awayX / awayLen;
     const dz = awayZ / awayLen;
 
     const room = clearanceFromArenaEdge(dumbPos.x, dumbPos.z) > 6;
-    const dumbFree = !dumb.isBeingEscorted
+    const dumbFree = dumb.state !== 'PLAYING_DUMB' && !dumb.isBeingEscorted
         && !dumb.isEscaping
         && !dumb.isPinned
         && dumb.conversationId == null
@@ -129,31 +124,21 @@ const JUKE_LINES = ['Dodge this!', 'Ha!'];
 
 export function canPouncerEngage(senses, dist, cfg) {
     const range = cfg.engageRange ?? 4.5;
-    if (dist > range || dist < 0.95) return false;
+    if (senses.bushHidden || dist > range || dist < 0.95) return false;
     if (senses.canSee) return true;
     return senses.proximity && dist <= (cfg.engageProximityDist ?? 2.85);
 }
 
-function locksInUse(rat) {
-    const all = rat.getAllRats?.() ?? [];
-    let count = 0;
-    for (const other of all) {
-        if (other === rat || other.kind !== 'pouncer' || !other.isEngaging) continue;
-        count += 1;
-    }
-    return count;
-}
-
 export function beginPouncerEngage(rat, catPos) {
-    const cfg = rat.kindConfig;
     if (rat.kind !== 'pouncer' || rat.isEngaging || rat.pouncerEngageCooldown > 0) return false;
     if (!rat.pouncerHunter) return false;
     if ((rat.pouncerCatchWindow ?? 0) > 0) return false;
-    if (locksInUse(rat) >= POUNCER_LOCK_CAP) return false;
+    if (rat.isEscaping) return false;
 
     interruptRatConversation(rat);
 
     rat.isEngaging = true;
+    rat.flankPlan = null;
     rat.isEscaping = false;
     rat.engageTimer = 0;
     rat.leapTimer = 0;
@@ -171,7 +156,7 @@ export function beginPouncerEngage(rat, catPos) {
         rat.ratModel.rotation.z = 0;
         rat.ratModel.scale.set(0.15, 0.15, 0.15);
     }
-    void catPos;
+    rat.lastSeenCat = { x: catPos.x, z: catPos.z };
     return true;
 }
 
@@ -226,13 +211,14 @@ function repelPouncer(rat, playerEntity) {
 function tryHitCatEffects(rat, playerEntity, cfg) {
     if (!pouncerHitsCat(rat, playerEntity)) return false;
 
+    if (playerEntity.isStunned || playerEntity.isRecovering || playerEntity.stunImmunityLeft > 0) return false;
     if (playerEntity.consumeShield?.()) {
         repelPouncer(rat, playerEntity);
         return 'blocked';
     }
 
     if (!rat.hasStunnedCat && playerEntity.stun) {
-        playerEntity.stun(cfg.stunDuration, { staminaCost: 0.1 });
+        if (!playerEntity.stun(cfg.stunDuration, { staminaCost: 0.1 })) return false;
         rat.hasStunnedCat = true;
     }
 
@@ -249,11 +235,66 @@ function tryHitCatEffects(rat, playerEntity, cfg) {
     return true;
 }
 
+const SEARCH_SECONDS = 3.6;
+
+function loseCat(rat) {
+    const pos = rat.ratContainer.position;
+    const point = rat.lastSeenCat ?? { x: pos.x, z: pos.z };
+    cancelPouncerEngage(rat);
+    rat.state = 'SEARCHING';
+    rat.searchTime = 0;
+    rat.searchYaw = Math.atan2(point.x - pos.x, point.z - pos.z);
+    rat.lastSeenCat = point;
+    rat.flankPlan = rat.rallyPoint = null;
+    rat.windupCommitted = false;
+    rat.threatMeter = 0;
+    // Only one voice when several guards lose the same target together.
+    const nearbySearch = rat.getAllRats?.().some(other =>
+        other !== rat && other.state === 'SEARCHING' &&
+        other.ratContainer.position.distanceToSquared(pos) < 25);
+    if (nearbySearch) rat.hideChat();
+    else rat.showChatBubble('Where did it go?');
+}
+
+export function updatePouncerSearch(rat, delta, catPos, senses) {
+    rat.searchTime += delta;
+    if (!senses.bushHidden && senses.canSee && senses.distance <= rat.kindConfig.engageRange + 0.3
+        && beginPouncerEngage(rat, catPos)) {
+        rat.hideChat();
+        return;
+    }
+    if (rat.searchTime >= SEARCH_SECONDS) {
+        rat.hideChat();
+        rat.lastSeenCat = null;
+        rat.state = 'IDLE';
+        rat.idleTimer = 0;
+        return;
+    }
+
+    const pos = rat.ratContainer.position;
+    const point = rat.lastSeenCat;
+    const dx = point.x - pos.x, dz = point.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    const cfg = rat.kindConfig;
+    if (rat.searchTime < 1.5 && dist > 0.85) {
+        rat.rotateTowards(point, cfg.turnSpeed, delta);
+        moveRatOnGround(rat, dx / dist, dz / dist, cfg.wanderSpeed * 1.6, delta);
+    } else {
+        const yaw = rat.searchYaw + rat.pouncerCircleSign * 1.3 * Math.sin(rat.searchTime * 4);
+        rat.rotateTowards({ x: pos.x + Math.sin(yaw), z: pos.z + Math.cos(yaw) }, cfg.turnSpeed, delta);
+    }
+}
+
 export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
     const cfg = rat.kindConfig;
-    if (playerEntity?.invisible && rat.pouncerJumpPhase !== 'leap') {
-        cancelPouncerEngage(rat);
+    if (senses.bushHidden || isCatConcealed(playerEntity)) {
+        loseCat(rat);
         return;
+    }
+    if (senses.canSee) {
+        rat.lastSeenCat ??= {};
+        rat.lastSeenCat.x = catPos.x;
+        rat.lastSeenCat.z = catPos.z;
     }
 
     const loseSightDist = (cfg.engageRange ?? 5) + 2.4;
@@ -284,7 +325,10 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
             rat.bandHoldTimer = Math.max(0, (rat.bandHoldTimer ?? 0) - delta * 1.5);
         }
 
-        const sign = rat.pouncerCircleSign;
+        const plan = rat.flankPlan?.enabled ? rat.flankPlan : null;
+        const slot = plan ? rat.flankSlot : 0;
+        if (plan) rat.flankTime += delta;
+        const sign = slot ? (slot % 2 ? 1 : -1) : rat.pouncerCircleSign;
         const tangentX = -toCatNormZ * sign;
         const tangentZ = toCatNormX * sign;
         const orbit = ((cfg.leapMinDist ?? 2.15) + (cfg.leapMaxDist ?? 3.65)) * 0.5;
@@ -295,10 +339,24 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
         else if (dist > orbit + 0.25) pull = 0.18;
         else if (dist < minLeap) pull = -0.55;
         else if (dist < orbit - 0.2) pull = -0.22;
-        const moveX = tangentX + toCatNormX * pull;
-        const moveZ = tangentZ + toCatNormZ * pull;
+        // The lead closes directly. Wings sweep in opposite directions before
+        // attacking. Later arrivals circle wider until a strike opens up.
+        let sweep = 1;
+        let speed = cfg.stalkSpeed;
+        if (plan) {
+            if (!slot) {
+                sweep = 0.18;
+                pull = THREE.MathUtils.clamp(dist - orbit, -1, 1);
+            } else {
+                const waiting = slot > 2 && rat.flankTime < 1.5;
+                pull = THREE.MathUtils.clamp((dist - orbit - (waiting ? 1.25 : 0)) * 0.9, -1.5, 1.5);
+                speed *= 1.65;
+            }
+        }
+        const moveX = tangentX * sweep + toCatNormX * pull;
+        const moveZ = tangentZ * sweep + toCatNormZ * pull;
         const mLen = Math.hypot(moveX, moveZ) || 1;
-        moveRatOnGround(rat, moveX / mLen, moveZ / mLen, cfg.stalkSpeed, delta);
+        moveRatOnGround(rat, moveX / mLen, moveZ / mLen, speed, delta);
         rat.rotateTowards(catPos, cfg.turnSpeed, delta);
 
         if (rat.ratModel) {
@@ -307,9 +365,11 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
 
         const stalkReady = rat.circleStalkTimer >= (cfg.stalkDuration ?? 0.55);
 
+        if (plan && (plan.strikeDelay > 1e-9 || rat.flankTime < Math.min(slot, 3) * 0.55)) return;
         if (stalkReady && leapBand(cfg, dist) && (rat.bandHoldTimer ?? 0) >= 0.12) {
             if (tryHitCatEffects(rat, playerEntity, cfg) === 'blocked') return;
             if (rat.pouncerJumpPhase === 'feint') return;
+            if (plan) plan.strikeDelay = 0.5;
             rat.pouncerJumpPhase = 'windup';
             rat.engageTimer = 0;
             rat.windupCommitted = leapBand(cfg, dist);
@@ -360,6 +420,7 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
 
         if (rat.engageTimer >= cfg.windupDuration) {
             rat.pouncerJumpPhase = 'leap';
+            rat.hasStunnedCat = false;
             rat.leapTimer = 0;
             rat._feintConfusedApplied = false;
         }
@@ -405,21 +466,23 @@ export function finishPouncerEngage(rat, catPos, senses, playerEntity) {
     }
 
     if (!rat.hasStunnedCat) {
+        // A dodged jump gives a short moving target, never a stationary stun.
+        const pos = rat.ratContainer.position;
+        const dx = pos.x - catPos.x, dz = pos.z - catPos.z;
+        const sign = rat.pouncerCircleSign;
+        const dir = rat.fleeBaseDir.set(dx * 0.45 - dz * sign, 0, dz * 0.45 + dx * sign);
+        if (dir.lengthSq() < 0.0001) dir.set(sign, 0, 0);
+        dir.normalize();
+        rat.currentEscapeDir.copy(dir);
         rat.isEngaging = false;
         rat.pouncerJumpPhase = 'none';
-        rat.state = 'IDLE';
-        rat.idleTimer = 0;
-        rat.pouncerCatchWindow = 3.6;
-        rat.pouncerEngageCooldown = rat.pouncerCatchWindow;
+        rat.isEscaping = true;
+        rat.state = 'ESCAPING';
+        rat.escapeDelay = rat.escapeTimer = 0;
+        rat.escapeDuration = cfg.missDodgeDuration;
+        rat.fleeJuke = rat.fleeBolt = false;
+        rat.pouncerEngageCooldown = cfg.missDodgeDuration;
         rat.threatMeter = Math.max(0, rat.threatMeter - 0.45);
-        rat.showChatBubble('Missed!');
-        if (rat.ratModel) {
-            rat.ratModel.position.y = 0.1;
-            rat.ratModel.rotation.z = 0;
-        }
-        void catPos;
-        void senses;
-        void playerEntity;
         return;
     }
 
@@ -470,6 +533,7 @@ export function finishPouncerEngage(rat, catPos, senses, playerEntity) {
     const tangentX = (-toCatZ / toLen) * rat.pouncerCircleSign;
     const tangentZ = (toCatX / toLen) * rat.pouncerCircleSign;
     rat.currentEscapeDir.set(tangentX, 0, tangentZ).normalize();
+    rat.fleeBaseDir.copy(rat.currentEscapeDir);
 
     rat.isEscaping = true;
     rat.state = 'ESCAPING';

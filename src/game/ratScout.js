@@ -4,6 +4,45 @@ import { interruptRatConversation } from './ratConversation.js';
 import { getHuntDog } from './huntDog.js';
 import { SCOUT_REPORT_DOG, SCOUT_SEEK_DOG, pickLine } from './dogLines.js';
 
+export function cancelWhistle(scout) {
+    if (scout.state !== 'WHISTLING') return;
+    scout.isWarning = false;
+    scout.state = 'IDLE';
+    scout.idleTimer = 0;
+    scout.hideChat();
+}
+
+export function startWhistle(scout, now, dog = getHuntDog()) {
+    if (!scout.hasWhistle || now < scout.whistleReadyAt || !dog) return false;
+    scout.state = 'WHISTLING';
+    scout.isWarning = true;
+    scout.warningTimer = 0;
+    scout.whistleReadyAt = now + scout.kindConfig.whistleCooldown;
+    scout.showChatBubble('! WHISTLE !', { warning: true });
+    return true;
+}
+
+export function updateWhistle(scout, delta, senses, cat, dog = getHuntDog()) {
+    if (scout.state !== 'WHISTLING') return false;
+    if (!senses.canSee || senses.bushHidden || scout.isPinned || scout.isAbducted || !dog) {
+        cancelWhistle(scout);
+        return false;
+    }
+    scout.warningTimer += delta;
+    scout.rotateTowards(cat, scout.kindConfig.turnSpeed, delta);
+    const progress = Math.min(1, scout.warningTimer / scout.kindConfig.whistleWindup);
+    if (scout.chatBubbleSprite) {
+        const size = 1.9 + 0.45 * progress + 0.1 * Math.sin(20 * progress);
+        scout.chatBubbleSprite.scale.set(size, size / 2, 1);
+    }
+    if (progress < 1 - 1e-9) return false;
+    cancelWhistle(scout);
+    dog.receiveCatReport({ x: cat.x, z: cat.z });
+    scout.beginFlee(cat, 'panic');
+    scout.escapeDelay = 0;
+    return true;
+}
+
 /** Nearest rat to run toward when warning the colony (prefer dumb rats). */
 export function findScoutWarnTarget(scout, allRats) {
     const from = scout.ratContainer.position;

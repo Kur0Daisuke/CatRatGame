@@ -144,9 +144,12 @@ async function writeBoard(change: (board: Board) => void): Promise<Board> {
 }
 
 function addClear(board: Board, entry: LeaderboardEntry) {
+    const previous = entry.runId && board.clears.find((row) => row.runId === entry.runId);
+    if (previous) return previous.id;
     const id = board.nextId++;
     board.clears.push({
         id,
+        runId: entry.runId,
         timeSeconds: entry.timeSeconds,
         livesLeft: entry.livesLeft,
         catLabel: entry.catLabel,
@@ -156,9 +159,12 @@ function addClear(board: Board, entry: LeaderboardEntry) {
 }
 
 function addZen(board: Board, entry: ZenScoreEntry) {
+    const previous = entry.runId && board.zen.find((row) => row.runId === entry.runId);
+    if (previous) return previous.id;
     const id = board.nextId++;
     board.zen.push({
         id,
+        runId: entry.runId,
         marks: entry.marks,
         timeSeconds: entry.timeSeconds,
         catLabel: entry.catLabel,

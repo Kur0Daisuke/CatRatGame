@@ -7,6 +7,7 @@ export type LeaderboardEntry = {
     timeSeconds: number;
     livesLeft: number;
     catLabel: string;
+    runId?: string;
 };
 
 export type LeaderboardRow = LeaderboardEntry & {
@@ -18,6 +19,7 @@ export type ZenScoreEntry = {
     marks: number;
     timeSeconds: number;
     catLabel: string;
+    runId?: string;
 };
 
 export type ZenScoreRow = ZenScoreEntry & {
@@ -25,7 +27,11 @@ export type ZenScoreRow = ZenScoreEntry & {
     savedAt: string;
 };
 
-const MAX_MARKS = 1_000_000;
+// Older clients omit the ID. New clients reuse it when retrying a save.
+function runId(body: Record<string, unknown>) {
+    const id = body.runId;
+    return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) ? { runId: id } : {};
+}
 
 export function validateScoreBody(body: unknown): LeaderboardEntry | { error: string } {
     if (!body || typeof body !== 'object') {
@@ -53,7 +59,7 @@ export function validateScoreBody(body: unknown): LeaderboardEntry | { error: st
         label = label.slice(0, MAX_CAT_LABEL_LEN);
     }
 
-    return { timeSeconds, livesLeft, catLabel: label };
+    return { timeSeconds, livesLeft, catLabel: label, ...runId(body as Record<string, unknown>) };
 }
 
 export function validateZenScoreBody(body: unknown): ZenScoreEntry | { error: string } {
@@ -64,21 +70,22 @@ export function validateZenScoreBody(body: unknown): ZenScoreEntry | { error: st
     if (typeof marks !== 'number' || !Number.isInteger(marks)) {
         return { error: 'marks must be an integer' };
     }
-    if (marks < 1 || marks > MAX_MARKS) {
-        return { error: `marks must be between 1 and ${MAX_MARKS}` };
+    if (!Number.isSafeInteger(marks) || marks < 100 || marks % 100 !== 0) {
+        return { error: 'marks must be a positive multiple of 100' };
     }
     if (typeof timeSeconds !== 'number' || !Number.isFinite(timeSeconds)) {
         return { error: 'timeSeconds must be a finite number' };
     }
-    if (timeSeconds < 0 || timeSeconds >= MAX_TIME_SECONDS) {
-        return { error: `timeSeconds must be between 0 and ${MAX_TIME_SECONDS}` };
+    // Each catch takes at least the 0.45s consume animation and yields at most 300.
+    if (timeSeconds < Math.ceil(marks / 300) * 0.45) {
+        return { error: 'Not enough elapsed time for these marks' };
     }
     let label = typeof catLabel === 'string' ? catLabel.trim() : 'Cat';
     if (!label) label = 'Cat';
     if (label.length > MAX_CAT_LABEL_LEN) {
         label = label.slice(0, MAX_CAT_LABEL_LEN);
     }
-    return { marks, timeSeconds, catLabel: label };
+    return { marks, timeSeconds, catLabel: label, ...runId(body as Record<string, unknown>) };
 }
 
 export function compareZenScores(a: ZenScoreEntry, b: ZenScoreEntry): number {

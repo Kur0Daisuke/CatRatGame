@@ -18,7 +18,7 @@ function findNearestPouncer(scout, allRats, maxDist) {
     let bestDist = maxDist;
     for (const other of allRats) {
         if (other === scout || other.kind !== 'pouncer') continue;
-        if (other.isConsumed || other.isPinned || other.isEngaging) continue;
+        if (other.isConsumed || other.isPinned || other.isEscaping || other.isEngaging || other.state === 'SEARCHING' || other.isAbducted) continue;
         const d = from.distanceTo(other.ratContainer.position);
         if (d < bestDist) {
             bestDist = d;

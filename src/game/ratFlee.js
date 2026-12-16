@@ -98,3 +98,38 @@ export function createFleeBolts(scene) {
 
     return { spawn, update, clear };
 }
+
+// One roll per approach. A hidden cat can still sneak up on a waiting rat.
+export function tryFakeStupidity(rat, senses, player, rng = Math.random) {
+    const cfg = rat.kindConfig;
+    if (!player.isDeployed || senses.bushHidden || !senses.canSee) {
+        if (rat.state === 'PLAYING_DUMB') rat.state = 'IDLE';
+        return false;
+    }
+    if (!rat.fakeRolled) {
+        rat.fakeRolled = true;
+        if (rng() >= cfg.fakeChance) return false;
+        rat.state = 'PLAYING_DUMB';
+        rat.fakeUntil = rat.worldTime + cfg.fakeWait;
+    }
+    if (rat.state !== 'PLAYING_DUMB') return false;
+    const aimed = player.pounceAimRat === rat && player.pounceAimCharge >= 0.4;
+    if (!aimed && senses.distance > 2.1 && rat.worldTime < rat.fakeUntil) return true;
+
+    const pos = rat.ratContainer.position;
+    const cat = player.container.position;
+    const x = pos.x - cat.x, z = pos.z - cat.z;
+    const dir = rat.fleeBaseDir.set(0.35 * x - rat.escapeSide * z, 0, 0.35 * z + rat.escapeSide * x);
+    if (dir.lengthSq() < 0.0001) dir.set(rat.escapeSide, 0, 0);
+    dir.normalize();
+    rat.currentEscapeDir.copy(dir);
+    rat.isEscaping = true;
+    rat.state = 'ESCAPING';
+    rat.escapeDelay = rat.escapeTimer = 0;
+    rat.escapeDuration = 1.6;
+    rat.fakeDashUntil = rat.worldTime + cfg.fakeDashDuration;
+    rat.fleeJuke = rat.fleeBolt = false;
+    rat.markAlerted(3);
+    rat.showChatBubble('You thought!');
+    return true;
+}

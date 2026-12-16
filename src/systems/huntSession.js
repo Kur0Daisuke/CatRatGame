@@ -1,4 +1,4 @@
-import { formatHuntTime, submitScore } from './highScores.js';
+import { formatHuntTime, saveRun } from './highScores.js';
 import { huntEndsOnCatchCount, zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { createHoldRepeat, onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
@@ -8,6 +8,7 @@ export const START_LIVES = 9;
 export const RATS_TO_WIN = 25;
 
 export function createHuntSession({ onEnd, getCatLabel }) {
+    let generation = 0;
     let active = false;
     let ended = false;
     let elapsed = 0;
@@ -161,18 +162,33 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     syncChoice();
     syncKeyHint();
 
+    const hearts = Array.from({ length: START_LIVES }, () => {
+        const heart = document.createElement('span');
+        heart.className = 'hud-heart';
+        heart.setAttribute('aria-hidden', 'true');
+        heart.textContent = '❤';
+        livesEl.appendChild(heart);
+        return heart;
+    });
+    let shownLives = -1;
+    let shownTenths = -1;
+
     function syncHud() {
-        const timeLabel = formatHuntTime(elapsed);
-        timeReadout.textContent = timeLabel;
-        timerEl.setAttribute('aria-label', `Time ${timeLabel}`);
-        livesEl.setAttribute('aria-label', `Lives ${lives}`);
-        livesEl.innerHTML = Array.from({ length: START_LIVES }, (_, i) => {
-            const lost = i >= lives;
-            return `<span class="hud-heart${lost ? ' is-lost' : ''}" aria-hidden="true">❤</span>`;
-        }).join('');
+        const tenths = Math.floor(elapsed * 10);
+        if (tenths !== shownTenths) {
+            shownTenths = tenths;
+            const label = formatHuntTime(elapsed);
+            timeReadout.textContent = label;
+            timerEl.setAttribute('aria-label', 'Time ' + label);
+        }
+        if (shownLives === lives) return;
+        shownLives = lives;
+        livesEl.setAttribute('aria-label', 'Lives ' + lives);
+        hearts.forEach((heart, i) => heart.classList.toggle('is-lost', i >= lives));
     }
 
     function begin(total, options = {}) {
+        generation++;
         active = true;
         ended = false;
         elapsed = 0;
@@ -186,6 +202,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     }
 
     function reset() {
+        generation++;
         active = false;
         ended = false;
         elapsed = 0;
@@ -233,30 +250,17 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         active = false;
         syncHud();
 
-        let rank = null;
+        const current = generation;
+        const result = { reason, elapsed, lives, ratsRemaining, totalRats };
+        const label = getCatLabel?.() ?? 'Cat';
         const caught = ratsCaught();
 
         if (reason === 'win') {
             eyebrowEl.textContent = 'YARD CLEARED';
             titleEl.textContent = `${RATS_TO_WIN} rats — hunt complete.`;
-            detailEl.textContent = 'Saving your clear to the global board…';
+            detailEl.textContent = caught + ' caught in ' + formatHuntTime(elapsed) + ' · ' + lives + ' lives left.';
             openOverlay();
             confetti.start();
-
-            try {
-                const result = await submitScore({
-                    timeSeconds: elapsed,
-                    livesLeft: lives,
-                    catLabel: getCatLabel?.() ?? 'Cat'
-                });
-                rank = result.rank;
-                detailEl.textContent =
-                    rank != null
-                        ? `${caught} caught in ${formatHuntTime(elapsed)} · ${lives} lives left · Rank #${rank} on the board.`
-                        : `${caught} caught in ${formatHuntTime(elapsed)} · ${lives} lives left.`;
-            } catch {
-                detailEl.textContent = `${caught} caught in ${formatHuntTime(elapsed)} · ${lives} lives left. Could not save to the global board — try again later.`;
-            }
         } else if (reason === 'ufo') {
             eyebrowEl.textContent = 'TAKEN';
             titleEl.textContent = 'The light took you.';
@@ -279,7 +283,15 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             openOverlay();
         }
 
-        onEnd?.({ reason, elapsed, lives, ratsRemaining, totalRats, rank });
+        // Finish locally before any network work. A retry owns a new overlay.
+        onEnd?.(result);
+        if (reason !== 'win') return;
+        const summary = detailEl.textContent;
+        appendDetail('Saving…');
+        const saved = await saveRun({ timeSeconds: result.elapsed, livesLeft: result.lives, catLabel: label });
+        if (generation !== current || overlayEl.hidden) return;
+        detailEl.textContent = summary;
+        appendDetail(saved.message);
     }
 
     function appendDetail(text) {
@@ -312,6 +324,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             menuHandler = onMenu;
         },
         appendDetail,
+        showResults: openOverlay,
         hideOverlay() {
             closeOverlay();
             ended = false;

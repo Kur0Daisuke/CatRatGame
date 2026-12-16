@@ -390,14 +390,14 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             state.invulnLeft = INVULN_SECONDS;
             player.invisible = true;
             player.applyInvulnLook?.(true, 1);
-            if (getHuntDog()?.state === 'hunt') hooks.onInvulnSave?.();
+            if (getHuntDog()?.chasing) hooks.onInvulnSave?.();
         } else if (kind === 'slow') {
             state.slowLeft = SLOW_SECONDS;
         } else if (kind === 'teleport') {
             teleportCat();
             hooks.onTeleport?.();
         } else if (kind === 'stun') {
-            player.stun(STUN_SECONDS);
+            if (!player.stun(STUN_SECONDS)) return;
             hooks.onBubbleStun?.();
         }
         say?.(pick(LINES[kind]), 2.6, { meow: false });
@@ -458,6 +458,8 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         dogPos.z = cat.z + dz * push;
         clampPositionToArena(dogPos);
         applyTerrainPose(dog.container, dog.headingYaw, 0);
+        dog.stopBark();
+        dog.clearHunt();
         dog.state = 'stunned';
         dog.stunTimer = 1.35;
         dog.stunEntry = 0;

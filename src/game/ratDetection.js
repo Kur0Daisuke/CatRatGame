@@ -18,12 +18,11 @@ import { nearestAvoidSpot } from './ratIntel.js';
 
 
 
-/**
+export function isCatConcealed(cat) {
+    return !!(cat?.bushCoverActive || cat?.isTreeClimbing || cat?.isTreePerched || cat?.invisible);
+}
 
- * Unified cat sensing: vision cone, hearing (distance + loudness), and proximity.
-
- */
-
+/** Unified cat sensing for vision, hearing and proximity. */
 export function senseCat(rat, playerEntity, now) {
 
     const cfg = rat.kindConfig ?? getRatKindConfig(rat.kind);
@@ -36,10 +35,7 @@ export function senseCat(rat, playerEntity, now) {
 
     const distance = ratPos.distanceTo(catCenter);
 
-    const catHiddenInBush = playerEntity.bushCoverActive === true;
-    const catHiddenInTree = playerEntity.isTreePerched === true;
-    const catInvisible = playerEntity.invisible === true;
-    const catConcealed = catHiddenInBush || catHiddenInTree || catInvisible;
+    const catConcealed = isCatConcealed(playerEntity);
 
 
 

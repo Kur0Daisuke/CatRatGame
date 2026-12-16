@@ -1,6 +1,10 @@
 /** Per-kind sensing, reaction, and behavior tuning. */
 export const RAT_KIND = {
     dumb: {
+        fakeChance: 0.12,
+        fakeWait: 1.6,
+        fakeDashSpeed: 6.8,
+        fakeDashDuration: 0.48,
         visionRange: 3.35,
         visionHalfAngleDeg: 48,
         hearingSensitivity: 0.72,
@@ -20,6 +24,9 @@ export const RAT_KIND = {
         listenSweepSpeed: 0.7
     },
     scout: {
+        whistleChance: 0.2,
+        whistleWindup: 1.5,
+        whistleCooldown: 35,
         visionRange: 6.4,
         visionHalfAngleDeg: 72,
         hearingSensitivity: 1.15,
@@ -48,6 +55,7 @@ export const RAT_KIND = {
         scoutWarnTellRadius: 4.5
     },
     pouncer: {
+        flankChance: 0.4,
         visionRange: 6.2,
         visionHalfAngleDeg: 68,
         hearingSensitivity: 1.3,
@@ -76,6 +84,8 @@ export const RAT_KIND = {
         stalkDuration: 0.55,
         windupDuration: 0.24,
         engageCooldown: 3.8,
+        // A normal pounce needs 0.78s of aim. Leave a short reaction margin.
+        missDodgeDuration: 1.15,
         fleeDuration: 1.35,
         fleeDelay: 0.06,
         braveFleeMaxDist: 1.45,

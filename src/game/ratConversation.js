@@ -233,8 +233,11 @@ function tryStartNewConversations(allRats) {
 }
 
 export function updateRatConversations(allRats, delta, catPos = null) {
-    for (let c = conversations.length - 1; c >= 0; c--) {
-        const conv = conversations[c];
+    // Scattering one council can interrupt and remove other councils mid-update.
+    const active = conversations.slice();
+    for (let c = active.length - 1; c >= 0; c--) {
+        const conv = active[c];
+        if (!conversations.includes(conv)) continue;
         conv.members = conv.members.filter((r) => !r.isConsumed && !r.isAbducted && r.ratContainer);
         if (conv.members.length < 2) {
             dissolveConversation(conv);

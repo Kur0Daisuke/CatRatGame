@@ -317,6 +317,7 @@ export class PounceSystem {
             rat.stayPinned?.();
             if (!rat.updateConsume(delta)) return;
             this.finishConsume(rat);
+            if (this.state !== 'consuming') return; // Final catch already opened results.
             this.showToast('Caught! +1', 'success');
             this.returnToIdle(true);
         }
@@ -426,7 +427,7 @@ export class PounceSystem {
         if (rat) {
             rat.releaseAndFlee(this.player.container.position);
         }
-        this.showToast('Missed the skill check!', 'fail');
+        this.showToast('Rat escaped! Try again in 3s', 'fail');
         gameSfx.playLaugh();
         this.onPounceMiss?.(rat);
         this.returnToIdle(true);
@@ -439,7 +440,6 @@ export class PounceSystem {
         const strike = this.strike || {};
         const kind = rat.kind;
         rat.dispose();
-        this.onRatEliminated?.(this.rats.length);
         this.onRatCaught?.({
             kind,
             bush: strike.bush === true,
@@ -447,6 +447,7 @@ export class PounceSystem {
             warning: strike.warning === true,
             chatting: strike.chatting === true
         });
+        this.onRatEliminated?.(this.rats.length);
     }
 
     setRatTotal(total) {

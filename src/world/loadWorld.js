@@ -7,7 +7,23 @@ import { loadTrees } from './trees.js';
 import { createSkyClouds } from './clouds.js';
 
 function dropGroup(group) {
-    group?.removeFromParent();
+    if (!group) return;
+    group.removeFromParent();
+    // Each garden owns its GLTF loads and generated meshes. Clones share
+    // resources inside a group, so release each resource only once.
+    const resources = new Set();
+    group.traverse((node) => {
+        if (node.isInstancedMesh) resources.add(node);
+        if (node.geometry) resources.add(node.geometry);
+        if (!node.material) return;
+        for (const material of [node.material].flat()) {
+            resources.add(material);
+            for (const value of Object.values(material)) {
+                if (value?.isTexture) resources.add(value);
+            }
+        }
+    });
+    for (const resource of resources) resource.dispose();
 }
 
 /**

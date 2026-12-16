@@ -75,6 +75,7 @@ export class Player {
         // Stun & Recovery Configuration
         this.isStunned = false;
         this.stunTimer = 0;
+        this.stunImmunityLeft = 0;
         this.stunEntryProgress = 0; 
         this.isRecovering = false;
         this.recoveryProgress = 0;
@@ -298,20 +299,20 @@ export class Player {
     }
 
     stun(duration = 1.5, { staminaCost = 0 } = {}) {
-        if (!this.isDeployed) return;
-        if (this.isLocked) return;
-        if (!this.isStunned && !this.isRecovering) {
-            this.isStunned = true;
-            this.stunTimer = duration;
-            this.stunEntryProgress = 0;
-            this.walkDirectionX = 0;
-            this.walkDirectionZ = 0;
-            if (staminaCost > 0) {
-                this.stamina = Math.max(0, this.stamina - this.staminaMax * staminaCost);
-            }
-            gameSfx.playStun();
-            this.onStunned?.();
+        if (!this.isDeployed || this.isLocked || this.isStunned || this.isRecovering || this.stunImmunityLeft > 0) {
+            return false;
         }
+        this.isStunned = true;
+        this.stunTimer = duration;
+        this.stunEntryProgress = 0;
+        this.walkDirectionX = 0;
+        this.walkDirectionZ = 0;
+        if (staminaCost > 0) {
+            this.stamina = Math.max(0, this.stamina - this.staminaMax * staminaCost);
+        }
+        gameSfx.playStun();
+        this.onStunned?.();
+        return true;
     }
 
     /** Pouncer feints — scrambled movement and camera drift, not a full flip stun. */
@@ -357,6 +358,7 @@ export class Player {
         this.isStunned = false;
         this.isRecovering = false;
         this.stunTimer = 0;
+        this.stunImmunityLeft = 0;
         this.stunEntryProgress = 0;
         this.recoveryProgress = 0;
         this.confuseTimer = 0;
@@ -436,6 +438,10 @@ export class Player {
 
     update(delta, bushes = [], cameraYaw = 0, puddles = [], trees = []) {
         if (!this.aerialSphere || !this.sightSphere || !this.collisionSphere) return;
+        if (this.stunImmunityLeft > 0) {
+            this.stunImmunityLeft -= delta;
+            if (this.stunImmunityLeft < 1e-9) this.stunImmunityLeft = 0;
+        }
 
         if (this.isAbducted) {
             this.leapActive = false;
@@ -598,6 +604,7 @@ export class Player {
             }
             if (this.recoveryProgress >= 1.0) {
                 this.isRecovering = false;
+                this.stunImmunityLeft = 1.5;
                 if (this.catModel) {
                     this.catModel.rotation.x = 0;
                     this.catModel.position.y = 0;

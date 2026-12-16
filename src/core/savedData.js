@@ -22,7 +22,7 @@ export function mountResetDataControl(pane) {
     wrap.innerHTML = `
         <button type="button" class="wood-btn wood-btn--ghost" data-reset-ask>Reset all data</button>
         <div class="settings-reset-confirm" hidden>
-            <p class="settings-reset-note">Erases achievements, unlocks, Zen, seen tips, keybinds, and sound settings saved in this browser.</p>
+            <p class="settings-reset-note">Erases pending score uploads, achievements, unlocks, Zen, seen tips, keybinds, and sound settings saved in this browser.</p>
             <div class="settings-reset-actions">
                 <button type="button" class="wood-btn wood-btn--danger" data-reset-confirm>Erase everything</button>
                 <button type="button" class="wood-btn wood-btn--ghost" data-reset-cancel>Cancel</button>

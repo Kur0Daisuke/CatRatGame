@@ -34,7 +34,12 @@ export function buildWorldBackdrop(scene, terrain) {
         { inner: FENCE_RADIUS + 18, outer: FENCE_RADIUS + 42, count: 20, height: 0.9, width: 17, mat: farMat }
     ];
 
+    const hill = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42);
+    const bump = new THREE.Object3D();
     for (const layer of hillLayers) {
+        const hills = new THREE.InstancedMesh(hill, layer.mat, layer.count);
+        hills.receiveShadow = hills.castShadow = true;
+        group.add(hills);
         for (let i = 0; i < layer.count; i++) {
             const angle = (i / layer.count) * Math.PI * 2 + Math.random() * 0.15;
             const radius = THREE.MathUtils.lerp(layer.inner, layer.outer, Math.random());
@@ -44,12 +49,10 @@ export function buildWorldBackdrop(scene, terrain) {
 
             const w = layer.width * (0.85 + Math.random() * 0.35);
             const h = layer.height * (0.8 + Math.random() * 0.4);
-            const bump = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), layer.mat);
             bump.scale.set(w * 0.5, h, w * 0.5);
             bump.position.set(x, baseY + h * 0.15, z);
-            bump.receiveShadow = true;
-            bump.castShadow = true;
-            group.add(bump);
+            bump.updateMatrix();
+            hills.setMatrixAt(i, bump.matrix);
         }
     }
 

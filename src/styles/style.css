@@ -2423,3 +2423,17 @@ body:not([data-phase="playing"]) .cat-corner-speech { display: none; }
         grid-template-columns: minmax(120px, 1fr) repeat(var(--cols, 5), minmax(44px, 1fr));
     }
 }
+
+.score-save-status {
+    position: fixed;
+    z-index: 100000;
+    bottom: 5%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: .7rem 1rem;
+    border-radius: .7rem;
+    color: #fff8df;
+    background: #37251df2;
+    pointer-events: none;
+    text-align: center;
+}

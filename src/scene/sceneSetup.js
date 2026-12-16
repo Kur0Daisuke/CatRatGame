@@ -39,7 +39,7 @@ export function setupScene() {
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     document.body.appendChild(renderer.domElement);
 
     const skyFill = new THREE.HemisphereLight(0xfff9ef, 0x7ec850, 1.35);

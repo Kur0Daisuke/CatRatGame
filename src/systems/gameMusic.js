@@ -22,9 +22,10 @@ function lerp(a, b, t) {
 }
 
 function makeLoopingAudio(url) {
-    const el = new Audio(url);
+    const el = new Audio();
     el.loop = true;
-    el.preload = 'auto';
+    el.preload = 'none';
+    el.src = url;
     el.preservesPitch = true;
     return el;
 }
@@ -242,7 +243,7 @@ export function createGameMusic() {
     }
 
     function updateChaseState(dog, dogCatch, delta) {
-        const hunting = dog?.state === 'hunt';
+        const hunting = dog?.chasing;
         const catchActive = dogCatch?.isActive?.() ?? false;
 
         if (hunting) {
@@ -340,7 +341,9 @@ export function createGameMusic() {
                 sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
                 delta
             );
-            rampBgRate(bgTempo(player), delta);
+            const enraged = dog?.tier === 4;
+            rampBgRate(bgTempo(player) * (enraged ? 1.12 : 1), delta);
+            rampRate(chaseEl, enraged ? 1.13 : 1, delta);
 
             if (chaseOn) {
                 playIfPaused(chaseEl);

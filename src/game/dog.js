@@ -8,11 +8,11 @@ import {
 } from '../core/collision.js';
 import { PLAY_RADIUS } from '../core/worldBounds.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
-import { isPointInVisionConeFromYaw } from './ratVision.js';
+import { aggression, committed, hear, pursue, pursuing, resetPursuit } from './dogPursuit.js';
+import { createDogFeedback, prepareDogExpressions, poseDog } from './dogFeedback.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import {
     DOG_ACK,
-    DOG_CHASE,
     DOG_ESCAPE,
     DOG_GREET,
     DOG_LOST,
@@ -24,24 +24,14 @@ import { gameSfx } from '../systems/gameSfx.js';
 const MODEL_URL = '/models/shiba_inu.glb';
 const TARGET_HEIGHT = 0.95;
 const WANDER_SPEED = 1.45;
-const HUNT_SPEED = 3.2;
 const CATCH_RADIUS = 1.2;
 const GREET_RANGE = 2.45;
-const VISION_RANGE = 7.4;
-const VISION_HALF_DEG = 68;
-/** Tight circles still get spotted, the way a rat notices something on its tail. */
-const PROXIMITY = 2.8;
-
-/**
- * Shiba that wanders until a scout reports the cat, then runs to that exact spot.
- * Spawned on the far rim of the yard from the cat.
- */
 export class Dog {
     constructor(scene, catX, catZ) {
         this.scene = scene;
         this.container = new THREE.Group();
         this.container.name = 'shiba';
-        const spawn = farSideFrom(catX, catZ);
+        const spawn = patrolStart(catX, catZ);
         this.container.position.set(spawn.x, 0, spawn.z);
         this.scene.add(this.container);
 
@@ -54,6 +44,8 @@ export class Dog {
         this.seeingCat = false;
         this.speech = new SpeechBubble(this.container, { y: 1.15, color: '#f3d2a4', voice: 'dog' });
 
+        this.feedback = createDogFeedback(this.container);
+        resetPursuit(this);
         this.state = 'wander';
         this.wanderX = spawn.x;
         this.wanderZ = spawn.z;
@@ -63,13 +55,12 @@ export class Dog {
         this.huntPoint = new THREE.Vector3();
         this.hasHuntPoint = false;
         this.huntAfterStun = false;
-        this.barkCooldown = 2;
         this.onHuntStart = null;
 
         this.greetRat = null;
         this.greetLeft = 0;
         this.greetCooldown = 1.5;
-        this.greetMemory = new Map();
+        this.greetMemory = new WeakMap();
 
         this.stunTimer = 0;
         this.stunEntry = 0;
@@ -104,6 +95,7 @@ export class Dog {
                     this.modelHeight = fitted.max.y - fitted.min.y;
                     model.position.y = this.footY;
                     this.speech.setHeight(this.footY + this.modelHeight + 0.18);
+                    this.expressions = prepareDogExpressions(model);
                     this.model = model;
                     this.container.add(model);
                     resolve();
@@ -121,8 +113,41 @@ export class Dog {
         this.speech.say(text);
     }
 
+    get chasing() { return pursuing(this.state); }
+
+    hear(cat, action) { hear(this, cat, action); }
+
+    cue(name) {
+        if (name === 'dust' || name === 'skid') this.onDust?.(this.container.position);
+        if (name !== 'dust') gameSfx.dogCue(name, this.container.position);
+    }
+
+    stopBark() { gameSfx.stopChaseBark(); }
+
+    loseTrail() {
+        this.stopBark();
+        this.clearHunt();
+        this.state = 'wander';
+        this.idleLeft = 0.35;
+        this.pickWander();
+        this.speech.say(pickLine(DOG_LOST), 1.6, { voice: false });
+        this.cue('whine');
+    }
+
+    setProgress(mode, catches, marks) {
+        const tier = aggression(mode, catches, marks, this.escapes);
+        if (tier === 4 && this.tier < 4) {
+            this.cue('rage');
+            this.idleLeft = 0;
+            if (this.state === 'greet') this.endGreet();
+        }
+        this.tier = tier;
+    }
+
     receiveCatReport(catPos) {
-        if (!catPos) return;
+        if (!catPos || committed(this.state) || this.seeingCat) return;
+        this.inspectTarget = false;
+        this.giveUpAt = this.worldTime + 22;
         this.huntPoint.set(catPos.x, 0, catPos.z);
         this.hasHuntPoint = true;
         if (this.state === 'stunned' || this.state === 'recover' || this.state === 'caught') {
@@ -139,8 +164,8 @@ export class Dog {
         this.greetRat = null;
         this.huntAfterStun = false;
         if (starting) {
-            this.say(pickLine(fromReport ? DOG_ACK : DOG_CHASE));
-            this.barkCooldown = 2.6;
+            if (fromReport) this.say(pickLine(DOG_ACK));
+            else this.speech.hide();
             gameSfx.startChaseBark(this.container.position);
             this.onHuntStart?.();
         }
@@ -150,9 +175,9 @@ export class Dog {
         this.huntPoint.set(catPos.x, 0, catPos.z);
         this.hasHuntPoint = true;
         this.huntAfterStun = false;
+        this.giveUpAt = this.worldTime + 6;
         this.state = 'hunt';
         this.greetRat = null;
-        this.barkCooldown = 1.6;
         gameSfx.startChaseBark(this.container.position);
     }
 
@@ -160,14 +185,23 @@ export class Dog {
         this.hasHuntPoint = false;
         this.huntAfterStun = false;
         this.seeingCat = false;
+        this.lastSeen = null;
+        this.inspectTarget = this.bushDash = false;
+        this.noise = null;
+        this.trail.clear();
     }
 
     resetFar(catX, catZ) {
-        const spawn = farSideFrom(catX, catZ);
+        const spawn = patrolStart(catX, catZ);
         this.container.position.set(spawn.x, 0, spawn.z);
-        this.headingYaw = Math.atan2(-spawn.x, -spawn.z);
+        this.headingYaw = Math.atan2(catX - spawn.x, catZ - spawn.z);
         gameSfx.stopChaseBark();
         this.clearHunt();
+        resetPursuit(this);
+        this.feedback.hide();
+        this.speech.hide();
+        this.greetMemory = new WeakMap();
+        this.greetCooldown = 1.5;
         this.state = 'wander';
         this.idleLeft = 0.4;
         this.stunTimer = 0;
@@ -178,11 +212,16 @@ export class Dog {
         this.greetLeft = 0;
         this.playTime = 0;
         this.resetPose();
-        this.pickWander();
+        // Cross the garden early, without tracking the cat after it lands.
+        this.wanderX = catX + (Math.random() - 0.5) * 12;
+        this.wanderZ = catZ + (Math.random() - 0.5) * 12;
         applyTerrainPose(this.container, this.headingYaw, 0);
     }
 
-    stun(seconds = 5) {
+    stun(seconds = 3) {
+        this.stopBark();
+        this.lastSeen = null;
+        this.seeingCat = false;
         this.state = 'stunned';
         this.stunTimer = seconds;
         this.stunEntry = 0;
@@ -218,7 +257,11 @@ export class Dog {
         if (this.catchImmunity > 0) this.catchImmunity = Math.max(0, this.catchImmunity - delta);
         if (this.greetCooldown > 0) this.greetCooldown = Math.max(0, this.greetCooldown - delta);
 
-        this.sensePlayer(player);
+        if (!player?.isDeployed || player.invisible || player.isAbducted) {
+            this.trail.clear();
+            this.huntAfterStun = false;
+            this.noise = null;
+        }
 
         let moving = false;
 
@@ -245,15 +288,20 @@ export class Dog {
                     this.idleLeft = 0.5;
                 }
             }
-        } else if (this.state === 'greet') {
-            this.updateGreet(delta);
-        } else if (this.state === 'hunt') {
-            moving = this.updateHunt(delta, player);
         } else {
-            moving = this.updateWander(delta, rats);
+            const movement = pursue(this, player, rats, delta);
+            if (movement !== null) moving = movement;
+            else if (this.state === 'greet') this.updateGreet(delta);
+            else moving = this.updateWander(delta, rats);
         }
 
+        if (this.tier === 4 && this.chasing && this.worldTime >= this.nextBreath) {
+            this.nextBreath = this.worldTime + 0.72;
+            this.cue('pant');
+        }
+        this.feedback.update(this, player);
         if (this.model && this.state !== 'stunned' && this.state !== 'recover') {
+            this.model.scale.y = this.model.scale.x;
             const playful = this.state === 'wander' || this.state === 'greet';
             if (playful) this.applyPlayBounce(moving, delta);
             else {
@@ -262,7 +310,8 @@ export class Dog {
             }
         }
 
-        this.separateFromRats(rats);
+        if (this.model) poseDog(this);
+        if (this.state !== 'dash' && this.state !== 'slide') this.separateFromRats(rats);
         applyTerrainPose(this.container, this.headingYaw, 0, delta);
     }
 
@@ -272,48 +321,14 @@ export class Dog {
             this.tryGreet(rats);
             return false;
         }
-        const left = this.moveToward(this.wanderX, this.wanderZ, WANDER_SPEED, delta);
+        const left = this.moveToward(this.wanderX, this.wanderZ, WANDER_SPEED + this.tier * 0.23, delta);
         if (left <= 0.4) {
-            this.idleLeft = 0.8 + Math.random() * 1.7;
+            this.idleLeft = (0.8 + Math.random() * 1.7) / (1 + this.tier * 0.65);
             this.pickWander();
             return false;
         }
         this.tryGreet(rats);
         return true;
-    }
-
-    sensePlayer(player) {
-        this.seeingCat = false;
-        if (!player?.isDeployed || !player.container) return;
-        if (player.invisible) {
-            this.hasHuntPoint = false;
-            this.huntAfterStun = false;
-            if (this.state === 'hunt') {
-                this.state = 'wander';
-                gameSfx.stopChaseBark();
-                this.idleLeft = 0.35;
-                this.say(pickLine(DOG_LOST));
-            }
-            return;
-        }
-        if (this.state === 'stunned' || this.state === 'recover' || this.state === 'caught') return;
-        if (player.bushCoverActive) return;
-
-        const cat = player.container.position;
-        const dist = distanceXZ(this.container.position, cat);
-        const inCone = isPointInVisionConeFromYaw(
-            this.container.position,
-            this.headingYaw,
-            cat,
-            VISION_RANGE,
-            VISION_HALF_DEG
-        );
-        if (!inCone && dist > PROXIMITY) return;
-
-        this.seeingCat = true;
-        this.huntPoint.set(cat.x, 0, cat.z);
-        this.hasHuntPoint = true;
-        if (this.state !== 'hunt') this.beginHunt();
     }
 
     applyPlayBounce(moving, delta) {
@@ -325,33 +340,6 @@ export class Dog {
         this.model.position.y = this.footY + hop * (moving ? 0.22 : 0.09);
         this.model.rotation.z = wave * (moving ? 0.2 : 0.1);
         this.model.rotation.x = moving ? -Math.max(0, wave) * 0.26 : hop * 0.06;
-    }
-
-    updateHunt(delta, player) {
-        if (!this.hasHuntPoint) {
-            this.state = 'wander';
-            return false;
-        }
-        if (this.seeingCat && player?.container) {
-            this.huntPoint.set(player.container.position.x, 0, player.container.position.z);
-        }
-        const left = this.moveToward(this.huntPoint.x, this.huntPoint.z, HUNT_SPEED, delta);
-        this.barkCooldown -= delta;
-        if (this.barkCooldown <= 0) {
-            this.say(pickLine(DOG_CHASE));
-            this.barkCooldown = 3.4 + Math.random() * 2;
-        }
-        const catDist = distanceXZ(this.container.position, player?.container?.position);
-        const catNear = player?.isDeployed && catDist <= this.catchRadius + 0.35;
-        if (left < 0.8 && !catNear) {
-            this.hasHuntPoint = false;
-            this.state = 'wander';
-            gameSfx.stopChaseBark();
-            this.idleLeft = 0.35;
-            this.say(pickLine(DOG_LOST));
-            return false;
-        }
-        return left >= 0.2;
     }
 
     updateGreet(delta) {
@@ -370,7 +358,7 @@ export class Dog {
     }
 
     tryGreet(rats) {
-        if (this.greetCooldown > 0 || this.state !== 'wander') return;
+        if (this.tier >= 2 || this.greetCooldown > 0 || this.state !== 'wander') return;
         let best = null;
         let bestDist = GREET_RANGE;
         for (const rat of rats) {
@@ -402,7 +390,7 @@ export class Dog {
 
     endGreet() {
         this.greetRat = null;
-        this.greetCooldown = 1.6;
+        this.greetCooldown = 1.6 + this.tier * 3;
         if (this.state === 'greet') {
             this.state = 'wander';
             this.idleLeft = 0.25;
@@ -461,20 +449,17 @@ export class Dog {
 
     resetPose() {
         if (!this.model) return;
+        this.model.scale.y = this.model.scale.x;
         this.model.rotation.x = 0;
         this.model.rotation.z = 0;
         this.model.position.y = this.footY;
     }
 }
 
-function farSideFrom(catX, catZ) {
-    const limit = PLAY_RADIUS - 3.4;
-    let dx = -catX;
-    let dz = -catZ;
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len;
-    dz /= len;
-    return { x: dx * limit, z: dz * limit };
+function patrolStart(catX, catZ) {
+    const angle = Math.atan2(-catZ, -catX) + (Math.random() - 0.5) * 2.4;
+    const range = 21 + Math.random() * 5;
+    return { x: catX + Math.cos(angle) * range, z: catZ + Math.sin(angle) * range };
 }
 
 function distanceXZ(a, b) {

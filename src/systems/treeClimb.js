@@ -248,6 +248,7 @@ export class TreeClimbSystem {
                 this.player.isLocked = false;
                 applyTerrainPose(this.player.container, this.climbHeading, 0);
                 this.reset();
+                this.onLand?.();
             }
         }
     }

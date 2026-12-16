@@ -348,6 +348,58 @@ export function createGameSfx() {
             playNamed('stun');
         },
 
+        dogCue(name, worldPos) {
+            if (!ctx || !masterGain || !audioSettings.soundEnabled) return;
+            const rage = name === 'rage';
+            if (!rage && distXZ(worldPos) > DOG_NEAR.maxDistance) return;
+            if (name === 'alarm') {
+                const bark = playBuffer(buffers.get('bark'), 0.75, 0, 0.82, BARK_NEAR, worldPos);
+                bark?.source.stop(ctx.currentTime + 0.75);
+                return;
+            }
+            const out = rage ? masterGain : makePanner(DOG_NEAR, worldPos);
+            if (!rage) out.connect(masterGain);
+            const growl = rage || name === 'growl';
+            const vocal = growl || name === 'listen' || name === 'whine';
+            const duration = rage ? 1.2 : growl ? 0.52 : name === 'whine' ? 0.48 : name === 'skid' ? 0.36 : 0.19;
+            const t = ctx.currentTime;
+            const envelope = ctx.createGain();
+            const filter = ctx.createBiquadFilter();
+            filter.type = vocal ? 'lowpass' : 'bandpass';
+            filter.frequency.value = growl ? 440 : name === 'skid' ? 620 : 1850;
+            filter.Q.value = 1;
+            filter.connect(envelope).connect(out);
+            envelope.gain.setValueAtTime(0.0001, t);
+            envelope.gain.linearRampToValueAtTime(vocal ? 0.14 : 0.32, t + 0.035);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+            if (vocal) {
+                const tone = ctx.createOscillator();
+                tone.type = growl ? 'sawtooth' : 'triangle';
+                tone.frequency.setValueAtTime(growl ? 99 : 460, t);
+                tone.frequency.exponentialRampToValueAtTime(growl ? 62 : name === 'listen' ? 740 : 245, t + duration);
+                if (growl) {
+                    const flutter = ctx.createOscillator();
+                    const depth = ctx.createGain();
+                    flutter.frequency.value = 24;
+                    depth.gain.value = 15;
+                    flutter.connect(depth).connect(tone.frequency);
+                    flutter.start(t);
+                    flutter.stop(t + duration);
+                }
+                tone.connect(filter);
+                tone.start(t);
+                tone.stop(t + duration);
+            } else {
+                const noise = ctx.createBufferSource();
+                noise.buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
+                const samples = noise.buffer.getChannelData(0);
+                for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+                if (name === 'pant') filter.frequency.value = 950;
+                noise.connect(filter);
+                noise.start(t);
+            }
+        },
+
         playDogStun(worldPos) {
             playNamed('dog_stun', DOG_NEAR, worldPos);
         },
@@ -360,6 +412,26 @@ export function createGameSfx() {
             const vol = Math.min(0.95, VOLUMES.skill_hit + (n - 1) * 0.13);
             const rate = Math.min(1.38, 0.9 + (n - 1) * 0.09);
             playBuffer(buffer, vol, 0, rate);
+        },
+
+        playScoutWhistle(worldPos) {
+            if (!ctx || !masterGain || !audioSettings.soundEnabled || distXZ(worldPos) > RAT_NEAR.maxDistance) return;
+            const panner = makePanner(RAT_NEAR, worldPos);
+            panner.connect(masterGain);
+            // Two rising notes distinguish a completed report from a squeak.
+            for (const [offset, pitch] of [[0, 1180], [0.16, 1460]]) {
+                const start = ctx.currentTime + offset;
+                const tone = ctx.createOscillator();
+                const gain = ctx.createGain();
+                tone.frequency.setValueAtTime(pitch, start);
+                tone.frequency.exponentialRampToValueAtTime(pitch * 1.18, start + 0.11);
+                gain.gain.setValueAtTime(0, start);
+                gain.gain.linearRampToValueAtTime(0.09, start + 0.012);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
+                tone.connect(gain).connect(panner);
+                tone.start(start);
+                tone.stop(start + 0.15);
+            }
         },
 
         playRatSqueak(worldPos) {

@@ -1,3 +1,4 @@
+import { canGrab } from '../game/dogPursuit.js';
 import * as THREE from 'three';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
 import {
@@ -63,10 +64,6 @@ export class DogCatchSystem {
         this.catSpeech = desktopCat
             ? createCatCornerSpeech(player)
             : new SpeechBubble(player.container, { y: 0.95, color: '#f7f1e4', voice: 'cat' });
-        dog.onHuntStart = () => {
-            if (!player.isDeployed) return;
-            this.catSpeech.say('Oh no, the dog found me!');
-        };
 
         this.buildUI();
         this.bindInput();
@@ -153,10 +150,7 @@ export class DogCatchSystem {
         const dog = this.dog;
         const player = this.player;
         if (!dog || !player?.isDeployed || !player.container) return false;
-        if (dog.state === 'stunned' || dog.state === 'recover' || dog.state === 'caught') return false;
-        if (dog.catchImmunity > 0) return false;
-        if (player.isStunned || player.isRecovering || player.isLocked || player.leapActive) return false;
-        if (player.invisible) return false;
+        if (!canGrab(dog, player)) return false;
         if (this.isPounceActive()) return false;
         const dx = player.container.position.x - dog.container.position.x;
         const dz = player.container.position.z - dog.container.position.z;
@@ -173,6 +167,8 @@ export class DogCatchSystem {
         this.player.walkDirectionX = 0;
         this.player.walkDirectionZ = 0;
         this.dog.state = 'caught';
+        this.dog.stopBark();
+        this.dog.feedback.hide();
         this.dog.say(pickLine(DOG_CAUGHT));
         this.catSpeech.say(pickLine(CAT_CAUGHT));
         if (document.pointerLockElement) document.exitPointerLock();
@@ -259,8 +255,9 @@ export class DogCatchSystem {
             this.knockCatFree();
             this.onCatFreed?.();
             this.dog.clearHunt();
-            this.dog.catchImmunity = 1.15;
-            this.dog.stun(5);
+            this.dog.catchImmunity = 2;
+            this.dog.escapes++;
+            this.dog.stun(3);
             this.catSpeech.say(pickLine(CAT_ESCAPE));
             this.showToast('Slipped free — dog stunned', 'success');
         } else {

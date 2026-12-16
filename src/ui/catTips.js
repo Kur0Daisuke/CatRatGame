@@ -114,22 +114,22 @@ function tutorialLine(id) {
         return `Hold ${keys.sneak} and sneak in. Wait till the bar fills, then ${keys.pounce}. Hit ${keys.skill} in the green zone.`;
     }
     if (id === 'tree') {
-        return `Press ${keys.climb} at a trunk to climb. From up top, look out for where the rats are.`;
+        return `Press ${keys.climb} at a trunk to climb. Up there, the dog loses your scent.`;
     }
     if (id === 'dumb') {
-        return 'Plain rat. Poor eyes, slow to notice. One easy skill check and it is yours.';
+        return 'Dumb rats sometimes play clueless. Track the sideways dodge or sneak up from behind.';
     }
     if (id === 'scout') {
-        return 'Scout rat. Sharp eyes, and it warns the others. Sneak, or the whole yard hears.';
+        return 'Red whistle? Pin the scout or hide before it calls the dog!';
     }
     if (id === 'pouncer') {
-        return 'Pouncer. It jumps at you. If that jump misses, the pounce button comes up — catch it then.';
+        return 'Dodge the pouncer, then aim where it sidesteps. You can catch it before it circles again.';
     }
     if (id === 'pouncer-hide') {
-        return 'Only three pouncers chase at once. The rest walk a slow rat to safety. Punish the one that misses.';
+        return 'Pouncers can flank you. After a stun you have 1.5 seconds to slip away.';
     }
     if (id === 'pond') {
-        return 'Stamina is low. Walk into a pond and drink. Standing in the water fills it back up.';
+        return 'Walk into water to refill stamina and wash away your scent.';
     }
     return '';
 }
