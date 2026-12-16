@@ -14,6 +14,7 @@ import { achievementSummary, onAchievementsChange, renderAchievementsHtml } from
 import { RATS_TO_WIN } from '../systems/huntSession.js';
 import { isZenUnlocked } from '../game/zenRules.js';
 import { applyEquippedHat } from '../game/catHats.js';
+import { bindPlaytestForm, playtestSheetHtml } from './playtestForm.js';
 import {
     HATS,
     coatLockedCopy,
@@ -26,7 +27,7 @@ import {
     unlockHat
 } from '../game/wardrobe.js';
 
-const POPUPS = ['leaderboard', 'achievements', 'settings', 'customize'];
+const POPUPS = ['leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
 
 export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
@@ -67,6 +68,11 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         <section class="menu-stage">
             <div class="cat-preview" aria-label="Selected cat"></div>
         </section>
+        <button type="button" class="menu-feedback" data-menu="feedback" aria-label="Playtest feedback">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M6 3.5h9.2L19 7.2V20.5H6V3.5zm8.2 1.2V8H18v11.3H7.2V4.7h7zM8.6 11h6.8v1.2H8.6V11zm0 2.8h6.8v1.2H8.6v-1.2zm0 2.8h4.4V18H8.6v-1.4z"/>
+            </svg>
+        </button>
         <div class="menu-popup" hidden data-popup="leaderboard">
             <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-leaderboard-title">
                 <button type="button" class="wood-close" data-close aria-label="Close">×</button>
@@ -153,6 +159,9 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
                 </div>
             </div>
         </div>
+        <div class="menu-popup" hidden data-popup="feedback">
+            ${playtestSheetHtml()}
+        </div>
     `;
     document.body.appendChild(root);
     const menuSettingsTabs = bindSettingsTabs(root.querySelector('[data-popup="settings"]'));
@@ -166,6 +175,11 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     const swatches = [...root.querySelectorAll('.cat-option[data-cat]')];
     const hatButtons = [...root.querySelectorAll('.cat-option[data-hat]')];
     const menuItems = [...root.querySelectorAll('.menu-item')];
+    const playtest = bindPlaytestForm(root);
+    root.querySelector('.menu-feedback')?.addEventListener('click', () => {
+        playtest?.showPage(1);
+        openPopup('feedback');
+    });
     const soundToggle = root.querySelector('#menu-sound-toggle');
     const musicSlider = root.querySelector('#menu-music-volume');
     const sfxSlider = root.querySelector('#menu-sfx-volume');
@@ -454,7 +468,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
                 closePopups();
                 return;
             }
-            const board = root.querySelector('.menu-popup:not([hidden]) .wood-board');
+            const board = root.querySelector('.menu-popup:not([hidden]) .wood-board, .menu-popup:not([hidden]) .playtest-sheet');
             if (board) navigateDialog(board, pad, delta, repeatMenuY, repeatMenuX);
             return;
         }
@@ -612,7 +626,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
             if (!popup) return;
             popup.hidden = id !== name;
         });
-        const dialog = root.querySelector(`[data-popup="${name}"] .wood-board`);
+        const dialog = root.querySelector(`[data-popup="${name}"] .wood-board, [data-popup="${name}"] .playtest-sheet`);
         dialog?.querySelector('.wood-close')?.focus();
         if (name === 'customize') placeCustomize();
         if (name === 'leaderboard') void refreshHighScores();
