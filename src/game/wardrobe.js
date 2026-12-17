@@ -12,7 +12,9 @@ export const COAT_MILESTONES = [
 
 /** Coats earned by a specific feat, not the achievement count. */
 export const SPECIAL_COATS = [
-    { id: 'green', label: 'Green', how: 'Slip out of a UFO beam during Zen at night.' }
+    { id: 'green', label: 'Alien Green', how: 'Overload all three Harvester cores.' },
+    { id: 'nebula', label: 'Nebula', how: 'Defeat the Harvester with Alien Green unlocked.' },
+    { id: 'comet', label: 'Comet', how: 'Defeat the Harvester with Nebula unlocked.' }
 ];
 
 export const HATS = [

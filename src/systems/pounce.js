@@ -228,6 +228,7 @@ export class PounceSystem {
     }
 
     tryStart() {
+        if (this.player.empLeft || this.player.jumpLeft) return;
         if (!this.player.isDeployed || this.player.isTreePerched || this.player.isTreeClimbing) return;
         if (this.player.isStunned || this.player.isRecovering || this.player.isLocked) return;
         const rat = this.findPounceableRat();
@@ -247,7 +248,7 @@ export class PounceSystem {
         };
         this.hidePrompt();
         interruptRatConversation(rat);
-        onCatAttacksRat(rat, this.player.container.position, this.rats);
+        if (!this.player.harvesterActive) onCatAttacksRat(rat, this.player.container.position, this.rats);
         rat.beginPin();
         rat.markAlerted?.(5);
         gameSfx.playJump();
@@ -500,7 +501,7 @@ export class PounceSystem {
         this.player.pounceAimRat = null;
         this.player.pounceAimCharge = 0;
 
-        if (this.isActive() || this.player.isStunned || this.player.isRecovering || this.player.isLocked) {
+        if (this.isActive() || this.player.empLeft || this.player.jumpLeft || this.player.isStunned || this.player.isRecovering || this.player.isLocked) {
             this.hidePrompt();
             this.promptCharge = 0;
             this.promptTarget = null;

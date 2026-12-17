@@ -10,19 +10,28 @@ export function prepareDogExpressions(model) {
         const geo = mesh.geometry;
         const p = geo.attributes.position;
         const tilt = new Float32Array(p.count * 3);
+        const point = new Float32Array(p.count * 3);
         const sniff = new Float32Array(p.count * 3);
         for (let i = 0; i < p.count; i++) {
             const x = p.getX(i), front = -p.getY(i), h = p.getZ(i);
             const weight = THREE.MathUtils.smoothstep(front, 0.10, 0.54) * THREE.MathUtils.smoothstep(h, -0.18, 0.27);
             const ear = THREE.MathUtils.smoothstep(h, 0.70, 0.96);
             const j = i * 3;
+            // Rotate the right foreleg forward around its shoulder. The chest
+            // blends into the pose while the other three paws stay grounded.
+            const paw = THREE.MathUtils.smoothstep(x, -0.08, 0) *
+                THREE.MathUtils.smoothstep(front, 0.05, 0.14) *
+                (1 - THREE.MathUtils.smoothstep(h, -0.45, -0.13));
+            const reach = front - 0.27, drop = h + 0.24;
+            point[j + 1] = (reach + drop) * paw;
+            point[j + 2] = (reach - drop) * paw;
             tilt[j] = -0.28 * (h - 0.35) * weight;
             tilt[j + 2] = (0.28 * x + 0.08 * ear) * weight;
             sniff[j + 1] = (0.16 * (front - 0.25) - 0.5 * (h - 0.26)) * weight;
             sniff[j + 2] = -(0.18 + 0.55 * (front - 0.25) + 0.14 * (h - 0.26)) * weight;
         }
         geo.morphTargetsRelative = true;
-        geo.morphAttributes.position = [new THREE.BufferAttribute(tilt, 3), new THREE.BufferAttribute(sniff, 3)];
+        geo.morphAttributes.position = [new THREE.BufferAttribute(tilt, 3), new THREE.BufferAttribute(sniff, 3), new THREE.BufferAttribute(point, 3)];
         mesh.updateMorphTargets();
         parts.push(mesh);
     });

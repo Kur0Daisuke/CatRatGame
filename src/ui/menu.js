@@ -122,6 +122,11 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
                 <div class="settings-pane about-copy" data-settings-pane="about" hidden>
                     <p>GatoRato is a stealth hunt in a backyard garden. Catch ${RATS_TO_WIN} of the 50 rats before the dog spends your nine lives. You drop in from the sky. After that, it is paws, patience, and a little chaos.</p>
                     <p>This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
+                    <h3>Zen</h3>
+                    <p>Every 10 rats you catch restores one missing heart, up to nine. All rat types count equally.</p>
+                    <h3>The Harvester</h3>
+                    <p>In Zen, eleven rats need 20 seconds to summon the UFO. Catch the scout in the center to stop them. Sometimes the rats summon you, or another dog. As many as three dogs can share the yard.</p>
+                    <p>In Zen, amber rings mark heavy objects. Lure the UFO over one and escape its beam. Three overloaded cores drive it away. Stand still for green scans and jump over blue pulses with the skill check button.</p>
                     <h3>Credits</h3>
                     <ul>
                         <li>Cat, rat, Shiba Inu, tree, flower, and bush models — glTF assets used in the garden</li>

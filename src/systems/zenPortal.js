@@ -4,14 +4,13 @@ import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { bindLabel, getBind } from '../core/keybinds.js';
 import { usingGamepad } from '../core/gamepad.js';
-import { createSoftPointsMaterial } from './softParticleTexture.js';
+import { createZenPool } from './zenPool.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import { gameSfx } from './gameSfx.js';
 import { isZenUnlocked, shouldOfferPortal, unlockZen } from '../game/zenRules.js';
 import { unlockHat } from '../game/wardrobe.js';
 
 const ENTER_RANGE = 1.7;
-const PARTICLE_COUNT = 56;
 
 const VISITOR_COATS = {
     blue: '/models/cat-blue.glb',
@@ -42,15 +41,25 @@ function portalForced() {
     return new URLSearchParams(window.location.search).has('portal');
 }
 
-function pickSpot() {
-    for (let i = 0; i < 16; i++) {
+function pickSpot(isClear) {
+    let best = {x:YARD_CENTER_X-10, z:YARD_CENTER_Z+4};
+    let slope = Infinity;
+    for (let i = 0; i < 96; i++) {
         const angle = Math.random() * Math.PI * 2;
         const dist = 9 + Math.random() * 12;
         const x = YARD_CENTER_X + Math.cos(angle) * dist;
         const z = YARD_CENTER_Z + Math.sin(angle) * dist;
-        if (Math.hypot(x, z) < PLAY_RADIUS - 6) return { x, z };
+        if (Math.hypot(x, z) >= PLAY_RADIUS - 6 || !isClear({x,z})) continue;
+        const y = sampleTerrainHeight(x,z);
+        let variation = 0;
+        for (let k = 0; k < 8; k++) {
+            const a = k*Math.PI/4;
+            variation = Math.max(variation, Math.abs(sampleTerrainHeight(x+Math.sin(a),z+Math.cos(a))-y));
+        }
+        if (variation < slope) { best = {x,z}; slope = variation; }
+        if (variation < 0.045) break;
     }
-    return { x: YARD_CENTER_X - 10, z: YARD_CENTER_Z + 4 };
+    return best;
 }
 
 function loadCoat(url) {
@@ -93,7 +102,7 @@ function cloneVisitor(template) {
     return model;
 }
 
-export function createZenPortal({ scene, player, camera, getDogPosition, canInteract, onBegin, onEnd }) {
+export function createZenPortal({ scene, player, camera, isClear, getDogPosition, canInteract, onBegin, onEnd }) {
     const coats = {
         blue: loadCoat(VISITOR_COATS.blue).catch((error) => {
             console.error('Could not load the portal cat:', error);
@@ -106,64 +115,9 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
     root.visible = false;
     scene.add(root);
 
-    const ringMat = new THREE.MeshStandardMaterial({
-        color: 0xc9b6ff,
-        emissive: 0x6a48d8,
-        emissiveIntensity: 1.35,
-        roughness: 0.28,
-        metalness: 0.15
-    });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.055, 14, 48), ringMat);
-    const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(1.08, 0.02, 10, 40),
-        new THREE.MeshBasicMaterial({ color: 0xe7dcff, transparent: true, opacity: 0.85 })
-    );
-    const disc = new THREE.Mesh(
-        new THREE.CircleGeometry(0.84, 40),
-        new THREE.MeshBasicMaterial({
-            color: 0x7a5cff,
-            transparent: true,
-            opacity: 0.55,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-        })
-    );
-    const glow = new THREE.Mesh(
-        new THREE.CircleGeometry(1.45, 40),
-        new THREE.MeshBasicMaterial({
-            color: 0xcbb6ff,
-            transparent: true,
-            opacity: 0.34,
-            side: THREE.DoubleSide,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending
-        })
-    );
-    glow.position.z = -0.01;
-    disc.position.z = 0.01;
-    ring.position.z = 0.02;
-    halo.position.z = 0.035;
-    const ringPivot = new THREE.Group();
-    ringPivot.rotation.x = -Math.PI / 2;
-    ringPivot.position.y = 0.06;
-    ringPivot.add(glow, disc, ring, halo);
-    root.add(ringPivot);
-
-    const motePositions = new Float32Array(PARTICLE_COUNT * 3);
-    const moteGeo = new THREE.BufferGeometry();
-    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-    const motes = new THREE.Points(moteGeo, createSoftPointsMaterial({
-        color: new THREE.Color(0xefe6ff),
-        size: 0.16,
-        opacity: 0.9,
-        blending: THREE.AdditiveBlending
-    }));
-    root.add(motes);
-
-    const light = new THREE.PointLight(0xb794ff, 0, 7, 2);
-    light.position.y = 0.45;
-    root.add(light);
+    root.name = 'Zen pool';
+    const pool = createZenPool(root);
+    const { light } = pool;
 
     const visitorAnchor = new THREE.Group();
     visitorAnchor.visible = false;
@@ -195,7 +149,6 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
     const lookDesired = new THREE.Vector3();
     const look = new THREE.Vector3();
     const side = new THREE.Vector3();
-    const moteSpin = new Float32Array(PARTICLE_COUNT);
 
     let placed = false;
     let used = false;
@@ -209,7 +162,6 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
     let visitorToken = 0;
     const spot = { x: 0, z: 0 };
 
-    for (let i = 0; i < PARTICLE_COUNT; i++) moteSpin[i] = Math.random() * Math.PI * 2;
 
     function promptKeyLabel() {
         if (usingGamepad()) return 'Y';
@@ -237,7 +189,7 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
         if (document.body.dataset.door === 'open') delete document.body.dataset.door;
     }
 
-    function place(at = pickSpot()) {
+    function place(at = pickSpot(isClear)) {
         used = false;
         running = false;
         placed = true;
@@ -247,13 +199,10 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
         root.position.set(spot.x, ground, spot.z);
         root.visible = true;
         root.scale.setScalar(1);
-        ringPivot.scale.setScalar(1);
-        disc.material.opacity = 0.55;
-        glow.material.opacity = 0.34;
+        pool.update(spin);
         const dx = YARD_CENTER_X - spot.x;
         const dz = YARD_CENTER_Z - spot.z;
         portalYaw = Math.atan2(dx, dz);
-        light.intensity = 2.4;
         clearVisitor();
         document.body.dataset.door = 'open';
     }
@@ -487,12 +436,7 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
         if (spec.id === 'close') {
             const s = 1 - eased;
             root.scale.setScalar(Math.max(0.04, s));
-            disc.material.opacity = 0.55 * s;
-            glow.material.opacity = 0.34 * s;
-            light.intensity = 2.4 * s;
-        } else {
-            const pulse = 1 + Math.sin(spin * 3.2) * 0.035;
-            ringPivot.scale.setScalar(spec.id === 'establish' ? THREE.MathUtils.lerp(1, 1.12, eased) : pulse);
+            pool.update(spin,s);
         }
     }
 
@@ -525,27 +469,7 @@ export function createZenPortal({ scene, player, camera, getDogPosition, canInte
 
     function update(delta) {
         spin += delta;
-        if (placed && root.visible) {
-            ring.rotation.z = spin * 0.85;
-            halo.rotation.z = -spin * 1.35;
-            const attr = moteGeo.getAttribute('position');
-            for (let i = 0; i < PARTICLE_COUNT; i++) {
-                const lane = i % 3;
-                const speed = (0.7 + lane * 0.45) * (i % 2 === 0 ? 1 : -1);
-                const a = moteSpin[i] + spin * speed;
-                const radius = 0.22 + lane * 0.28 + (i % 5) * 0.035;
-                const y = 0.08 + Math.sin(spin * 2.4 + moteSpin[i]) * 0.045 + lane * 0.03;
-                attr.setXYZ(i, Math.cos(a) * radius, y, Math.sin(a) * radius);
-            }
-            attr.needsUpdate = true;
-            if (!running) {
-                const pulse = 0.5 + Math.sin(spin * 2.6) * 0.12;
-                disc.material.opacity = pulse;
-                glow.material.opacity = 0.26 + Math.sin(spin * 1.7) * 0.1;
-                light.intensity = 2.1 + Math.sin(spin * 3.1) * 0.55;
-                ringMat.emissiveIntensity = 1.15 + Math.sin(spin * 2.2) * 0.4;
-            }
-        }
+        if (placed && root.visible) pool.update(spin);
 
         if (running) {
             skipArmed += delta;

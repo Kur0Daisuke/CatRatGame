@@ -66,7 +66,7 @@ export default defineConfig({
                 navigateFallback: '/index.html',
                 maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
                 globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,mp3,webmanifest,woff2}'],
-                globIgnores: ['**/models/**', '**/*.glb', 'assets/{Bg,Bg_Night,Chase,Menu,Sugar_High_Pursuit}-*.mp3'],
+                globIgnores: ['**/models/**', '**/*.glb', 'assets/{Bg,Bg_Night,Chase,Menu,Sugar_High_Pursuit,UFOBoss}-*.mp3'],
                 runtimeCaching: [
                     {
                         urlPattern: ({ url }) => url.pathname.endsWith('.glb'),

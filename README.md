@@ -55,3 +55,28 @@ A steady **!** above the dog means it sees you or is inspecting a bush. The mark
 The dog hears sneaking, walking, sprinting, pounces, failed rat skill checks and tree landings at 1.5, 5, 12, 9, 14 and 10 units respectively. Sound leads to an investigation. Sight and scout reports start a chase. A territorial bark scatters nearby dumb rats, alerts scouts and rallies pouncers to the sighting.
 
 Pressure rises every five catches or 1,000 Zen marks. Every two successful dog escapes advance pressure by one stage up to aggressive. The final stage starts at 20 catches or 4,000 marks. The second stage increases patrol frequency, the third enables scent tracking and the fourth adds predictive pursuit. The final stage speeds up music and shortens dash cooldowns. See `src/game/dogPursuit.js` for tuning.
+
+## Zen recovery
+
+Every 10 successful rat catches restore one missing heart, up to nine. All rat types count equally. At full health the ten-catch cycle resets without banking a spare heart. Missed skill checks, alien abductions and boss rewards do not advance the counter. Progress starts over each run.
+
+The Zen entrance in Hunt is a stone pool with a moonlit reflection. It keeps the existing interaction and visitor cutscene.
+
+## The Harvester
+
+Casual chats in both modes last 2–5 seconds, with groups of two to four and up to a quarter of the available rats chatting. Some pairs walk together. After chatting, rats head in different directions and wait 15–25 seconds before chatting again. Ordinary conversations cannot summon the UFO.
+
+Ordinary UFO sightings have a 10% chance every 120–180 seconds of eligible play. Hunt only has harmless flybys. At night in Zen, half of ordinary sightings are rat collection flights. From the third Zen night onward, dusk has a separate 10% boss chance. Sightings and night encounters pause during gatherings, visits and the shared 180-second boss cooldown.
+
+A scout can start a Zen ritual after 90–150 seconds. Up to 14 rats travel to a clearing. If 11 participants arrive within 35 seconds, eleven green shafts of light rise from the sigil as it charges for 20 seconds. The current local testing odds are 50% player teleport, 39% dark Shiba, 10% smoke and 1% boss. A cat summon pulls your own cat into the circle. The dark Shiba stays for 60 seconds, seeks out the resident dog for a pointing contest, then hunts independently. Both scenes pause gameplay and return the camera to your cat. After 0.75 seconds you can skip with Escape, gamepad B or a tap. Skipping still completes the teleport. Only one dog can initiate a catch at a time. Guards do not count. Pin the central scout to break the ritual immediately, or get the circle below 11 to drain progress at double speed. Scouts whistle when they spot the cat. A failed attempt delays the next invitation by 60–90 seconds.
+
+At 10 catches, invitations come twice as fast. At 20, up to two pouncers patrol the perimeter. At 30, leaders favor remote clearings near cover, shorten the initial wait toward 90 seconds and retry failed attempts after 45–67.5 seconds. Timing and roles live in `src/game/ratRitual.js`.
+
+The garden generates stones, terracotta pots and cat statues across the playable area. During the fight, thin amber rings mark the nearest three. Any unused object can break a core. Stand near one while the yellow circle locks in, then leave the red beam. Only the main beam lifts objects. Each successful lift breaks one core. Missed objects stay available. The second phase leads moving targets. The final phase adds three rotating beams. Leaving a beam gives three seconds of protection. Staying inside for 3, 2.5 or 2 seconds, depending on the phase, ends the run.
+
+- Hold still or use a bush when the green scanner passes. Treetops expose the cat.
+- Jump over blue EMP waves with the skill-check binding (Space by default), gamepad A or the touch JUMP button. An EMP drains 25 stamina and disables sprinting, speed boosts and pouncing for 2.5 seconds. Skill checks take priority and suspend attacks.
+- Reach a targeted rat inside the cyan rescue circle within 2.4 seconds. Pouncers also attempt rescues. A completed collection strengthens the pull for 16 seconds.
+- Surviving to sunrise in Zen ends the fight without rewards. Breaking all three cores restores stamina, grants 30 seconds of low gravity and keeps the dog away for that time. Zen also awards 2,000 marks. Victories unlock Alien Green, Nebula and Comet in order. Existing Green owners keep their unlock.
+
+For a quick test on the Vite development server, open the game with `?ufo=boss` and start Zen. This forces a fight about 2.4 seconds after deployment and disables the sunrise exit. Use `?ufo=fly` for a harmless visit. Encounter tuning lives in `src/systems/harvester.js`.

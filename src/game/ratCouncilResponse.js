@@ -64,7 +64,7 @@ function findNearestFreeDumb(fromRat, allRats, taken, maxDist) {
     let best = null;
     let bestD = maxDist;
     for (const r of allRats) {
-        if (r.kind !== 'dumb' || taken.has(r)) continue;
+        if (r.ritualRole || r.kind !== 'dumb' || taken.has(r)) continue;
         if (r.isConsumed || r.isPinned || r.isEscaping || r.isAbducted) continue;
         const d = from.distanceTo(r.ratContainer.position);
         if (d < bestD) {

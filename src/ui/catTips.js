@@ -1,3 +1,4 @@
+import { createGardenRemarks } from '../game/gardenContact.js';
 import * as THREE from 'three';
 import { bindLabel, getBind } from '../core/keybinds.js';
 import { usingGamepad } from '../core/gamepad.js';
@@ -152,7 +153,8 @@ function ratInView(rat, camera, playerPos) {
     return Math.abs(_screen.x) < 0.62 && Math.abs(_screen.y) < 0.72;
 }
 
-export function createCatTips({ speech, player, getRats, camera, treeClimb }) {
+export function createCatTips({ speech, player, getRats, getProps, camera, treeClimb }) {
+    const remarks = createGardenRemarks();
     let playTime = 0;
     let cooldown = 0.4;
     let chatterWait = 26;
@@ -245,6 +247,7 @@ export function createCatTips({ speech, player, getRats, camera, treeClimb }) {
             if (rat?.kind === 'pouncer') pouncerStruggling = true;
         },
         hide() {
+            remarks.reset();
             speech.hide?.();
             cooldown = 1.2;
             playTime = 0;
@@ -285,7 +288,15 @@ export function createCatTips({ speech, player, getRats, camera, treeClimb }) {
                 return;
             }
 
-            if (!catVoiceSettings.chatter || playTime < 18) return;
+            if (!catVoiceSettings.chatter) return;
+            if (!player.isStunned && !player.isRecovering && !player.isLocked && !player.jumpLeft) {
+                const remark = remarks.approach(player.container.position, getProps(), delta);
+                if (remark) {
+                    speak(remark, 3.6);
+                    return;
+                }
+            }
+            if (playTime < 18) return;
             chatterWait -= delta;
             if (chatterWait > 0) return;
             const line = nextChatter();

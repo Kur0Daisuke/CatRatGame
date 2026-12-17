@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { resolveGardenContact } from './gardenContact.js';
 import { Entity } from '../core/entity.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clampPositionToArena, computeBushBlend, resolveSphereOverlapXZ, applyTerrainPose, sampleTerrainHeight, isInBushCover, BUSH_COVER_EXIT } from '../core/collision.js';
@@ -17,10 +18,12 @@ export const CAT_MODELS = [
     { id: 'orange', label: 'Orange', url: '/models/cat-orange.glb', swatch: '#df9755' },
     { id: 'white', label: 'White', url: '/models/cat-white.glb', swatch: '#e8e6df' },
     { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb', swatch: '#6f8eaa' },
-    { id: 'green', label: 'Green', url: '/models/cat-original.glb', swatch: '#3caf62', tint: 0x3dcc6a }
+    { id: 'green', label: 'Alien Green', url: '/models/cat-original.glb', swatch: '#3caf62', tint: 0x3dcc6a },
+    { id: 'nebula', label: 'Nebula', url: '/models/cat-original.glb', swatch: '#bc63ff', tint: 0xbc63ff },
+    { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', swatch: '#52fff1', tint: 0x52fff1 }
 ];
 
-/** Three coat colors shown on the menu; original stays the default until a swatch is picked. */
+/** Coat colors shown on the menu; original stays the default until a swatch is picked. */
 export const CAT_SWATCHES = CAT_MODELS.filter((cat) => cat.id !== 'original');
 
 export function getCatLabel(id) {
@@ -91,6 +94,8 @@ export class Player {
         this.targetBushBlend = 0;
         this.isMoving = false;
 
+        this.jumpLeft = this.jumpHeight = this.empLeft = this.lunarLeft = 0;
+        this.tractorX = this.tractorZ = 0;
         this.staminaMax = 100;
         this.stamina = 100;
         this.speedBoostMul = 1;
@@ -400,7 +405,7 @@ export class Player {
         }
     }
 
-    updateLeap(delta) {
+    updateLeap(delta, props) {
         this.leapElapsed += delta;
         const t = Math.min(this.leapElapsed / this.leapDuration, 1);
         const eased = t * t * (3 - 2 * t);
@@ -431,12 +436,13 @@ export class Player {
 
         if (t >= 1) {
             this.leapActive = false;
+            resolveGardenContact(this.container.position, 0.22, props);
             applyTerrainPose(this.container, this.headingYaw, 0, null);
             if (this.catModel) this.catModel.position.y = 0;
         }
     }
 
-    update(delta, bushes = [], cameraYaw = 0, puddles = [], trees = []) {
+    update(delta, bushes = [], cameraYaw = 0, puddles = [], trees = [], props = []) {
         if (!this.aerialSphere || !this.sightSphere || !this.collisionSphere) return;
         if (this.stunImmunityLeft > 0) {
             this.stunImmunityLeft -= delta;
@@ -453,7 +459,7 @@ export class Player {
         }
 
         if (this.leapActive) {
-            this.updateLeap(delta);
+            this.updateLeap(delta, props);
         }
 
         const bodyCenter = this.container.position;
@@ -509,7 +515,8 @@ export class Player {
         const runHeld = this.shiftHeld || this.touchRun || this.padRun;
         const sneakHeld = this.sneakHeld || this.touchSneak || this.padSneak;
         const wantsRun = this.isMoving && runHeld && !sneakHeld;
-        const canRun = this.stamina > this.runMinStamina;
+        this.empLeft = Math.max(0, this.empLeft - delta);
+        const canRun = !this.empLeft && this.stamina > this.runMinStamina;
         this.isRunning = wantsRun && canRun;
         this.isSneaking = this.isMoving && sneakHeld && !runHeld;
         const pace = this.isRunning
@@ -517,7 +524,7 @@ export class Player {
             : this.isSneaking
               ? this.sneakSpeed
               : this.walkSpeed;
-        this.speed = pace * (this.speedBoostMul || 1) * (this.slowMul || 1);
+        this.speed = pace * (this.empLeft ? 1 : this.speedBoostMul || 1) * (this.slowMul || 1);
 
         if (this.isRunning && !this.isStunned && !this.isRecovering && !this.leapActive) {
             this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * delta);
@@ -646,8 +653,9 @@ export class Player {
         
         applyWalkBob(this.walkBob, this.catModel, moveDirection.lengthSq() > 0, delta, 0);
 
-        this.container.position.x += moveX * moveScale * this.speed * delta;
-        this.container.position.z += moveZ * moveScale * this.speed * delta;
+        const oldX = this.container.position.x, oldZ = this.container.position.z;
+        this.container.position.x += (moveX * moveScale * this.speed + this.tractorX) * delta;
+        this.container.position.z += (moveZ * moveScale * this.speed + this.tractorZ) * delta;
         clampPositionToArena(this.container.position);
         resolveTreeTrunkOverlapXZ(
             this.container.position,
@@ -671,6 +679,11 @@ export class Player {
             );
         }
 
+        this.jumpLeft = Math.max(0, this.jumpLeft - delta);
+        this.jumpHeight = this.jumpLeft ? Math.sin(Math.PI * this.jumpLeft / this.hopDuration) * (this.hopDuration > 0.7 ? 1.55 : 0.95) : 0;
+        // Use the body footprint here, not the wider combat hit sphere.
+        resolveGardenContact(this.container.position, 0.22, props, this.jumpHeight, oldX, oldZ);
         applyTerrainPose(this.container, this.headingYaw, 0, delta);
+        this.container.position.y += this.jumpHeight;
     }
 }

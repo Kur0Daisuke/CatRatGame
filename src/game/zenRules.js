@@ -46,3 +46,10 @@ export function huntEndsOnCatchCount({ mode = 'hunt', caught = 0, goal = 25 } = 
     if (mode === 'zen') return false;
     return caught >= goal;
 }
+
+export const CATCHES_PER_HEART = 10;
+
+export function advanceZenRecovery(progress, lives, maxLives) {
+    const next = (progress + 1) % CATCHES_PER_HEART;
+    return { progress: next, lives: next === 0 ? Math.min(lives + 1, maxLives) : lives };
+}

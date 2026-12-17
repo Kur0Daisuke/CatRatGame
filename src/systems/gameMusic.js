@@ -1,3 +1,5 @@
+import ritualUrl from '../music/summoning.mp3';
+import bossUrl from '../music/UFOBoss.mp3';
 import menuUrl from '../music/Menu.mp3';
 import bgUrl from '../music/Bg.mp3';
 import nightUrl from '../music/Bg_Night.mp3';
@@ -34,6 +36,11 @@ function makeLoopingAudio(url) {
  * Menu, garden BGM, and chase stingers. Bush cover muffles BGM via a low-pass filter.
  */
 export function createGameMusic() {
+    const ritualEl = makeLoopingAudio(ritualUrl);
+    let ritualGain = null;
+    const bossEl = makeLoopingAudio(bossUrl);
+    bossEl.preload = 'auto';
+    let bossGain = null;
     const menuEl = makeLoopingAudio(menuUrl);
     const bgEl = makeLoopingAudio(bgUrl);
     const nightEl = makeLoopingAudio(nightUrl);
@@ -70,6 +77,12 @@ export function createGameMusic() {
         bgGain = ctx.createGain();
         nightGain = ctx.createGain();
         masterGain = ctx.createGain();
+        ritualGain = ctx.createGain();
+        ritualGain.gain.value = 0;
+        ctx.createMediaElementSource(ritualEl).connect(ritualGain).connect(masterGain);
+        bossGain = ctx.createGain();
+        bossGain.gain.value = 0;
+        ctx.createMediaElementSource(bossEl).connect(bossGain).connect(masterGain);
         bushFilter = ctx.createBiquadFilter();
         bushFilter.type = 'lowpass';
         bushFilter.Q.value = 0.85;
@@ -164,6 +177,21 @@ export function createGameMusic() {
     function playBed(el, gain, target, delta) {
         playIfPaused(el);
         rampGain(gain, target, delta, 2.4);
+    }
+
+    // The music warns across the yard. The local hum still points to the circle.
+    function mixRitual(progress, paused, delta) {
+        if (!ritualGain) return;
+        if (progress > 0 && !paused) {
+            playIfPaused(ritualEl);
+            rampGain(ritualGain, lerp(0.18, 0.78, progress), delta, 4);
+        } else {
+            rampGain(ritualGain, 0, delta, 6);
+            if (ritualGain.gain.value < 0.005) {
+                stopBed(ritualEl, ritualGain);
+                if (!progress && ritualEl.currentTime > 0) ritualEl.currentTime = 0;
+            }
+        }
     }
 
     function onMenu() {
@@ -275,7 +303,7 @@ export function createGameMusic() {
         return { volMul, sneak };
     }
 
-    async function update(delta, { phase, player, dog, dogCatch, night = 0 }) {
+    async function update(delta, { phase, player, dog, dogCatch, boss, night = 0, ritualProgress = 0, paused = false }) {
         if (!unlocked) return;
         await ensureRunning();
 
@@ -283,7 +311,21 @@ export function createGameMusic() {
         if (phase === 'menu') mode = 'menu';
         else if (inGame && mode === 'menu') mode = 'game';
 
-        const chaseOn = inGame && updateChaseState(dog, dogCatch, delta);
+        const charge = inGame && !boss ? Math.min(1, Math.max(0, ritualProgress)) : 0;
+        mixRitual(charge, paused, delta);
+        const backgroundMix = charge && !paused ? lerp(0.8, 0.14, charge) : 1;
+
+        if (boss && inGame) {
+            playIfPaused(bossEl);
+            rampGain(bossGain, CHASE_VOLUME, delta, 2);
+        } else {
+            rampGain(bossGain, 0, delta, 4);
+            if (bossGain?.gain.value < 0.01 && !bossEl.paused) {
+                bossEl.pause();
+                bossEl.currentTime = 0;
+            }
+        }
+        const chaseOn = inGame && !boss && updateChaseState(dog, dogCatch, delta);
         const { volMul: bushVolMul, sneak } = inGame ? bushMix(player) : { volMul: 1, sneak: 0 };
 
         if (mode === 'menu') {
@@ -327,9 +369,8 @@ export function createGameMusic() {
             const nightMix = Math.min(1, Math.max(0, night));
             if (nightMix >= 0.62) nightBed = true;
             else if (nightMix <= 0.38) nightBed = false;
-            const bgTarget = chaseOn
-                ? BG_VOLUME * BG_DUCK_DURING_CHASE * bushVolMul
-                : BG_VOLUME * bushVolMul;
+            const bgTarget = boss ? BG_VOLUME * 0.14 :
+                BG_VOLUME * bushVolMul * backgroundMix * (chaseOn ? BG_DUCK_DURING_CHASE : 1);
             if (nightBed) {
                 stopBed(bgEl, bgGain);
                 playBed(nightEl, nightGain, bgTarget, delta);
@@ -338,16 +379,16 @@ export function createGameMusic() {
                 playBed(bgEl, bgGain, bgTarget, delta);
             }
             rampFilter(
-                sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
+                boss ? 420 + 250 * Math.sin(boss.time * 9) : sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
                 delta
             );
             const enraged = dog?.tier === 4;
-            rampBgRate(bgTempo(player) * (enraged ? 1.12 : 1), delta);
+            rampBgRate(boss ? 0.78 + 0.09 * Math.sin(boss.time * 4) : bgTempo(player) * (enraged ? 1.12 : 1), delta);
             rampRate(chaseEl, enraged ? 1.13 : 1, delta);
 
             if (chaseOn) {
                 playIfPaused(chaseEl);
-                rampGain(chaseGain, CHASE_VOLUME, delta);
+                rampGain(chaseGain, CHASE_VOLUME * (paused ? 1 : 1 - charge * 0.45), delta);
             } else {
                 rampGain(chaseGain, 0, delta, 10);
                 if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) {

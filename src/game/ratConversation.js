@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyTerrainPose } from '../core/collision.js';
+import { applyTerrainPose, clampPositionToArena } from '../core/collision.js';
 import { moveRatOnGround } from './ratMovement.js';
 import {
     isCouncilThreatenedByCat,
@@ -14,9 +14,9 @@ export const RAT_KIND_DEBUG_COLOR = {
 const MEET_DISTANCE = 3.2;
 const JOIN_DISTANCE = 4.8;
 const CIRCLE_RADIUS = 1.05;
-const SUMMON_COUNT = 10;
-const MIN_DURATION = 5.5;
-const MAX_DURATION = 11;
+const MAX_GROUP = 4;
+const MIN_DURATION = 2;
+const MAX_DURATION = 5;
 const LINE_INTERVAL_MIN = 2.2;
 const LINE_INTERVAL_MAX = 3.8;
 
@@ -85,7 +85,8 @@ const PANIC_ON_EAT = {
 };
 
 function canSocialize(rat) {
-    if (!rat?.ratModel || rat.isConsumed || rat.isPinned || rat.isAbducted) return false;
+    if (!rat?.ratModel || rat.ritualRole || rat.isSleeping || rat.sleepBush || rat.worldTime < rat.nextChatAt) return false;
+    if (rat.wizardHold > 0 || rat.isConsumed || rat.isPinned || rat.isAbducted) return false;
     if (rat.isEscorting || rat.isBeingEscorted) return false;
     if (rat.isEscaping || rat.isEngaging || rat.isWarning || rat.isInvestigating) return false;
     if (rat.threatMeter > 0.42 || rat.isAlerted) return false;
@@ -124,11 +125,12 @@ function computeCenter(members) {
     return _center.clone();
 }
 
-function gatherMembers(seedRats, allRats) {
+function gatherMembers(seedRats, allRats, limit) {
     const center = computeCenter(seedRats);
     const members = new Map();
     for (const r of seedRats) members.set(r, true);
     for (const r of allRats) {
+        if (members.size >= limit) break;
         if (!canSocialize(r) || members.has(r)) continue;
         if (r.conversationId != null) continue;
         const d = r.ratContainer.position.distanceTo(center);
@@ -138,11 +140,16 @@ function gatherMembers(seedRats, allRats) {
 }
 
 function leaveConversation(rat) {
+    rat.nextChatAt = rat.worldTime + 15 + Math.random() * 10;
+    const angle = rat.conversationSlot * Math.PI / 2 + Math.random() * 0.6;
     rat.conversationId = null;
     rat.conversationSlot = 0;
     if (rat.state === 'CHATTING') {
-        rat.state = 'IDLE';
-        rat.idleTimer = 0;
+        rat.state = 'TURNING';
+        rat.turnTimer = 0;
+        const pos = rat.ratContainer.position;
+        rat.targetDestination.set(pos.x + 4 * Math.sin(angle), pos.y, pos.z + 4 * Math.cos(angle));
+        clampPositionToArena(rat.targetDestination);
     }
 }
 
@@ -163,7 +170,8 @@ function startConversation(members) {
         elapsed: 0,
         duration: MIN_DURATION + Math.random() * (MAX_DURATION - MIN_DURATION),
         nextLineIn: 0.8 + Math.random() * 1.2,
-        speakerIndex: 0
+        speakerIndex: 0,
+        walkAngle: members.length === 2 && Math.random() < 0.35 ? Math.random() * Math.PI * 2 : null
     };
     conversations.push(conv);
     members.forEach((rat, i) => {
@@ -174,28 +182,20 @@ function startConversation(members) {
     });
 }
 
-function admitNearby(conv, allRats) {
-    for (const rat of allRats) {
-        if (!canSocialize(rat) || rat.conversationId != null) continue;
-        if (!rat.ratContainer) continue;
-        if (rat.ratContainer.position.distanceTo(conv.center) > JOIN_DISTANCE) continue;
-        conv.members.push(rat);
-        rat.conversationId = conv.id;
-        rat.conversationSlot = conv.members.length - 1;
-        rat.state = 'CHATTING';
-        rat.hideChat?.();
-    }
-}
-
 function layoutCircle(conv, delta) {
     const n = conv.members.length;
-    conv.center.copy(computeCenter(conv.members));
+    const walking = conv.walkAngle != null;
+    if (walking) {
+        conv.center.x += Math.sin(conv.walkAngle) * delta * 0.72;
+        conv.center.z += Math.cos(conv.walkAngle) * delta * 0.72;
+        clampPositionToArena(conv.center);
+    } else conv.center.copy(computeCenter(conv.members));
     const radius = CIRCLE_RADIUS;
     const angleStep = (Math.PI * 2) / n;
     for (let i = 0; i < n; i++) {
         const rat = conv.members[i];
         if (!rat.ratContainer || rat.isAbducted) continue;
-        const angle = angleStep * i + conv.elapsed * 0.08;
+        const angle = angleStep * i + (walking ? conv.walkAngle + Math.PI / 2 : conv.elapsed * 0.08);
         _slot.set(
             conv.center.x + Math.sin(angle) * radius,
             conv.center.y,
@@ -209,12 +209,12 @@ function layoutCircle(conv, delta) {
             const speed = Math.min(1.15, dist * 2.2);
             moveRatOnGround(rat, dx / dist, dz / dist, speed, delta);
         }
-        rat.rotateTowards(conv.center, rat.kindConfig.turnSpeed * 1.35, delta);
+        rat.rotateTowards(walking ? _slot : conv.center, rat.kindConfig.turnSpeed * 1.35, delta);
         applyTerrainPose(rat.ratContainer, rat.headingYaw, 0, delta);
     }
 }
 
-function tryStartNewConversations(allRats) {
+function tryStartNewConversations(allRats, limit) {
     for (let i = 0; i < allRats.length; i++) {
         const a = allRats[i];
         if (!canSocialize(a) || a.conversationId != null) continue;
@@ -223,7 +223,7 @@ function tryStartNewConversations(allRats) {
             if (!canSocialize(b) || b.conversationId != null) continue;
             const dist = a.ratContainer.position.distanceTo(b.ratContainer.position);
             if (dist > MEET_DISTANCE) continue;
-            const members = gatherMembers([a, b], allRats);
+            const members = gatherMembers([a, b], allRats, limit);
             if (members.length >= 2) {
                 startConversation(members);
                 return;
@@ -263,12 +263,11 @@ export function updateRatConversations(allRats, delta, catPos = null) {
                 r.isEscorting ||
                 r.isBeingEscorted
         );
-        if (broken || conv.elapsed >= conv.duration) {
+        if (broken || conv.elapsed + delta >= conv.duration) {
             dissolveConversation(conv);
             continue;
         }
 
-        admitNearby(conv, allRats);
         conv.elapsed += delta;
         layoutCircle(conv, delta);
 
@@ -285,22 +284,19 @@ export function updateRatConversations(allRats, delta, catPos = null) {
         }
     }
 
-    if (conversations.length < Math.ceil(allRats.length / 6)) {
-        tryStartNewConversations(allRats);
+    const available = allRats.filter(r => r.ratModel && !r.isPinned && !r.isConsumed && !r.isAbducted && !r.ritualRole && !r.isSleeping).length;
+    const budget = Math.floor(available / 4);
+    let chatting = conversations.reduce((sum, c) => sum + c.members.length, 0);
+    while (chatting > budget) {
+        const last = conversations.at(-1);
+        chatting -= last.members.length;
+        dissolveConversation(last);
     }
+    if (budget - chatting >= 2) tryStartNewConversations(allRats, Math.min(MAX_GROUP, budget - chatting));
 }
 
-/** Council big enough to call the summoning light. */
-export function getCouncilSummon() {
-    let best = null;
-    for (const conv of conversations) {
-        const count = conv.members.length;
-        if (count <= SUMMON_COUNT) continue;
-        if (!best || count > best.count) {
-            best = { count, x: conv.center.x, z: conv.center.z };
-        }
-    }
-    return best;
+export function resetConversations() {
+    while (conversations.length) dissolveConversation(conversations.at(-1));
 }
 
 export function interruptRatConversation(rat) {

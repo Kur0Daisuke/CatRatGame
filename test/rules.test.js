@@ -1,5 +1,9 @@
+import { createRatRitual, ritualTactics } from '../src/game/ratRitual.js';
+import { updateRatConversations, resetConversations } from '../src/game/ratConversation.js';
+import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src/game/gardenContact.js';
 import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territorialBark } from '../src/game/dogPursuit.js';
 import assert from 'node:assert/strict';
+import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance } from '../src/systems/harvester.js';
 import { describe, it } from 'node:test';
 import * as THREE from 'three';
 import {
@@ -40,7 +44,7 @@ import {
 } from '../netlify/functions/_shared/leaderboard.ts';
 import { RAT_TOTAL, rollRatRoster } from '../src/game/ratRoster.js';
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
-import { PORTAL_CHANCE, huntEndsOnCatchCount, shouldOfferPortal, zenMarkForKind } from '../src/game/zenRules.js';
+import { advanceZenRecovery, PORTAL_CHANCE, huntEndsOnCatchCount, shouldOfferPortal, zenMarkForKind } from '../src/game/zenRules.js';
 
 describe('bush cover', () => {
     it('is full cover at the bush center and none past the fade', () => {
@@ -264,6 +268,18 @@ describe('zen door', () => {
     it('offers the door on a lucky roll in a normal hunt', () => {
         assert.equal(shouldOfferPortal({ roll: PORTAL_CHANCE - 0.001 }), true);
         assert.equal(shouldOfferPortal({ roll: 0, force: true, unlocked: true }), true);
+    });
+
+    it('restores one missing heart on the tenth and twentieth successful Zen catches', () => {
+        let state = { progress: 0, lives: 6 };
+        for (let i = 1; i <= 20; i++) {
+            state = advanceZenRecovery(state.progress, state.lives, 9);
+            assert.deepEqual(state, { progress: i % 10, lives: 6 + Math.floor(i / 10) });
+        }
+    });
+
+    it('resets at ten without banking a heart at full health', () => {
+        assert.deepEqual(advanceZenRecovery(9, 9, 9), { progress: 0, lives: 9 });
     });
 
     it('scores dumb, scout, and pouncer catches as marks', () => {
@@ -655,5 +671,372 @@ describe('Shiba pursuit', () => {
         assert.equal(rats[0].informedByScout, rats[1]);
         assert.deepEqual(rats[2].rallyPoint, { x: 1, z: 3, until: 7 });
         assert.equal(rats[3].alerted, undefined);
+    });
+});
+
+describe('The Harvester', () => {
+    function setup() {
+        const cat = { x: 0, z: 0 };
+        const player = { container: { position: cat }, stamina: 100 };
+        const boss = new Harvester(cat, [{x:7,z:0},{x:0,z:7},{x:-7,z:0}]);
+        const step = (seconds, rats = [], collect = () => {}) => {
+            for (let i = 0; i < Math.round(seconds * 20); i++) {
+                const result = boss.tick(0.05, player, rats, collect);
+                if (result) return result;
+            }
+        };
+        return { cat, player, boss, step };
+    }
+
+    it('checks for rare visits only after the idle gap and never guarantees a night visit', () => {
+        const hunt = visitSchedule(() => 0);
+        assert.equal(hunt(119,'hunt',0),undefined);
+        assert.equal(hunt(1,'hunt',0),'fly');
+        const zen = visitSchedule(() => 0);
+        assert.equal(zen(120,'zen',1,null,false,true),undefined);
+        assert.equal(zen(120,'zen',1),'collect');
+        const quiet = visitSchedule(() => 0.1);
+        for (let i=0;i<8;i++) {
+            quiet(1,'zen',0);
+            assert.equal(quiet(180,'zen',1),undefined);
+        }
+    });
+
+    it('shares boss cooldown between rare night encounters and rituals', () => {
+        const visit = visitSchedule(() => 0);
+        for (const expected of [undefined, undefined, 'boss', undefined]) {
+            visit(1,'zen',0);
+            assert.equal(visit(1,'zen',1),expected);
+        }
+        assert.equal(visit(20,'zen',0,{ id:1, count:11 }),undefined);
+        assert.equal(visit.progress,0);
+        const remaining = visit.cooldown;
+        visit(200,'zen',0,null,true);
+        assert.equal(visit.cooldown,remaining);
+
+        let roll = 0.495;
+        const ritual = visitSchedule(() => roll);
+        for (let i=0;i<2;i++) { ritual(1,'zen',1); ritual(1,'zen',0); }
+        assert.equal(ritual(20,'zen',0,{id:2,count:11}),'boss');
+        roll = 0;
+        assert.equal(ritual(1,'zen',1),undefined);
+    });
+
+    it('rolls once at twenty seconds using the local cutscene testing odds', () => {
+        for (const [roll, outcome] of [[0,'dog'],[0.38999,'dog'],[0.39,'misfire'],[0.48999,'misfire'],
+            [0.49,'boss'],[0.49999,'boss'],[0.5,'cat'],[0.99,'cat']]) {
+            const visit = visitSchedule(() => roll);
+            const group = { id:7, count:11 };
+            assert.equal(visit(19.95,'zen',0,group),undefined);
+            assert.equal(visit(0.05,'zen',0,group),outcome);
+            assert.equal(visit.cooldown,outcome === 'boss' ? 180 : 0);
+            assert.equal(visit(20,'zen',0,group),undefined);
+            assert.equal(visit.progress,0);
+        }
+    });
+
+    it('holds a completed ritual while a QTE owns the camera and resolves once on release', () => {
+        const visit = visitSchedule(() => 0.8);
+        const group = {id:4, count:11};
+        assert.equal(visit(20,'zen',0,group,false,true,false),undefined);
+        assert.equal(visit(1,'zen',0,group,false,true,false),undefined);
+        assert.equal(visit.progress,1);
+        assert.equal(visit(0.05,'zen',0,group,false,true,true),'cat');
+        assert.equal(visit(20,'zen',0,group),undefined);
+    });
+
+    it('charges only a single council and drains at double speed below eleven', () => {
+        const visit = visitSchedule(() => 0.495);
+        visit(10,'zen',0,{id:7,count:11});
+        assert.equal(visit.progress,0.5);
+        visit(2,'zen',0,{id:7,count:10});
+        assert.equal(visit.progress,0.3);
+        visit(1,'zen',0,{id:9,count:11});
+        assert.equal(visit.progress,0.05);
+        assert.equal(visit(19,'zen',0,{id:9,count:11}),'boss');
+        assert.equal(visit.progress,0);
+    });
+
+    it('ignores councils and night transitions in Hunt', () => {
+        const visit = visitSchedule(() => 0);
+        for (let i = 0; i < 12; i++) {
+            assert.equal(visit(5, 'hunt', i % 2, true, false), undefined);
+        }
+    });
+
+    it('scatters mostly rocks with varied heights and keeps paths between props', () => {
+        const world = { trees: [{x:8,z:0,trunkRadius:1}], bushes: [{x:0,z:8,coverRadius:2}],
+            puddles: [{x:0,z:0,radius:4}] };
+        let seed = 72;
+        const props = scatterProps(world, () => (seed = seed * 16807 % 2147483647) / 2147483647);
+        const rocks = props.filter(p => p.kind === 0);
+        assert.ok(rocks.length > props.length * 0.7);
+        assert.ok(rocks.some(p => p.sink > 0.12) && rocks.some(p => p.sink < 0.05));
+        assert.ok(rocks.some(p => p.size > 1.15) && rocks.some(p => p.size < 0.8));
+        assert.ok(props.some(p => p.kind === 1) && props.some(p => p.kind === 2));
+        for (const p of props) {
+            assert.ok(clearGardenSpot(p,world,0.8));
+            assert.ok(props.every(q => q === p || distance(p,q) >= 3.6));
+        }
+        for (const sign of [-1,1]) assert.ok(props.some(p => p.x*sign > 30));
+    });
+
+    it('plays a distinct last hit and one ground impact per drop', () => {
+        const { boss, step } = setup();
+        const cues = [];
+        boss.cue = name => cues.push(name);
+        for (const prop of boss.props) {
+            boss.prop = prop;
+            boss.enter('lift');
+            step(1.3);
+            assert.equal(cues.at(-1),boss.cores ? 'obstacleHit' : 'finalHit');
+            step(0.5);
+            assert.equal(cues.at(-1),'groundHit');
+        }
+        assert.equal(cues.filter(c => c === 'groundHit').length,3);
+    });
+
+    it('progresses through three committed shots and consumes each prop once', () => {
+        const { boss, cat, step } = setup();
+        for (let i = 0; i < 3; i++) {
+            const p = boss.props[i];
+            cat.x = p.x; cat.z = p.z;
+            for (let j = 0; j < 240 && boss.state !== 'beam'; j++) step(0.05);
+            assert.equal(boss.state, 'beam');
+            assert.equal(boss.attack, ['beam', 'predict', 'triple'][i]);
+            assert.equal(boss.rings.length, i === 2 ? 4 : 1);
+            step(0.1);
+            cat.x += 4;
+            step(2);
+            assert.equal(boss.cores, 2 - i);
+            assert.equal(boss.state, 'overload');
+            assert.ok(p.used);
+        }
+        assert.equal(step(4), 'victory');
+    });
+
+    it('pulls, grants three seconds after escape and leaves missed props usable', () => {
+        const { boss, cat, player, step } = setup();
+        boss.pos = { x: 1, z: 0 };
+        boss.attack = 'triple';
+        boss.enter('beam');
+        step(0.4);
+        assert.ok(player.tractorX > 0);
+        cat.z = 3;
+        step(0.05);
+        assert.equal(boss.grace, 3);
+        cat.z = 0;
+        step(2.5);
+        assert.equal(boss.exposure, 0);
+        assert.ok(boss.props.every(p => !p.used));
+    });
+
+    it('captures after continuous exposure and freezes the predictive aim', () => {
+        const { boss, cat, step } = setup();
+        boss.cores = 2;
+        boss.target(cat, [], { x: 4, z: 0 });
+        assert.equal(boss.goal.x, 2.8);
+        cat.x = 2.8;
+        step(1.25);
+        assert.equal(boss.pos.x, 2.8);
+        assert.equal(step(3), 'taken');
+    });
+
+    it('scans motion and treetops but misses still or sheltered cats', () => {
+        for (const [flags, seen] of [[{},false],[{isMoving:true},true],[{isMoving:true,bushCoverActive:true},false],[{isTreePerched:true},true]]) {
+            const { boss, player, step } = setup();
+            Object.assign(player, flags);
+            boss.enter('scan');
+            step(2);
+            assert.equal(boss.reveal > 0, seen);
+        }
+    });
+
+    it('lets a jumping cat clear an EMP and hits a grounded cat only once', () => {
+        for (const jumpHeight of [0,0.65]) {
+            const { boss, player, step } = setup();
+            player.jumpHeight = jumpHeight;
+            boss.enter('emp');
+            step(3);
+            assert.equal(player.stamina, jumpHeight ? 100 : 75);
+            assert.equal(player.empLeft || 0, jumpHeight ? 0 : 2.5);
+        }
+    });
+
+    it('releases rescued rats and only powers up after a completed collection', () => {
+        for (const rescue of ['cat','guard','none']) {
+            const { boss, cat, step } = setup();
+            const rat = { ratModel: {}, ratContainer: { position: { ...boss.pos } } };
+            boss.index = 2;
+            boss.target(cat, [rat], { x: 0, z: 0 });
+            assert.equal(rat.isAbducted, true);
+            if (rescue === 'cat') Object.assign(cat, boss.pos);
+            if (rescue === 'guard') boss.rescued = true;
+            const taken = [];
+            step(3.7, [rat], victim => taken.push(victim));
+            assert.equal(taken.length, rescue === 'none' ? 1 : 0);
+            assert.equal(boss.boost > 0, rescue === 'none');
+            if (rescue !== 'none') assert.equal(rat.isAbducted, false);
+        }
+    });
+});
+
+describe('Garden contact', () => {
+    const pot = { kind: 1, x: 0, z: 0, radius: 0.3, height: 0.5 };
+
+    it('scales the stone footprint and lets jumps clear the exposed part', () => {
+        const rock = { kind: 0, x: 0, z: 0, size: 2, stretch: 0.5, sink: 0.75 };
+        setPropBounds(rock, { radius: 0.2, height: 1 });
+        assert.equal(rock.height, 0.25);
+        assert.ok(rock.radius > 0 && rock.radius < 0.4);
+        const pos = { x: 0, z: 0 };
+        assert.equal(resolveGardenContact(pos, 0.2, [rock], 0.25), false);
+        assert.equal(resolveGardenContact(pos, 0.2, [rock]), true);
+        assert.equal(pos.x, rock.radius + 0.2);
+    });
+
+    it('stops a fast step on the entry side and frees space during UFO lifts', () => {
+        const pos = { x: -0.1, z: 0 };
+        assert.ok(resolveGardenContact(pos, 0.2, [pot], 0, 0.6, 0));
+        assert.equal(pos.x, 0.5);
+        pos.x = 0;
+        for (const p of [{ ...pot, used: true }, { ...pot, lifting: true }, { kind: 2, x: 0, z: 0 }]) {
+            assert.equal(resolveGardenContact(pos, 0.2, [p]), false);
+        }
+    });
+
+    it('rolls once per visit, even on a miss, and spaces out remarks', () => {
+        let rolls = 0;
+        const remarks = createGardenRemarks(() => ++rolls === 1 ? 0.5 : 0);
+        const visit = (x, dt = 1) => remarks.approach({ x, z: 0 }, [pot], dt);
+        assert.equal(visit(1), undefined);
+        assert.equal(visit(1, 40), undefined);
+        assert.equal(rolls, 1);
+        visit(3);
+        const first = visit(1);
+        assert.match(first, /flowerpot/);
+        visit(3);
+        assert.equal(visit(1), undefined);
+        visit(3, 30);
+        const second = visit(1);
+        assert.ok(second && second !== first);
+    });
+});
+
+describe('Rat social behaviour', () => {
+    function roster() {
+        return Array.from({ length: 24 }, (_, i) => ({
+            kind: i < 3 ? 'scout' : i < 6 ? 'pouncer' : 'dumb',
+            state: 'IDLE', worldTime: 0, ratModel: {}, ratContainer: new THREE.Group(),
+            kindConfig: { turnSpeed: 1 }, collisionSphere: new THREE.Sphere(),
+            targetDestination: new THREE.Vector3(), headingYaw: 0,
+            rotateTowards() {}, hideChat() {}, showChatBubble() {},
+            beginFlee() { this.isEscaping = true; }
+        }));
+    }
+
+    it('caps chats at four and a quarter of the population, then sends members apart', () => {
+        const rats = roster();
+        try {
+            for (let i = 0; i < 5; i++) updateRatConversations(rats,0.05);
+            const members = rats.filter(r => r.conversationId);
+            assert.equal(members.length,6);
+            assert.equal(members.filter(r => r.conversationId === members[0].conversationId).length,4);
+            updateRatConversations(rats,5);
+            assert.ok(members.every(r => !r.conversationId && r.nextChatAt >= 15 && r.nextChatAt <= 25));
+            assert.ok(members[0].targetDestination.distanceTo(members[1].targetDestination) > 1);
+        } finally { resetConversations(); }
+    });
+
+    it('unlocks faster invitations, two guards, then shorter waits and secluded sites', () => {
+        assert.ok(ritualTactics(10).invite < ritualTactics(9).invite);
+        assert.equal(ritualTactics(19).guards,0);
+        assert.equal(ritualTactics(20).guards,2);
+        assert.equal(ritualTactics(30).secluded,true);
+        assert.ok(ritualTactics(30).interval < ritualTactics(29).interval);
+    });
+
+    function scenario() {
+        const ritual = createRatRitual(() => 0.25);
+        const context = { rats:roster(), catches:20, visible:false, cat:new THREE.Vector3(-25,0,0),
+            world:{trees:[],bushes:[],puddles:[]}, props:[], whistle() {}, progress:0 };
+        return { ritual, context };
+    }
+
+    it('requires actual arrivals and scatters the group when the leader is pinned', () => {
+        const { ritual, context } = scenario();
+        for (let i=0;i<1800;i++) ritual.update(0.05,context);
+        assert.equal(ritual.current,null);
+        let council;
+        for (let i=0;i<1000 && !council;i++) council = ritual.update(0.05,context);
+        assert.ok(council.count >= 11);
+        const { members, leader } = ritual.current;
+        assert.equal(leader.kind,'scout');
+        assert.ok(members.length <= 14);
+        assert.equal(members.filter(r => r.ritualRole === 'guard').length,2);
+        assert.ok(members.every(r => r.ratContainer.position.x > 1));
+        leader.isPinned = true;
+        context.progress = 0.5;
+        assert.equal(ritual.update(0.05,context),null);
+        assert.ok(members.every(r => !r.ritualRole && (r === leader || r.isEscaping)));
+        assert.equal(ritual.current,null);
+    });
+
+    it('warns once on an exposed approach and drains when the circle loses members', () => {
+        const { ritual, context } = scenario();
+        const visit = visitSchedule();
+        ritual.reset(0);
+        let alerts = 0;
+        context.whistle = () => alerts++;
+        function step() {
+            const council = ritual.update(0.05,context);
+            visit(0.05,'zen',0,council);
+            context.progress = visit.progress;
+        }
+        for (let i=0;i<700 && context.progress < 0.4;i++) step();
+        assert.ok(context.progress >= 0.4);
+        const { center, members, leader } = ritual.current;
+        context.cat.copy(center);
+        step();
+        assert.equal(alerts,0);
+        context.visible = true;
+        step();
+        step();
+        assert.equal(alerts,1);
+        const before = context.progress;
+        for (const r of members) if (r !== leader && r.kind !== 'pouncer') r.isPinned = true;
+        step();
+        assert.ok(context.progress > 0 && context.progress < before);
+        for (let i=0;i<100;i++) step();
+        assert.equal(ritual.current,null);
+        assert.equal(context.progress,0);
+    });
+
+    it('scatters after a misfire, promises a retry and respects the retry delay', () => {
+        const { ritual, context } = scenario();
+        ritual.reset(0);
+        for (let i=0;i<700;i++) if (ritual.update(0.05,context)) break;
+        const { leader, members } = ritual.current;
+        let line;
+        leader.showChatBubble = s => { line = s; };
+        ritual.misfire(context.catches);
+        assert.match(line,/try again/i);
+        assert.ok(members.every(r => !r.ritualRole && r.isEscaping));
+        for (const rat of members) rat.isEscaping = false;
+        ritual.update(59,context);
+        assert.equal(ritual.current,null);
+        ritual.update(9,context);
+        assert.ok(ritual.current);
+    });
+
+    it('abandons a gathering after 35 seconds if too few rats can arrive', () => {
+        const { ritual, context } = scenario();
+        ritual.reset(0);
+        ritual.update(0.05,context);
+        assert.ok(ritual.current);
+        for (const r of context.rats) if (!r.ritualRole) r.isPinned = true;
+        for (let i=0;i<710;i++) ritual.update(0.05,context);
+        assert.equal(ritual.current,null);
+        assert.ok(context.rats.every(r => !r.ritualRole));
     });
 });

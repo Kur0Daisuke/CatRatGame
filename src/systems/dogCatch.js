@@ -38,7 +38,7 @@ export class DogCatchSystem {
         this.camera = camera;
         this.renderer = renderer;
         this.player = player;
-        this.dog = dog;
+        this.primaryDog = this.dog = dog;
         this.tryBlockCatch = tryBlockCatch ?? null;
         this.isPounceActive = isPounceActive ?? (() => false);
         this.onQteStart = onQteStart ?? null;
@@ -129,8 +129,17 @@ export class DogCatchSystem {
         });
     }
 
-    update(delta) {
+    update(delta, visitor = null) {
         if (this.state === 'idle') {
+            // Keep the same attacker for the entire grab, camera and QTE.
+            this.dog = this.primaryDog;
+            const extras = !visitor ? [] : Array.isArray(visitor) ? visitor : [visitor];
+            const p = this.player.container.position;
+            const range = dog => Math.hypot(p.x-dog.container.position.x, p.z-dog.container.position.z);
+            for (const extra of extras) {
+                if (!extra || !canGrab(extra, this.player)) continue;
+                if (!canGrab(this.dog, this.player) || range(extra) < range(this.dog)) this.dog = extra;
+            }
             if (this.canStart()) this.begin();
             return;
         }

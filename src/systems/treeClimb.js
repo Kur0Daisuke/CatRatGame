@@ -62,7 +62,7 @@ export class TreeClimbSystem {
     requestUse() {
         if (!this.player.isDeployed || this.player.controlsBlocked) return false;
         if (this.player.isStunned || this.player.isRecovering) return false;
-        if (this.player.leapActive || (this.player.isLocked && this.state === 'idle')) return false;
+        if (this.player.jumpLeft || this.player.leapActive || (this.player.isLocked && this.state === 'idle')) return false;
 
         if (this.state === 'perched') {
             this.beginDescend();

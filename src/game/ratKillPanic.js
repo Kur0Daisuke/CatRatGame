@@ -126,7 +126,8 @@ export function triggerKillPanic(victim, catPos, allRats) {
 
     const nearby = [];
     for (const rat of allRats) {
-        if (rat === victim || handled.has(rat)) continue;
+        // Ritual morale is governed by the leader and the number still chanting.
+        if (rat.ritualRole || rat === victim || handled.has(rat)) continue;
         if (!rat.ratContainer || rat.isConsumed || rat.isPinned) continue;
         if (rat.ratContainer.position.distanceTo(killPos) > PANIC_RADIUS) continue;
         nearby.push(rat);

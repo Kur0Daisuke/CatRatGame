@@ -312,6 +312,8 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             actions.hidden = !state.showActions;
             hint.hidden = !state.showLook || hint.classList.contains('is-gone');
             skillBtn.hidden = !state.showSkill;
+            const label = state.hop ? 'JUMP' : 'TAP';
+            if (skillBtn.textContent !== label) skillBtn.textContent = label;
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
             climbBtn.classList.toggle('is-ready', state.climbReady);
             climbBtn.textContent = state.perched ? 'DOWN' : 'TREE';

@@ -1,5 +1,5 @@
 import { formatHuntTime, saveRun } from './highScores.js';
-import { huntEndsOnCatchCount, zenMarkForKind } from '../game/zenRules.js';
+import { CATCHES_PER_HEART, advanceZenRecovery, huntEndsOnCatchCount, zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { createHoldRepeat, onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
 import { createWinConfetti } from '../ui/winConfetti.js';
@@ -16,7 +16,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     let totalRats = 0;
     let ratsRemaining = 0;
     let mode = 'hunt';
-    let zenMarks = 0;
+    let zenMarks = 0, progress = 0;
 
     const timerEl = document.createElement('div');
     timerEl.className = 'pounce-score hud-stat--timer';
@@ -170,6 +170,16 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         livesEl.appendChild(heart);
         return heart;
     });
+    const recovery = document.createElement('span');
+    recovery.className = 'zen-recovery';
+    recovery.title = 'Every 10 rats caught restores one missing heart';
+    livesEl.appendChild(recovery);
+    function syncRecovery() {
+        recovery.hidden = mode !== 'zen';
+        recovery.textContent = 'Rats ' + progress + '/' + CATCHES_PER_HEART;
+        livesEl.setAttribute('aria-label', 'Lives ' + lives + (recovery.hidden ? '' :
+            ', rats caught toward next heart ' + progress + ' of ' + CATCHES_PER_HEART));
+    }
     let shownLives = -1;
     let shownTenths = -1;
 
@@ -183,7 +193,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         }
         if (shownLives === lives) return;
         shownLives = lives;
-        livesEl.setAttribute('aria-label', 'Lives ' + lives);
+        syncRecovery();
         hearts.forEach((heart, i) => heart.classList.toggle('is-lost', i >= lives));
     }
 
@@ -196,7 +206,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         totalRats = total;
         ratsRemaining = total;
         mode = options.mode === 'zen' ? 'zen' : 'hunt';
-        zenMarks = 0;
+        zenMarks = progress = 0;
+        syncRecovery();
         overlayEl.hidden = true;
         syncHud();
     }
@@ -210,7 +221,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         totalRats = 0;
         ratsRemaining = 0;
         mode = 'hunt';
-        zenMarks = 0;
+        zenMarks = progress = 0;
+        syncRecovery();
         overlayEl.hidden = true;
         syncHud();
     }
@@ -234,6 +246,13 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     function noteZenCatch(kind) {
         if (mode !== 'zen' || !active || ended) return 0;
         zenMarks += zenMarkForKind(kind);
+        const next = advanceZenRecovery(progress, lives, START_LIVES);
+        progress = next.progress;
+        if (next.lives > lives) {
+            lives = next.lives;
+            syncHud();
+            hearts[lives - 1].animate?.([{ transform: 'scale(1.7)', filter: 'brightness(2)' }, { transform: 'scale(1)' }], 550);
+        } else syncRecovery();
         return zenMarks;
     }
 
@@ -265,7 +284,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             eyebrowEl.textContent = 'TAKEN';
             titleEl.textContent = 'The light took you.';
             detailEl.textContent = mode === 'zen'
-                ? `${zenMarks} marks in ${formatHuntTime(elapsed)}. Three seconds in the beam was enough.`
+                ? `${zenMarks} marks in ${formatHuntTime(elapsed)}. The Harvester caught you.`
                 : `The beam held. You caught ${caught} of ${RATS_TO_WIN}.`;
             openOverlay();
         } else if (mode === 'zen') {
@@ -300,6 +319,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     }
 
     syncHud();
+    syncRecovery();
 
     return {
         timerEl,
@@ -310,6 +330,10 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         finish,
         setRatsRemaining,
         noteZenCatch,
+        noteHarvesterVictory() {
+            if (active && !ended && mode === 'zen') zenMarks += 2000;
+            return zenMarks;
+        },
         loseLifeFromDog,
         getMode: () => mode,
         isActive: () => active && !ended,

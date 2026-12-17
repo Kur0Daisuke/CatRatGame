@@ -1,0 +1,347 @@
+import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
+
+// The fight runs entirely on simulation time. Circles here drive both hits and rendering.
+export const PHASES = [
+    { speed: 3.5, warning: 1.5, capture: 3, cooldown: 6, radius: 2.2, recovery: 5 },
+    { speed: 4.5, warning: 1.2, capture: 2.5, cooldown: 4.5, radius: 2.5, recovery: 4 },
+    { speed: 5.5, warning: 0.9, capture: 2, cooldown: 3.5, radius: 2.8, recovery: 3 }
+];
+
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const point = p => ({ x: p.x, z: p.z });
+const patterns = [
+    ['beam', 'scan', 'collect', 'beam', 'emp'],
+    ['predict', 'emp', 'beam', 'collect', 'scan'],
+    ['triple', 'predict', 'emp', 'beam', 'scan', 'collect']
+];
+
+export const RITUAL_SECONDS = 20;
+export const CRASH_SECONDS = 1 / 3;
+
+// Local testing odds favor the two cutscenes. Original thresholds are retained below.
+export function ritualOutcome(roll) {
+    if (roll < 0.39) return 'misfire';
+    if (roll < 0.49) return 'cat';
+    if (roll < 0.5) return 'dog';
+
+    // if (roll < 0.39) return 'dog';
+    // if (roll < 0.49) return 'dog';
+    // if (roll < 0.5) return 'dog';
+    return 'boss';
+}
+
+// A single clock for ordinary visits in both modes. Never queue a sighting
+// behind a fight or interrupt a council that is still gathering.
+export function visitSchedule(random = Math.random) {
+    const gap = () => 120 + random()*60;
+    let nextVisit = gap(), nights = 0, dark = false, ritual = 0, cooldown = 0;
+    let councilId, resolvedId;
+
+    function summon() {
+        ritual = schedule.progress = 0;
+        cooldown = 180;
+        return 'boss';
+    }
+
+    function schedule(dt, mode, night, council, busy, gathering = false, canResolve = true) {
+        schedule.progress = 0;
+        const zen = mode === 'zen';
+        if (!busy) cooldown = Math.max(0, cooldown - dt);
+        if (night < 0.45) dark = false;
+        const dusk = zen && !dark && night >= 0.85;
+        if (dusk) { dark = true; nights++; }
+
+        if (!zen || busy || cooldown || !council || council.id === resolvedId) {
+            ritual = 0;
+        } else {
+            if (council.id !== councilId) ritual = 0;
+            councilId = council.id;
+            if (council.count >= 11) ritual += dt;
+            else ritual = Math.max(0, ritual - 2*dt);
+            // Hold the outcome while a grab or pounce owns the camera.
+            ritual = Math.min(ritual, RITUAL_SECONDS);
+            if (canResolve && ritual >= RITUAL_SECONDS - 1e-9) {
+                resolvedId = council.id;
+                ritual = 0;
+                nextVisit = gap();
+                const outcome = ritualOutcome(random());
+                return outcome === 'boss' ? summon() : outcome;
+            }
+            schedule.progress = ritual / RITUAL_SECONDS;
+        }
+
+        if (busy || cooldown || gathering || council) return;
+        if (dusk && nights >= 3 && random() < 0.1) {
+            nextVisit = gap();
+            return summon();
+        }
+        nextVisit -= dt;
+        if (nextVisit > 0) return;
+        nextVisit = gap();
+        if (random() < 0.1) return zen && night >= 0.85 && random() < 0.5 ? 'collect' : 'fly';
+    }
+    Object.defineProperty(schedule, 'cooldown', { get: () => cooldown });
+    schedule.progress = 0;
+    return schedule;
+}
+
+// Generate once per garden. The boss uses the same objects the player has seen
+// all run, including those on the opposite side of the yard.
+export function clearGardenSpot(p, { trees, bushes, puddles }, margin) {
+    return Math.hypot(p.x,p.z) < PLAY_RADIUS - 1.6 &&
+        Math.hypot(p.x - YARD_CENTER_X, p.z - YARD_CENTER_Z) > 2.5 &&
+        trees.every(t => distance(p,t) > t.trunkRadius + margin) &&
+        bushes.every(b => distance(p,b) > b.coverRadius + margin) &&
+        puddles.every(w => distance(p,w) > w.radius + margin);
+}
+
+export function scatterProps(world, random = Math.random) {
+    const props = [];
+    for (let i = 0; i < 64; i++) {
+        let best, spacing = 0;
+        for (let j = 0; j < 100; j++) {
+            const a = random()*Math.PI*2, r = Math.sqrt(random()) * (PLAY_RADIUS - 1.6);
+            const p = { x: Math.cos(a)*r, z: Math.sin(a)*r };
+            if (!clearGardenSpot(p, world, 0.8)) continue;
+            let gap = 8;
+            for (const other of props) gap = Math.min(gap, distance(p,other));
+            if (gap > spacing) { best = p; spacing = gap; }
+            if (gap >= 6.4) break;
+        }
+        if (!best || spacing < 3.6) continue;
+        const kind = i % 21 === 9 ? 2 : i % 6 === 2 ? 1 : 0;
+        const size = kind ? 0.88 + random()*0.16 : 0.64 + random()*0.65;
+        props.push({ ...best, kind, size, yaw: random()*Math.PI*2,
+            sink: kind ? 0.012 : size*(0.015 + random()*0.17),
+            stretch: kind ? 1 : 0.78 + random()*0.36 });
+    }
+    return props;
+}
+
+export function closestProp(props, target) {
+    let nearest, best = Infinity;
+    for (const p of props) {
+        if (p.used) continue;
+        const d = distance(p,target);
+        if (d < best) { nearest = p; best = d; }
+    }
+    return nearest;
+}
+
+function move(p, goal, step) {
+    const t = Math.min(1, step / (distance(p, goal) || 1));
+    p.x += (goal.x - p.x) * t;
+    p.z += (goal.z - p.z) * t;
+}
+
+export class Harvester {
+    constructor(cat, props, cue = () => {}) {
+        this.props = props;
+        this.cue = cue;
+        this.pos = point(closestProp(props,cat));
+        this.last = point(cat);
+        this.origin = point(cat);
+        this.cores = 3;
+        this.index = this.time = this.grace = this.boost = this.reveal = 0;
+        this.enter('arrival');
+    }
+
+    get phase() { return Math.min(2, 3 - this.cores); }
+    get cfg() { return PHASES[this.phase]; }
+
+    enter(state) {
+        this.state = state;
+        this.elapsed = this.exposure = 0;
+        this.rings = [];
+        this.wave = 0;
+        this.crossed = false;
+        this.cue(state === 'overload' ? (this.cores ? 'obstacleHit' : 'finalHit') : state);
+    }
+
+    releaseRat() {
+        if (this.rat) this.rat.isAbducted = false;
+        this.rat = null;
+    }
+
+    rest(seconds = this.cfg.cooldown) {
+        this.releaseRat();
+        this.delay = seconds;
+        this.enter('search');
+    }
+
+    target(cat, rats, velocity, collectOnly = false) {
+        const cycle = patterns[this.phase];
+        this.attack = collectOnly ? 'collect' : cycle[this.index++ % cycle.length];
+        if (this.attack === 'collect') {
+            const rat = rats.filter(r => !r.isAbducted && !r.isConsumed && !r.isPinned && r.ratModel &&
+                distance(this.pos, r.ratContainer.position) < 17)
+                .sort((a,b) => distance(this.pos, a.ratContainer.position) - distance(this.pos, b.ratContainer.position))[0];
+            if (rat) {
+                this.rescued = false;
+                this.rat = rat;
+                rat.isAbducted = true;
+                this.enter('collect');
+                return;
+            }
+            if (collectOnly) { this.rest(); return; }
+            this.attack = 'beam';
+        }
+        if (this.attack === 'emp' || this.attack === 'scan') {
+            // Back off during the one-second charge instead of teleporting.
+            this.pulseGoal = distance(cat, this.pos) < 3
+                ? closestProp(this.props.filter(p => distance(p, cat) > 4),cat) : null;
+            this.enter(this.attack);
+            return;
+        }
+        this.goal = point(cat);
+        if (this.attack === 'predict') {
+            const lead = Math.min(0.7, 3 / (Math.hypot(velocity.x, velocity.z) || 1));
+            this.goal.x += velocity.x * lead;
+            this.goal.z += velocity.z * lead;
+        }
+        this.enter('warning');
+        this.circles();
+    }
+
+    circles() {
+        const center = this.state === 'warning' ? this.goal : this.pos;
+        this.rings = [{ ...center, radius: this.cfg.radius }];
+        if (this.attack !== 'triple') return;
+        for (let i = 0; i < 3; i++) {
+            const a = this.time * 0.68 + i * Math.PI * 2 / 3;
+            this.rings.push({ x: center.x + 5.4 * Math.cos(a), z: center.z + 5.4 * Math.sin(a), radius: 1.25 });
+        }
+    }
+
+    tick(dt, player, rats, collect) {
+        const cat = player.container.position;
+        const velocity = { x: (cat.x - this.last.x) / dt, z: (cat.z - this.last.z) / dt };
+        this.last = point(cat);
+        this.time += dt;
+        this.elapsed += dt;
+        this.grace = Math.max(0, this.grace - dt);
+        this.boost = Math.max(0, this.boost - dt);
+        this.reveal = Math.max(0, this.reveal - dt);
+        player.tractorX = player.tractorZ = 0;
+        const perched = player.isTreePerched || player.isTreeClimbing;
+        const hidden = player.invisible || (player.bushCoverActive && !perched && !this.reveal);
+        const t = this.elapsed, cfg = this.cfg;
+        switch (this.state) {
+        case 'arrival':
+            if (t >= 2.5 && t - dt < 2.5) this.cue('boom');
+            if (t >= 3) this.rest(1.2);
+            break;
+        case 'search': {
+            const goal = hidden ? closestProp(this.props, this.pos) : cat;
+            move(this.pos, goal, cfg.speed * dt);
+            if (t >= this.delay && !this.grace) {
+                if (hidden && !player.invisible && this.sweptCover) {
+                    this.target(cat, rats, velocity, true);
+                    this.sweptCover = false;
+                } else if (hidden) {
+                    this.sweptCover = true;
+                    this.pulseGoal = null;
+                    this.attack = 'scan';
+                    this.enter('scan');
+                } else if (distance(this.pos, cat) <= 3.5 || t > this.delay + 3) {
+                    this.target(cat, rats, velocity);
+                }
+            }
+            break;
+        }
+        case 'scan':
+        case 'emp': {
+            const scan = this.state === 'scan';
+            if (t < 1 && this.pulseGoal) move(this.pos, this.pulseGoal, dt * 5);
+            this.wave = Math.max(0, t - 1) * (scan ? 9 : 7);
+            if (!this.crossed && t >= 1 && this.wave >= distance(cat, this.pos)) {
+                this.crossed = true;
+                if (!player.invisible && scan && (perched || (!player.bushCoverActive &&
+                    (player.isMoving || player.jumpHeight > 0 || Math.hypot(velocity.x, velocity.z) > 0.3)))) {
+                    this.reveal = 10;
+                    this.cue('detected');
+                }
+                if (!player.invisible && !scan && !perched && !(player.jumpHeight > 0.22)) {
+                    player.empLeft = 2.5;
+                    player.stamina = Math.max(0, player.stamina - 25);
+                    this.cue('shock');
+                }
+            }
+            if (this.wave >= 22) {
+                if (scan && this.reveal && !player.invisible) {
+                    this.attack = this.phase ? 'predict' : 'beam';
+                    this.goal = point(cat);
+                    this.enter('warning');
+                    this.circles();
+                } else this.rest(cfg.cooldown);
+            }
+            break;
+        }
+        case 'collect': {
+            const p = this.rat.ratContainer.position;
+            move(this.pos, p, dt * 9);
+            if (t < 2.4 && (distance(cat, p) < 1.65 || this.rescued)) {
+                this.rescued = false;
+                this.cue('rescue');
+                this.rest(2);
+            } else if (t >= 3.6) {
+                const victim = this.rat;
+                this.rat = null;
+                collect(victim);
+                this.boost = 16;
+                this.rest(2);
+            }
+            break;
+        }
+        case 'warning':
+            move(this.pos, this.goal, dt * Math.max(cfg.speed, distance(this.pos, this.goal) / Math.max(dt, cfg.warning - t)));
+            if (t >= cfg.warning) {
+                this.pos = point(this.goal);
+                this.enter('beam');
+            }
+            this.circles();
+            break;
+        case 'beam': {
+            // Brief tracking, then commit. Never steer a predictive shot after its warning.
+            if (this.attack === 'beam' && t < 0.7 && !hidden) move(this.pos, cat, dt * 1.15);
+            this.circles();
+            const hit = this.rings.find(r => distance(cat, r) <= r.radius);
+            if (hit && !this.grace && !player.invisible) {
+                this.exposure += dt;
+                const force = (0.65 + 0.93 * this.exposure / cfg.capture) * (this.boost ? 1.2 : 1);
+                const scale = force / Math.max(0.5, distance(cat, hit));
+                player.tractorX = (hit.x - cat.x) * scale;
+                player.tractorZ = (hit.z - cat.z) * scale;
+                if (this.exposure >= cfg.capture) return 'taken';
+            } else {
+                if (this.exposure) this.grace = 3;
+                this.exposure = 0;
+                const prop = closestProp(this.props, this.pos);
+                if (prop && distance(prop, this.pos) <= cfg.radius && t >= 0.7) {
+                    this.prop = prop;
+                    this.enter('lift');
+                } else if (t >= cfg.capture + 0.6 || (this.grace && this.attack !== 'triple' && t >= 0.7)) {
+                    this.rest();
+                }
+            }
+            break;
+        }
+        case 'lift':
+            if (t >= 1.2) {
+                this.prop.used = true;
+                this.recovery = cfg.recovery;
+                this.cores--;
+                this.index = 0;
+                this.enter('overload');
+            }
+            break;
+        case 'overload':
+            if (t >= CRASH_SECONDS && t - dt < CRASH_SECONDS) this.cue('groundHit');
+            if (t >= this.recovery) {
+                if (!this.cores) return 'victory';
+                this.rest(1.5);
+            }
+            break;
+        }
+    }
+}

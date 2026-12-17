@@ -25,12 +25,15 @@ import { CatVfx } from '../systems/catVfx.js';
 import { CatSoundVisual } from '../systems/soundVisual.js';
 import { StaminaVisual } from '../systems/staminaVisual.js';
 import { PuddleWaveSystem } from '../systems/puddleWaves.js';
-import { getCouncilSummon, updateRatConversations } from './ratConversation.js';
+import { createRatRitual } from './ratRitual.js';
+import { resetConversations, updateRatConversations } from './ratConversation.js';
 import { createCouncilBeam } from './councilBeam.js';
 import { isCatConcealed } from './ratDetection.js';
 import { assignPouncerDuties } from './ratPouncer.js';
 import { createBushVignette } from '../ui/bushVignette.js';
 import { createBushCoverDebug } from '../world/bushCoverDebug.js';
+import { createRitualScenes } from './ritualScenes.js';
+import { createRitualVisitors } from './ritualVisitors.js';
 import { Dog } from './dog.js';
 import { setHuntDog } from './huntDog.js';
 import { DogCatchSystem } from '../systems/dogCatch.js';
@@ -41,12 +44,16 @@ import { pollGamepad } from '../core/gamepad.js';
 import { requestMobilePlayMode } from '../ui/mobileDisplay.js';
 import { createPwaInstallPrompt } from '../ui/pwaInstall.js';
 import { refreshVisualViewportLayout } from '../ui/visualViewport.js';
+import { resolveGardenContact } from './gardenContact.js';
 import { createCatTips } from '../ui/catTips.js';
 import { createGameMusic } from '../systems/gameMusic.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { createPowerups } from '../systems/powerups.js';
+import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { createZenPortal } from '../systems/zenPortal.js';
 import { createDayNight } from '../systems/dayNight.js';
+import { matchesBind } from '../core/keybinds.js';
+import { fleeUfo, panicRats, endPanic } from './harvesterPanic.js';
 import { createUfoEncounter } from '../systems/ufoEncounter.js';
 import { unlockCoat } from './wardrobe.js';
 import { createFireflies } from '../systems/fireflies.js';
@@ -154,6 +161,7 @@ export function startSession({ scene, camera, renderer, sky }) {
 
     const bushVignette = createBushVignette();
     const councilBeam = createCouncilBeam(scene);
+    const ritual = createRatRitual();
     const bushCoverDebug = import.meta.env.DEV ? createBushCoverDebug(scene, () => bushes) : null;
     hudBars.append(staminaVisual.meterEl, soundVisual.meterEl);
 
@@ -164,6 +172,8 @@ export function startSession({ scene, camera, renderer, sky }) {
     let playMode = 'hunt';
 
     function refillRats() {
+        ritual.reset();
+        resetConversations();
         for (const rat of rats) rat.dispose();
         rats.length = 0;
         const fresh = spawnRats(scene, terrain);
@@ -220,6 +230,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             ]);
             if (!loaded) console.warn('Yard load timed out; continuing with what is ready.');
             if (generation !== gardenGeneration) return false;
+            ufo.garden.layout(environment);
             landingY = sampleTerrainHeight(YARD_CENTER_X, YARD_CENTER_Z);
             setBootDetail('Rendering the yard…', true);
             setBootFloor(0.92);
@@ -286,6 +297,9 @@ export function startSession({ scene, camera, renderer, sky }) {
         dog.resetFar(YARD_CENTER_X, YARD_CENTER_Z);
         powerups.reset();
         portal.rollForHunt(playMode);
+        ritual.reset();
+        visitors.reset();
+        councilBeam.reset();
         ufo.begin(playMode);
         dayNight.setActive(playMode === 'zen');
         document.body.dataset.mode = playMode;
@@ -391,6 +405,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         }
         endHunt();
         dog.resetFar(YARD_CENTER_X, YARD_CENTER_Z);
+        visitors.reset();
         gameMusic.onMenu();
         gameSfx.resetEnvironment();
         pounce.cancelForReset();
@@ -486,6 +501,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             dog.feedback.hide();
             player.setControlsBlocked(true);
             dogCatch.abort();
+            visitors.reset();
             pounce.cancelForReset();
             ufo.stop();
             player.isAbducted = false;
@@ -530,7 +546,9 @@ export function startSession({ scene, camera, renderer, sky }) {
         player.restoreCatchStamina();
         noteCatch(info);
         if (playMode !== 'zen') return;
+        const livesBefore = huntSession.getLives();
         huntSession.noteZenCatch(info?.kind);
+        if (huntSession.getLives() > livesBefore) gameSfx.heartChime();
         spawnReplacementRat(scene, rats, info?.kind, player.container.position);
         rebindPouncerGuards(info?.kind);
     };
@@ -557,6 +575,22 @@ export function startSession({ scene, camera, renderer, sky }) {
         }
     });
 
+    const visitors = createRitualVisitors(scene, player, dog, dogCatch, catVfx);
+    const ritualScenes = createRitualScenes({
+        camera, player, dog, visitors, ritual, councilBeam, treeClimb, catVfx, environment, look, cameraDistance,
+        onBegin() {
+            phase = document.body.dataset.phase = 'cutscene';
+            player.setControlsBlocked(true);
+            pounce.hidePrompt();
+            treeClimb.hidePrompt();
+            catTips.hide();
+        },
+        onEnd() {
+            phase = document.body.dataset.phase = 'playing';
+            lastLookInput = performance.now();
+            if (!huntSession.isEnded() && !settings.isOpen) player.setControlsBlocked(false);
+        }
+    });
     const powerups = createPowerups({
         scene,
         player,
@@ -573,13 +607,32 @@ export function startSession({ scene, camera, renderer, sky }) {
     environment.onReady = () => powerups.reset();
 
     const ufo = createUfoEncounter({
+        sky,
         scene,
         player,
         getRats: () => rats,
         say: (text) => dogCatch.catSpeech?.say?.(text),
-        onEscaped() {
-            const fresh = unlockCoat('green');
-            dogCatch.catSpeech?.say?.(fresh ? 'Green. I can live with that.' : 'Not this cat.');
+        onRitualFailure(spot, outcome) {
+            if (outcome === 'cat') {
+                ritualScenes.summonCat(spot, pounce.catches);
+                return;
+            }
+            councilBeam.explode(spot);
+            gameSfx.harvesterCue('boom');
+            ritual.misfire(pounce.catches, outcome);
+            if (outcome === 'dog') visitors.spawn(spot);
+        },
+        onArrival() { catTips.hide(); },
+        onTruceEnd() { endPanic(rats); },
+        onVictory() {
+            for (const coat of ['green', 'nebula', 'comet']) {
+                if (unlockCoat(coat)) break;
+            }
+            if (playMode === 'zen') {
+                pounce.score = huntSession.noteHarvesterVictory();
+                pounce.syncScoreLabel();
+            }
+            dogCatch.catSpeech?.say?.('Gravity? Never heard of it.');
         },
         onCatTaken() {
             if (huntSession.isEnded() || player.isAbducted) return;
@@ -605,7 +658,8 @@ export function startSession({ scene, camera, renderer, sky }) {
             const index = rats.indexOf(rat);
             if (index >= 0) rats.splice(index, 1);
             rat.dispose();
-            if (playMode !== 'zen' || huntSession.isEnded()) return;
+            // Hunt counts missing rats as catches. Always replace alien victims.
+            if (huntSession.isEnded()) return;
             spawnReplacementRat(scene, rats, kind, player.container.position);
             rebindPouncerGuards(kind);
         }
@@ -614,6 +668,7 @@ export function startSession({ scene, camera, renderer, sky }) {
 
     const catTips = createCatTips({
         speech: dogCatch.catSpeech,
+        getProps: () => ufo.garden.props,
         player,
         getRats: () => rats,
         camera,
@@ -641,8 +696,9 @@ export function startSession({ scene, camera, renderer, sky }) {
         scene,
         player,
         camera,
+        isClear: p => clearGardenSpot(p, environment, 1.25) && ufo.garden.props.every(prop => distance(p,prop) > 1.65),
         getDogPosition: () => dog.container.position,
-        canInteract: () => phase === 'playing'
+        canInteract: () => phase === 'playing' && !ufo.boss
             && !settings.isOpen
             && !huntSession.isEnded()
             && !pounce.isActive()
@@ -720,6 +776,23 @@ export function startSession({ scene, camera, renderer, sky }) {
         look.yaw += Math.sign(deltaYaw) * Math.min(Math.abs(deltaYaw), speed * delta);
     }
 
+    function canHop() {
+        return phase === 'playing' && !settings.isOpen && leaveZenEl.hidden && !huntSession.isEnded()
+            && !pounce.isActive() && !dogCatch.isActive() && (ufo.boss || player.lunarLeft > 0)
+            && !player.controlsBlocked && !player.isStunned && !player.isRecovering && !player.isLocked;
+    }
+    function hop() {
+        if (!canHop() || player.jumpLeft > 0) return;
+        player.jumpLeft = player.hopDuration = player.lunarLeft ? 0.95 : 0.64;
+        gameSfx.playJump();
+    }
+    window.addEventListener('keydown', event => {
+        if (!event.repeat && matchesBind('skill', event) && canHop()) {
+            event.preventDefault();
+            hop();
+        }
+    });
+
     function applyPlayGamepad(pad, delta) {
         const sneak = pad.held.lt || pad.held.lb;
         const run = (pad.held.rt || pad.held.rb) && !sneak;
@@ -732,7 +805,8 @@ export function startSession({ scene, camera, renderer, sky }) {
         });
         applyStickLook(pad.lookX, pad.lookY, delta);
         if (pad.just.a) {
-            if (!pounce.submitSkill()) dogCatch.submitSkill();
+            if (canHop()) hop();
+            else if (!pounce.submitSkill()) dogCatch.submitSkill();
         }
         if (pad.just.x) pounce.requestPounce();
         if (pad.just.y) treeClimb.requestUse();
@@ -746,6 +820,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         onPounce: () => pounce.requestPounce(),
         onClimb: () => treeClimb.requestUse(),
         onSkill: () => {
+            if (canHop()) return hop();
             if (pounce.submitSkill()) return;
             dogCatch.submitSkill();
         },
@@ -767,7 +842,8 @@ export function startSession({ scene, camera, renderer, sky }) {
                 showActions: inPlay,
                 showLook: inPlay,
                 showPause: phase !== 'menu' && phase !== 'cutscene' && !settings.isOpen && !huntSession.isEnded() && !dogCatch.isActive() && pounce.state !== 'qte',
-                showSkill: !settings.isOpen && !huntSession.isEnded() && (pounce.state === 'qte' || dogCatch.state === 'qte'),
+                hop: canHop(),
+                showSkill: canHop() || !settings.isOpen && !huntSession.isEnded() && (pounce.state === 'qte' || dogCatch.state === 'qte'),
                 pounceReady: inPlay && !pounce.promptEl.hidden,
                 climbReady: inPlay && !treeClimb.promptEl.hidden,
                 perched: player.isTreePerched
@@ -778,7 +854,8 @@ export function startSession({ scene, camera, renderer, sky }) {
     window.addEventListener('keydown', (event) => {
         if (event.code === 'Escape' && phase === 'cutscene' && !event.repeat) {
             event.preventDefault();
-            portal.skip();
+            if (ritualScenes.active) ritualScenes.skip();
+            else portal.skip();
             return;
         }
         if (event.code === 'Escape' && phase !== 'menu' && !event.repeat && !dogCatch.isActive() && !huntSession.isEnded()) {
@@ -830,7 +907,10 @@ export function startSession({ scene, camera, renderer, sky }) {
                 huntSession.applyGamepad(pad, delta);
             } else if (phase === 'cutscene') {
                 clearGamepadMove();
-                if (pad.just.b) portal.skip();
+                if (pad.just.b) {
+                    if (ritualScenes.active) ritualScenes.skip();
+                    else portal.skip();
+                }
             } else if (settings.isOpen) {
                 clearGamepadMove();
                 settings.applyGamepad(pad, delta);
@@ -845,8 +925,18 @@ export function startSession({ scene, camera, renderer, sky }) {
 
         touchControls.sync();
         const paused = settings.isOpen || !leaveZenEl.hidden;
+        if (ritualScenes.active) {
+            if (!paused) ritualScenes.update(delta);
+            void gameMusic.update(delta, { phase, player, dog, dogCatch, paused, night: dayNight.nightAmount() });
+            renderer.render(scene,camera);
+            return;
+        }
         if (!paused) portal.update(delta);
-        void gameMusic.update(delta, { phase, player, dog, dogCatch, night: dayNight.nightAmount() });
+        void gameMusic.update(delta, {
+            phase, player, dog: visitors.threat || dog, dogCatch, paused, boss: paused ? null : ufo.boss,
+            night: dayNight.nightAmount(),
+            ritualProgress: huntSession.isEnded() ? 0 : ufo.ritualProgress
+        });
         menu.update(delta);
         clouds?.update(delta, camera);
         if (!paused) dayNight.update(delta);
@@ -861,7 +951,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             allowTalk: phase === 'playing'
         });
         if (!paused) powerups.update(delta, {
-            canCollect: phase === 'playing' && !settings.isOpen && !huntSession.isEnded(),
+            canCollect: phase === 'playing' && !ufo.boss && !settings.isOpen && !huntSession.isEnded(),
             night
         });
 
@@ -873,8 +963,8 @@ export function startSession({ scene, camera, renderer, sky }) {
                 }
 
                 if (!huntSession.isEnded()) {
-                    player.update(delta, bushes, look.yaw, puddles, trees);
-                    gameSfx.tickEnvironment({ player, dog, lookYaw: look.yaw, delta, phase, rats });
+                    player.update(delta, bushes, look.yaw, puddles, trees, ufo.garden.props);
+                    gameSfx.tickEnvironment({ player, dog: visitors.threat || dog, lookYaw: look.yaw, delta, phase, rats });
                     treeClimb.update(delta);
                     if (player.confuseLookDrift) {
                         look.yaw += player.confuseLookDrift * delta * 2.4;
@@ -888,7 +978,7 @@ export function startSession({ scene, camera, renderer, sky }) {
                     puddleWaves.update(delta, player, rats);
                     bushVignette.update(player, delta, phase === 'playing' && !settings.isOpen);
                     bushCoverDebug?.update();
-                    catTips.update(delta, pounce.isActive() || dogCatch.isActive());
+                    catTips.update(delta, !!ufo.boss || pounce.isActive() || dogCatch.isActive());
                 }
             } else if (phase === 'dropping') {
                 dropTime += delta;
@@ -936,15 +1026,52 @@ export function startSession({ scene, camera, renderer, sky }) {
                 catVfx.update(delta);
             }
 
+            let council = null;
             if (phase !== 'cutscene' && !huntSession.isEnded()) {
                 dumbTricks?.update(delta);
-                const visibleCat = isCatConcealed(player) ? null : player.container.position;
-                assignPouncerDuties(rats, visibleCat, delta);
-                rats.forEach((rat) => rat.update(delta));
-                updateRatConversations(rats, delta, visibleCat);
-                councilBeam.update(getCouncilSummon(), delta);
-                if (phase === 'playing' && !huntSession.isEnded()) dog.setProgress(playMode, pounce.catches, pounce.score);
-                if (!huntSession.isEnded()) dog.update(delta, player, rats);
+                if (ufo.boss) {
+                    panicRats(ufo.boss, rats, bushes, player.container.position, delta);
+                } else {
+                    const visibleCat = isCatConcealed(player) ? null : player.container.position;
+                    assignPouncerDuties(rats, visibleCat, delta);
+                    rats.forEach((rat) => rat.update(delta));
+                    updateRatConversations(rats, delta, visibleCat);
+                    if (phase === 'playing' && playMode === 'zen' && player.isDeployed) {
+                        council = ritual.update(delta, {
+                            rats, catches: pounce.catches, cat: player.container.position, visible: !!visibleCat,
+                            world: environment, props: ufo.garden.props, progress: ufo.ritualProgress,
+                            blocked: ufo.ritualBlocked,
+                            whistle: pos => gameSfx.playScoutWhistle(pos)
+                        });
+                    }
+                }
+                if (ufo.dogHidden()) {
+                    fleeUfo(dog, player.container.position, ufo.boss?.time ?? 4, delta);
+                } else {
+                    if (dog.state === 'sheltering') dog.resetFar(player.container.position.x, player.container.position.z);
+                    if (phase === 'playing') dog.setProgress(playMode, pounce.catches, pounce.score);
+                    if (!visitors.meeting) dog.update(delta, player, rats);
+                    if (visitors.active) {
+                        visitors.update(delta, rats, ufo.garden.props, pounce.catches, pounce.score,
+                            !pounce.isActive() && !player.leapActive && !player.isStunned && !player.isRecovering);
+                        if (visitors.meeting) ritualScenes.dogs();
+                    }
+                }
+                // Conversation layout, panic and dog separation can all displace
+                // rats. Resolve scenery after the last movement pass.
+                const props = ufo.garden.props;
+                if (dog.container.visible && resolveGardenContact(dog.container.position, dog.collisionRadius, props)) {
+                    applyTerrainPose(dog.container, dog.headingYaw, 0, delta);
+                }
+                for (const rat of rats) {
+                    if (!rat.ratModel || rat.isConsumed || rat.isPinned || rat.isAbducted || rat.wizardHold > 0) continue;
+                    const pos = rat.ratContainer.position;
+                    const height = rat.pouncerJumpPhase === 'leap' ? rat.ratModel.position.y - 0.1 : 0;
+                    if (resolveGardenContact(pos, 0.17, props, height)) {
+                        applyTerrainPose(rat.ratContainer, rat.headingYaw, 0, delta);
+                        rat.collisionSphere.center.set(pos.x,pos.y+0.2,pos.z);
+                    }
+                }
             }
             if (phase === 'menu') {
                 if (ufo.isActive()) ufo.stop();
@@ -956,10 +1083,18 @@ export function startSession({ scene, camera, renderer, sky }) {
                     playing: !huntSession.isEnded(),
                     night,
                     lookYaw: look.yaw,
-                    canEscape: !pounce.controlsCamera() && !dogCatch.controlsCamera()
+                    council,
+                    gathering: !!ritual.current,
+                    canEscape: !pounce.isActive() && !dogCatch.isActive() && !player.isStunned && !player.isRecovering
                 });
             }
-            if (phase === 'playing' && !huntSession.isEnded() && !player.isAbducted) dogCatch.update(delta);
+            if (!ritualScenes.active && ritual.current && (phase !== 'playing' || huntSession.isEnded() || ufo.ritualBlocked)) {
+                ritual.reset(0);
+                council = null;
+            }
+            if (!ritualScenes.active) councilBeam.update(ufo.ritualProgress > 0 ? council : null, delta, ufo.ritualProgress);
+            gameSfx.ritualHum(council, ufo.ritualProgress, delta);
+            if (phase === 'playing' && !huntSession.isEnded() && !player.isAbducted && !ufo.dogHidden() && dog.state !== 'sheltering' && !visitors.meeting) dogCatch.update(delta, visitors.extras);
         }
 
         if (phase === 'menu') {
@@ -973,20 +1108,22 @@ export function startSession({ scene, camera, renderer, sky }) {
         }
 
         if (phase === 'playing' && !settings.isOpen && !pounce.controlsCamera() && !dogCatch.controlsCamera() && !portal.controlsCamera()) {
-            assistLook(delta);
+            if (!ufo.boss) assistLook(delta);
             const focus = player.container.position;
-            const horizontal = Math.cos(look.pitch) * cameraDistance;
+            const framing = ufo.boss ? 12.5 : cameraDistance;
+            const horizontal = Math.cos(look.pitch) * framing;
             const desired = new THREE.Vector3(
                 focus.x + Math.sin(look.yaw) * horizontal,
-                focus.y + Math.sin(look.pitch) * cameraDistance,
+                focus.y + Math.sin(look.pitch) * framing,
                 focus.z + Math.cos(look.yaw) * horizontal
             );
             camera.position.lerp(desired, 1 - Math.exp(-8 * delta));
-            lookTarget.set(focus.x, focus.y + (player.isAbducted ? 1.7 : (player.isTreePerched ? 1.05 : 0.45)), focus.z);
+            lookTarget.set(focus.x, focus.y + (ufo.boss ? 2.35 : player.isAbducted ? 1.7 : (player.isTreePerched ? 1.05 : 0.45)), focus.z);
             camera.lookAt(lookTarget);
         }
 
         renderer.render(scene, camera);
+        ufo.restoreLights();
     }
 
     holdMenu(menu.element);

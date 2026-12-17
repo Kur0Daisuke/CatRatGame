@@ -35,6 +35,9 @@ import laugh4Url from '../sfx/laugh_4.mp3';
 import laugh5Url from '../sfx/laugh_5.mp3';
 import flashbangUrl from '../sfx/flashbang.mp3';
 import snoreUrl from '../sfx/snore.mp3';
+import obstacleHitUrl from '../sfx/ufo_obstavle_hit.mp3';
+import finalHitUrl from '../sfx/ufo_final_hit.mp3';
+import groundHitUrl from '../sfx/ufo_hit_ground.mp3';
 import ufoEnterUrl from '../sfx/ufo_enter.mp3';
 import ufoFlyawayUrl from '../sfx/ufo_flyaway.mp3';
 import ufoMovingUrl from '../sfx/ufo_moving.mp3';
@@ -112,7 +115,7 @@ function setListenerPose(listener, x, y, z, fx, fy, fz) {
 
 export function createGameSfx() {
     let ctx = null;
-    let masterGain = null;
+    let masterGain = null, humLeft = 0;
     let earFilter = null;
     let unlocked = false;
     const buffers = new Map();
@@ -173,6 +176,9 @@ export function createGameSfx() {
                 ['teleport', teleportUrl],
                 ['flashbang', flashbangUrl],
                 ['snore', snoreUrl],
+                ['obstacleHit', obstacleHitUrl],
+                ['finalHit', finalHitUrl],
+                ['groundHit', groundHitUrl],
                 ['ufo_enter', ufoEnterUrl],
                 ['ufo_flyaway', ufoFlyawayUrl],
                 ['ufo_moving', ufoMovingUrl],
@@ -314,6 +320,68 @@ export function createGameSfx() {
     return {
         unlock,
         ensureReady,
+
+        heartChime() {
+            if (!ctx || !masterGain || !unlocked) return;
+            const notes = [523,659,784,1047];
+            notes.forEach((frequency,i) => {
+                const start = ctx.currentTime + i * 0.11;
+                const tone = ctx.createOscillator(), gain = ctx.createGain();
+                tone.frequency.value = frequency;
+                gain.gain.setValueAtTime(0,start);
+                gain.gain.linearRampToValueAtTime(0.065,start + 0.008);
+                gain.gain.exponentialRampToValueAtTime(0.0001,start + 0.28);
+                tone.connect(gain).connect(masterGain);
+                tone.start(start);
+                tone.stop(start + 0.3);
+            });
+        },
+
+        // Short overlapping notes let the sound fade on pause or interruption.
+        ritualHum(spot, progress, dt) {
+            if (!spot || !progress) { humLeft = 0; return; }
+            if (!ctx || !unlocked || !audioSettings.soundEnabled || (humLeft -= dt) > 0) return;
+            humLeft = 0.28;
+            const t = ctx.currentTime;
+            const panner = makePanner({refDistance: 5, maxDistance: 36, rolloff: 1}, spot);
+            panner.connect(masterGain);
+            for (const multiplier of [1, 1.51, 2]) {
+                const tone = ctx.createOscillator(), gain = ctx.createGain();
+                tone.frequency.value = (61 + 24 * progress) * multiplier;
+                gain.gain.setValueAtTime(0, t);
+                gain.gain.linearRampToValueAtTime((0.035 + progress*0.065)/multiplier, t+0.24);
+                gain.gain.linearRampToValueAtTime(0, t+0.56);
+                tone.connect(gain).connect(panner);
+                tone.start(t);
+                tone.stop(t+0.57);
+            }
+        },
+
+        harvesterCue(name) {
+            if (!ctx || !masterGain || !unlocked) return;
+            if (name === 'obstacleHit' || name === 'finalHit' || name === 'groundHit') {
+                if (buffers.has(name)) return playNamed(name);
+                name = name === 'groundHit' ? 'boom' : 'overload';
+            }
+            const tones = {
+                arrival: [150, 32, 1.6], warning: [350, 930, 0.72], beam: [170, 45, 0.55],
+                emp: [80, 900, 1], scan: [890, 190, 1], shock: [430, 55, 0.32],
+                detected: [280, 680, 0.28], rescue: [520, 1040, 0.34],
+                lift: [80, 540, 1.2], overload: [210, 24, 1.3], boom: [135, 22, 1.15]
+            };
+            if (!tones[name]) return;
+            const [from, to, duration] = tones[name], now = ctx.currentTime;
+            const osc = ctx.createOscillator(), gain = ctx.createGain();
+            osc.type = to < 60 ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(from, now);
+            osc.frequency.exponentialRampToValueAtTime(to, now + duration);
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(to < 60 ? 0.52 : 0.12, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            osc.connect(gain).connect(masterGain);
+            osc.start(now);
+            osc.stop(now + duration);
+        },
 
         playJump() {
             playNamed('jump');

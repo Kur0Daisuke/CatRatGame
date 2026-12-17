@@ -948,7 +948,20 @@ export class Rat {
         }
 
         if (this.state === 'IDLE') {
+            if (!this.idleTimer) this.idleActivity = Math.floor(Math.random() * 3);
             this.idleTimer += delta;
+            const beat = Math.sin(this.idleTimer * 11);
+            if (this.idleActivity === 0) this.ratModel.rotation.x = 0.13 + 0.08 * beat; // sniff
+            else if (this.idleActivity === 1) { // groom
+                this.ratModel.rotation.x = -0.25 + 0.1 * beat;
+                this.ratModel.rotation.z = 0.12 * Math.sin(this.idleTimer * 6);
+            } else {
+                // Sweep the ground for food, then explore a new patch.
+                this.ratModel.rotation.x = 0.25;
+                this.headingYaw += Math.sin(this.idleTimer * 4) * delta;
+                moveRatOnGround(this, Math.sin(this.headingYaw), Math.cos(this.headingYaw), 0.32, delta);
+            }
+            this.idlePose = true;
             if (this.idleTimer >= this.idleDuration) {
                 this.pickRandomDestination(now);
                 this.state = 'TURNING';
@@ -1053,6 +1066,10 @@ export class Rat {
 
     update(deltaTime) {
         if (!this.ratModel || !Entity.player || this.isConsumed) return;
+        if (this.idlePose) {
+            this.ratModel.rotation.x = this.ratModel.rotation.z = 0;
+            this.idlePose = false;
+        }
         this.fleeBolts.update(deltaTime);
         if (this.isAbducted) {
             cancelWhistle(this);
@@ -1145,6 +1162,11 @@ export class Rat {
             this.scoutBroadcastTimer = Math.max(0, this.scoutBroadcastTimer - deltaTime);
             this.scoutHearBroadcastTimer = Math.max(0, this.scoutHearBroadcastTimer - deltaTime);
         }
+        // Ritual participants follow their assigned route. Guards hand control
+        // back to the ordinary pouncer AI when the visible cat comes close.
+        const defending = this.ritualRole === 'guard' && (this.pouncerHunter ||
+            this.isEngaging || this.state === 'SEARCHING' || this.rallyPoint?.until > now);
+        if (this.ritualRole && !defending) return;
         runScoutIntel(this, senses, catCenter, intelTargets, now);
         this.handlePouncerAlarm(senses, catCenter, now);
 
@@ -1206,7 +1228,7 @@ export class Rat {
                 moveRatOnGround(this, dx / len, dz / len, cfg.fleeSpeed, deltaTime);
                 this.rotateTowards(this.rallyPoint, cfg.turnSpeed, deltaTime);
             } else this.rallyPoint = null;
-        } else if (this.kind === 'pouncer' && !this.pouncerHunter) {
+        } else if (this.kind === 'pouncer' && !this.pouncerHunter && this.conversationId == null) {
             updatePouncerEscort(this, deltaTime, senses.bushHidden ? null : catCenter);
         } else if (this.updateNightSleep(deltaTime, senses, catCenter, directCollision)) {
             /* tucked into a bush, or walking there */
@@ -1245,7 +1267,7 @@ export class Rat {
         }
 
         if (
-            !this.isSleeping &&
+            !this.idlePose && !this.isSleeping &&
             !this.isEngaging &&
             !this.isEscaping &&
             !this.isWarning &&

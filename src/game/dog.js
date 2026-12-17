@@ -27,7 +27,7 @@ const WANDER_SPEED = 1.45;
 const CATCH_RADIUS = 1.2;
 const GREET_RANGE = 2.45;
 export class Dog {
-    constructor(scene, catX, catZ) {
+    constructor(scene, catX, catZ, template = null, tint = 0x524c65) {
         this.scene = scene;
         this.container = new THREE.Group();
         this.container.name = 'shiba';
@@ -71,7 +71,27 @@ export class Dog {
 
         this.pickWander();
         applyTerrainPose(this.container, this.headingYaw, 0);
-        this.loadModel();
+        if (template) {
+            // Share the loaded geometry and textures, but keep independent
+            // expressions and coat materials for the summoned Shiba.
+            this.container.name = 'shadow-shiba';
+            this.container.visible = false;
+            this.ready = template.ready.then(() => {
+                if (!template.model) return;
+                this.model = template.model.clone();
+                this.footY = template.footY;
+                this.modelHeight = template.modelHeight;
+                this.speech.setHeight(this.footY + this.modelHeight + 0.18);
+                this.expressions = [];
+                this.model.traverse(mesh => {
+                    if (!mesh.isMesh) return;
+                    mesh.material = mesh.material.clone();
+                    mesh.material.color.multiply(new THREE.Color(tint));
+                    this.expressions.push(mesh);
+                });
+                this.container.add(this.model);
+            });
+        } else this.loadModel();
     }
 
     loadModel() {
@@ -192,6 +212,8 @@ export class Dog {
     }
 
     resetFar(catX, catZ) {
+        this.container.visible = true;
+        this.container.scale.setScalar(1);
         const spawn = patrolStart(catX, catZ);
         this.container.position.set(spawn.x, 0, spawn.z);
         this.headingYaw = Math.atan2(catX - spawn.x, catZ - spawn.z);

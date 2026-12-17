@@ -1,3 +1,5 @@
+import { CRASH_SECONDS, Harvester, visitSchedule } from './harvester.js';
+import { createHarvesterView, beamColor } from './harvesterView.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { sampleTerrainHeight } from '../core/collision.js';
@@ -16,15 +18,9 @@ const BODY_SCALE = (CAT_LENGTH * 3) / DISC_DIAMETER;
 /** Ground radius of the soft beam. Wide enough to read, narrow enough to run out of. */
 const BEAM_RADIUS = 2.15;
 const BEAM_TIP = 0.22;
-const SCAN_SECONDS = 3;
 const RAT_HOLD = 2.35;
 const RAT_LIFT = 2.7;
-const LOCK_DWELL = 0.7;
-const ESCAPE_GRACE = 6;
 const HOVER = 11;
-const NIGHT_LINE = 0.85;
-const NIGHT_CHANCE = 0.2;
-const FLYBY_CHANCE = 0.1;
 const CHARGE_IN = 0.5;
 const DASH_IN = 1.05;
 const CHARGE_OUT = 0.55;
@@ -32,7 +28,6 @@ const DASH_OUT = 1.05;
 const BURST = 38;
 const LIFT_CAT = 2.15;
 const ABOARD = 0.4;
-const FLYBY_GAP = 40;
 const WANDER_SPEED = 3.15;
 const RAT_ABDUCT_CHANCE = 0.5;
 const GLANCE_SECONDS = 0.85;
@@ -52,7 +47,7 @@ function smooth(t) {
 function devUfoMode() {
     if (!import.meta.env.DEV) return '';
     const value = new URLSearchParams(window.location.search).get('ufo') || '';
-    if (value === 'scan' || value === 'fly') return value;
+    if (value === 'boss' || value === 'scan' || value === 'fly') return value;
     return value ? 'fly' : '';
 }
 
@@ -138,11 +133,11 @@ function makePool(color, opacity) {
     return mesh;
 }
 
-/**
- * Visits in both modes. The saucer wanders and only acts on whatever sits in the beam.
- * ufov2 points a hard cylinder down; that mesh stays hidden and a soft beam is drawn instead.
- */
-export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCatTaken, onAbductionDone, onEscaped, say }) {
+export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted, onCatTaken,
+    onAbductionDone, onRitualFailure, onArrival, onVictory, onTruceEnd, say }) {
+    const view = createHarvesterView(scene, sky, player, CAT_LENGTH);
+    let boss = null, pending = null, schedule = visitSchedule();
+    let nightFight = false, dogAway = 0, visit = 'fly';
     const holder = new THREE.Group();
     holder.name = 'ufo';
     holder.visible = false;
@@ -174,15 +169,6 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
     const poolOuter = makePool(0xc6f0a8, 0.18);
     holder.add(pool, poolOuter);
 
-    const banner = document.createElement('div');
-    banner.className = 'ufo-banner';
-    banner.hidden = true;
-    banner.innerHTML = '<div class="ufo-banner__text"></div><div class="ufo-banner__bar" hidden><div class="ufo-banner__fill"></div></div>';
-    document.body.appendChild(banner);
-    const bannerText = banner.querySelector('.ufo-banner__text');
-    const bannerBar = banner.querySelector('.ufo-banner__bar');
-    const bannerFill = banner.querySelector('.ufo-banner__fill');
-
     let craft = null;
     let ready = false;
     let lookYaw = 0;
@@ -190,23 +176,16 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
     let state = 'idle';
     let elapsed = 0;
     let time = 0;
-    let flyTimer = 20;
-    let nightArmed = true;
+    let devTimer = 0;
     let devHandled = false;
     let lockedRat = null;
     let canTalk = true;
-    let bannerHold = 0;
     let liftFromY = 0;
     let liftFromX = 0;
     let liftFromZ = 0;
     let liftShipY = 0;
     let catLost = false;
-    let catGrace = 0;
-    let catDwell = 0;
-    let dayVisit = false;
-    let allowsCat = false;
     let visitLeft = 0;
-    let leaveAfter = false;
     let beamLevel = 'off';
     let actAt = null;
     const from = new THREE.Vector3();
@@ -214,19 +193,6 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
     const frozen = new THREE.Vector2();
     const wanderTarget = new THREE.Vector3();
     const passed = new WeakMap();
-
-    function setBanner(text, ratio = null) {
-        banner.hidden = false;
-        bannerText.textContent = text;
-        const showBar = ratio != null;
-        bannerBar.hidden = !showBar;
-        if (showBar) bannerFill.style.transform = `scaleX(${Math.min(1, Math.max(0, ratio))})`;
-    }
-
-    function hideBanner() {
-        banner.hidden = true;
-        bannerHold = 0;
-    }
 
     function beamOn(level) {
         beamLevel = level;
@@ -310,6 +276,16 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
     }
 
     function pickWanderPoint() {
+        if (visit === 'collect') {
+            const candidates = livingRats(getRats()).filter(r => !ratIgnored(r) && !r.isPinned);
+            if (candidates.length) {
+                const nearest = candidates.reduce((a,b) =>
+                    a.ratContainer.position.distanceToSquared(spin.position) <
+                    b.ratContainer.position.distanceToSquared(spin.position) ? a : b);
+                wanderTarget.copy(nearest.ratContainer.position);
+                return;
+            }
+        }
         const angle = Math.random() * Math.PI * 2;
         const dist = 8 + Math.random() * 10;
         let x = spin.position.x + Math.cos(angle) * dist;
@@ -324,26 +300,82 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         wanderTarget.set(x, 0, z);
     }
 
-    function startFlyby() {
-        dayVisit = true;
-        allowsCat = false;
-        leaveAfter = false;
+    function startVisit(type, night) {
+        // Even forced development visits must leave Hunt free of boss fights.
+        if (mode !== 'zen') type = 'fly';
+        visit = type;
         visitLeft = 22 + Math.random() * 12;
         actAt = null;
-        const spot = pointAhead(8 + Math.random() * 6, HOVER, (Math.random() - 0.5) * 10);
-        burst(spot);
-        hideBanner();
+        if (type !== 'boss') {
+            burst(pointAhead(10, HOVER, (Math.random() - 0.5) * 10));
+            return;
+        }
+        const cat = player.container.position;
+        boss = new Harvester(cat, view.garden.props, name => gameSfx.harvesterCue(name));
+        nightFight = mode === 'zen' && night >= 0.45 && !devUfoMode();
+        state = 'boss';
+        player.harvesterActive = true;
+        onArrival();
+        showCraft();
+        gameSfx.playUfoEnter();
+        drawFight();
     }
 
-    function startAbduction() {
-        dayVisit = false;
-        allowsCat = true;
-        leaveAfter = false;
-        visitLeft = Infinity;
-        actAt = null;
-        const spot = pointAhead(6 + Math.random() * 8, HOVER, (Math.random() - 0.5) * 10);
-        burst(spot);
-        hideBanner();
+    function endFight(won = false) {
+        if (!boss) return;
+        if (boss.rat) {
+            const p = boss.rat.ratContainer.position;
+            p.y = sampleTerrainHeight(p.x,p.z);
+            boss.releaseRat();
+        }
+        view.garden.update(null);
+        boss = null;
+        player.tractorX = player.tractorZ = player.empLeft = 0;
+        player.harvesterActive = false;
+        view.hide();
+        spin.rotation.z = 0;
+        spin.scale.setScalar(BODY_SCALE);
+        beamOn('off');
+        restoreBeam();
+        onTruceEnd();
+        if (won) {
+            dogAway = player.lunarLeft = 30;
+            player.stamina = player.staminaMax;
+            onVictory();
+        }
+    }
+
+    function drawFight() {
+        const { pos, elapsed: t, state: action, cfg } = boss;
+        const arrival = action === 'arrival', crash = action === 'overload';
+        const active = action === 'beam' || action === 'lift' || action === 'collect';
+        const u = crash ? Math.min(1, t / CRASH_SECONDS, (boss.recovery - t) * 1.7) : 0;
+        const x = pos.x + (arrival ? Math.max(0, 2.6 - t) ** 2 * 6 : 0);
+        const height = 5.5 + 0.18 * Math.sin(time * 3) - u * 3.95 + (arrival ? Math.max(0, 2.6 - t) * 4 : 0);
+        spin.scale.setScalar(BODY_SCALE * 2.1);
+        spin.rotation.z = u * (0.3 + 0.07 * Math.sin(t * 21));
+        beamOn(active ? 'abduct' : crash || arrival ? 'off' : 'scan');
+        placeRig(x, sampleTerrainHeight(x,pos.z) + height, pos.z);
+        const color = beamColor(action);
+        softBeam.visible = false;
+        pool.material.color.setHex(color);
+        poolOuter.material.color.setHex(color);
+        glow.color.setHex(boss.boost ? 0xbf9ed7 : color);
+        const radius = action === 'collect' ? 1.65 : cfg.radius;
+        pool.scale.setScalar(radius * 2.5);
+        pool.material.opacity *= 0.39;
+        poolOuter.material.opacity *= 0.35;
+        if (boss.rat) {
+            const p = boss.rat.ratContainer.position;
+            p.y = sampleTerrainHeight(p.x,p.z) + Math.max(0, t - 2.4) * 3.6;
+        }
+        view.draw(boss, player.container.position, spin.position);
+    }
+
+    function restoreBeam() {
+        pool.material.color.setHex(0xe7ffd4);
+        poolOuter.material.color.setHex(0xc6f0a8);
+        glow.color.setHex(0xdfffe8);
     }
 
     function finishFlight() {
@@ -351,7 +383,6 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         catLost = false;
         state = 'idle';
         hideAll();
-        hideBanner();
         spin.scale.setScalar(BODY_SCALE);
         gameSfx.stopUfo();
         if (!taken) return;
@@ -368,7 +399,6 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         state = 'chargeOut';
         elapsed = 0;
         beamOn('off');
-        leaveAfter = false;
         gameSfx.playUfoFlyaway();
     }
 
@@ -381,7 +411,7 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
     }
 
     function afterRat() {
-        if (leaveAfter || (dayVisit && visitLeft <= 0)) beginLeave();
+        if (pending || visitLeft <= 0) beginLeave();
         else beginWander();
     }
 
@@ -390,16 +420,6 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         elapsed = 0;
         frozen.set(spin.position.x, spin.position.z);
         beamOn('scan');
-    }
-
-    function beginCatLock() {
-        frozen.set(spin.position.x, spin.position.z);
-        state = 'lockCat';
-        elapsed = 0;
-        catDwell = 0;
-        beamOn('abduct');
-        hoverAt(frozen.x, frozen.y);
-        setBanner('Get out of the light', 1);
     }
 
     function ratIgnored(rat) {
@@ -421,24 +441,17 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         state = 'lockRat';
         elapsed = 0;
         beamOn('abduct');
-        hideBanner();
         hoverAt(frozen.x, frozen.y);
         panicCouncilFromAbduction(rat, spin.position);
     }
 
     function releaseRat() {
-        if (lockedRat && !lockedRat.isConsumed) lockedRat.isAbducted = false;
+        if (lockedRat && !lockedRat.isConsumed) {
+            lockedRat.isAbducted = false;
+            const p = lockedRat.ratContainer.position;
+            p.y = sampleTerrainHeight(p.x,p.z);
+        }
         lockedRat = null;
-    }
-
-    function escapeCat() {
-        onEscaped?.();
-        setBanner('Slipped the beam');
-        bannerHold = 1.7;
-        catGrace = ESCAPE_GRACE;
-        catDwell = 0;
-        beamOn('scan');
-        beginWander();
     }
 
     function holdCatUnderShip() {
@@ -452,8 +465,6 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         liftShipY = spin.position.y;
         catLost = true;
         onCatTaken?.();
-        setBanner('Taken');
-        bannerHold = 1.4;
         state = 'liftCat';
         elapsed = 0;
         beamOn('abduct');
@@ -472,7 +483,6 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         state = 'liftRat';
         elapsed = 0;
         beamOn('abduct');
-        hideBanner();
     }
 
     function finishRat() {
@@ -498,7 +508,7 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         let best = null;
         let bestD = BEAM_RADIUS;
         for (const rat of livingRats(getRats?.() || [])) {
-            if (ratIgnored(rat)) continue;
+            if (rat.isPinned || ratIgnored(rat)) continue;
             const pos = rat.ratContainer.position;
             const dist = Math.hypot(pos.x - spin.position.x, pos.z - spin.position.z);
             if (dist <= bestD) {
@@ -509,23 +519,7 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         return best;
     }
 
-    function considerBeam() {
-        const x = spin.position.x;
-        const z = spin.position.z;
-        const catUnder = allowsCat
-            && catGrace <= 0
-            && player.isDeployed
-            && player.container.visible
-            && !player.isAbducted
-            && catDistance(x, z) <= BEAM_RADIUS;
-        if (catUnder) return { kind: 'cat' };
-        catDwell = 0;
-        const rat = ratUnderBeam();
-        if (rat) return { kind: 'rat', rat };
-        return null;
-    }
-
-    const modelReady = new GLTFLoader().loadAsync(MODEL_URL).then((gltf) => {
+    const craftReady = new GLTFLoader().loadAsync(MODEL_URL).then((gltf) => {
         craft = gltf.scene;
         craft.scale.setScalar(1 / EXPORT_SCALE);
         craft.traverse((child) => {
@@ -546,6 +540,7 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         ready = true;
     }).catch((error) => console.error('ufov2.glb load failed', error));
 
+    const modelReady = Promise.all([craftReady, view.ready]);
     let warmed = false;
     function warmUp(renderer, camera) {
         if (warmed || !ready || state !== 'idle') return;
@@ -558,12 +553,14 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
             beamOn('scan');
             const ahead = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(16).add(camera.position);
             placeRig(ahead.x, ahead.y, ahead.z);
+            view.warm(ahead);
             renderer.setScissorTest(true);
             renderer.setScissor(0, 0, 1, 1);
             renderer.render(scene, camera);
             warmed = true;
         } finally {
             hideAll();
+            view.hide();
             renderer.setScissor(scissor);
             renderer.setScissorTest(clipped);
         }
@@ -574,27 +571,31 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
             gameSfx.stopUfo();
             return;
         }
-        const moving = state === 'dashIn' || state === 'dashOut' || state === 'wander';
-        const abducting = state === 'lockCat' || state === 'lockRat' || state === 'liftRat' || state === 'liftCat' || state === 'aboard';
+        const moving = boss?.state === 'search' || state === 'dashIn' || state === 'dashOut' || state === 'wander';
+        const abducting = beamLevel === 'abduct' || state === 'lockRat' || state === 'liftRat' || state === 'liftCat' || state === 'aboard';
         gameSfx.syncUfo(spin.position, moving, abducting);
     }
 
     function stop() {
-        if (lockedRat && !lockedRat.isConsumed) onRatAbducted?.(lockedRat);
-        lockedRat = null;
+        endFight();
+        releaseRat();
+        dogAway = player.lunarLeft = player.empLeft = player.jumpLeft = player.jumpHeight = 0;
+        pending = null;
+        catLost = false;
         state = 'idle';
+        view.hide();
         hideAll();
-        hideBanner();
         gameSfx.stopUfo();
     }
 
     function begin(nextMode) {
         stop();
         mode = nextMode === 'zen' ? 'zen' : 'hunt';
-        flyTimer = devUfoMode() ? 2.4 : 18 + Math.random() * 16;
-        nightArmed = true;
+        view.garden.reset();
+        schedule = visitSchedule();
+        devTimer = 2.4;
         devHandled = false;
-        state = 'idle';
+        canTalk = true;
     }
 
     function moveToward(target, speed, delta) {
@@ -610,68 +611,59 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         return dist;
     }
 
-    function update(delta, { playing = false, night = 0, canEscape = true, lookYaw: yaw = 0 } = {}) {
+    function update(delta, { playing, night, canEscape, council, gathering, lookYaw: yaw }) {
+        if (!playing || !player.isDeployed || !ready || !craft || delta <= 0) return;
         lookYaw = yaw;
+        if (dogAway > 0 && dogAway <= delta) view.garden.reset();
+        dogAway = Math.max(0, dogAway - delta);
+        player.lunarLeft = Math.max(0, player.lunarLeft - delta);
+        view.reward(player, player.lunarLeft);
         time += delta;
         craftAudio();
-        if (bannerHold > 0) {
-            bannerHold = Math.max(0, bannerHold - delta);
-            if (bannerHold === 0 && state !== 'lockCat') hideBanner();
+        const dev = devUfoMode();
+        if (!dev && !catLost) {
+            const next = schedule(delta, mode, night, council, !!pending || state !== 'idle' || dogAway > 0, gathering, canEscape && !player.leapActive);
+            if (next === 'misfire' || next === 'cat' || next === 'dog') onRitualFailure(council, next);
+            else if (next) pending = next;
         }
-
-        const yardLive = playing && player.isDeployed && player.container.visible;
-        if (!yardLive && !catLost && !player.isAbducted) {
-            if (state !== 'idle') {
-                releaseRat();
-                state = 'idle';
-                hideAll();
-                hideBanner();
-                gameSfx.stopUfo();
-            }
+        if (!canEscape && !catLost) {
+            player.tractorX = player.tractorZ = 0;
+            if (boss) boss.last = player.container.position.clone();
             return;
         }
-
-        if (!ready || !craft) return;
-
         if (state === 'idle') {
-            if (!yardLive) return;
-            flyTimer -= delta;
-            const dev = devUfoMode();
-            if (dev && !devHandled && flyTimer <= 0) {
+            if (dev && !devHandled && (devTimer -= delta) <= 0) {
                 devHandled = true;
-                flyTimer = FLYBY_GAP;
-                if (dev === 'scan' && mode === 'zen') startAbduction();
-                else startFlyby();
-                return;
+                pending = dev === 'scan' ? 'boss' : dev;
             }
-            const deepNight = mode === 'zen' && night >= NIGHT_LINE;
-            if (!deepNight) nightArmed = true;
-            if (deepNight && nightArmed && dev !== 'scan') {
-                nightArmed = false;
-                if (Math.random() < NIGHT_CHANCE) {
-                    startAbduction();
-                    return;
-                }
-            }
-            if (flyTimer <= 0) {
-                flyTimer = FLYBY_GAP + Math.random() * 18;
-                if (Math.random() < FLYBY_CHANCE) startFlyby();
+            if (pending) {
+                startVisit(pending, night);
+                pending = null;
             }
             return;
         }
 
         elapsed += delta;
-        if (catGrace > 0) catGrace = Math.max(0, catGrace - delta);
         const charging = state === 'chargeIn' || state === 'chargeOut';
         spin.rotation.y += delta * (charging ? 4.8 : 0.55);
-        const stillNight = mode === 'zen' && night >= NIGHT_LINE;
-        if (!dayVisit && mode === 'zen' && !stillNight) {
-            if (state === 'wander' || state === 'glance') beginLeave();
-            else if (state === 'lockRat' || state === 'liftRat') leaveAfter = true;
+        if (boss) {
+            if (mode === 'zen' && night >= 0.85 && !dev) nightFight = true;
+            const dawn = nightFight && night <= 0.34 && boss.cores > 0;
+            const result = dawn ? 'dawn' : boss.tick(delta, player, getRats(), onRatAbducted);
+            if (!result) drawFight();
+            else {
+                endFight(result === 'victory');
+                if (dawn) view.garden.reset();
+                if (result === 'taken') takeCat();
+                else beginLeave();
+            }
+            return;
         }
-        if (dayVisit && (state === 'wander' || state === 'glance')) {
+        // Count handling time too. A pile of sleeping rats must not extend a visit.
+        if (state === 'lockRat' || state === 'liftRat') visitLeft -= delta;
+        if (state === 'wander' || state === 'glance') {
             visitLeft -= delta;
-            if (visitLeft <= 0) beginLeave();
+            if (visitLeft <= 0 || pending) beginLeave();
         }
 
         if (state === 'chargeIn') {
@@ -738,47 +730,22 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
             const dist = moveToward(wanderTarget, WANDER_SPEED, delta);
             if (dist < 1.6) pickWanderPoint();
             if (actAt != null && time < actAt) {
-                catDwell = 0;
                 return;
             }
-            const found = considerBeam();
-            if (found?.kind === 'cat') {
-                catDwell += delta;
-                if (catDwell >= LOCK_DWELL) beginCatLock();
-            } else if (found?.kind === 'rat') {
-                catDwell = 0;
-                if (Math.random() < RAT_ABDUCT_CHANCE) beginRatLock(found.rat);
+            const rat = visit === 'collect' && ratUnderBeam();
+            if (rat) {
+                if (Math.random() < RAT_ABDUCT_CHANCE) beginRatLock(rat);
                 else {
-                    passed.set(found.rat, time + PASS_SECONDS);
+                    passed.set(rat, time + PASS_SECONDS);
                     beginGlance();
                 }
-            } else {
-                catDwell = 0;
             }
             return;
         }
 
         if (state === 'glance') {
             hoverAt(frozen.x, frozen.y);
-            const found = considerBeam();
-            if (found?.kind === 'cat') {
-                catDwell += delta;
-                if (catDwell >= LOCK_DWELL) beginCatLock();
-            } else if (elapsed >= GLANCE_SECONDS) beginWander();
-            return;
-        }
-
-        if (state === 'lockCat') {
-            hoverAt(frozen.x, frozen.y);
-            const outside = catDistance(frozen.x, frozen.y) > BEAM_RADIUS;
-            if (canEscape && outside) {
-                escapeCat();
-                return;
-            }
-            if (!canEscape) elapsed -= delta;
-            const ratio = 1 - Math.min(1, elapsed / SCAN_SECONDS);
-            setBanner('Get out of the light', ratio);
-            if (elapsed >= SCAN_SECONDS) takeCat();
+            if (elapsed >= GLANCE_SECONDS) beginWander();
             return;
         }
 
@@ -847,5 +814,12 @@ export function createUfoEncounter({ scene, player, getRats, onRatAbducted, onCa
         }
     }
 
-    return { modelReady, warmUp, begin, stop, update, isActive: () => state !== 'idle' };
+    return {
+        garden: view.garden, modelReady, warmUp, begin, stop, update, restoreLights: view.restoreLights,
+        get ritualBlocked() { return !!pending || state !== 'idle' || dogAway > 0 || schedule.cooldown > 0 || !!devUfoMode(); },
+        get ritualProgress() { return schedule.progress; },
+        get boss() { return boss; },
+        dogHidden: () => !!boss || dogAway > 0 || catLost,
+        isActive: () => state !== 'idle' || dogAway > 0
+    };
 }
