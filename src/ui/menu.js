@@ -1,3 +1,4 @@
+import { progress, chapters } from '../tutorial/progress.js';
 import { loadLeaderboard, renderHighScoresHtml } from '../systems/highScores.js';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -10,7 +11,8 @@ import { CONTROLLER_HELP, createHoldRepeat, gamepadFrame, navigateDialog } from 
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
-import { achievementSummary, onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
+import { createMenuHighlights } from './menuHighlights.js';
+import { achievementSummary, unlockedAchievementIds, onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 import { RATS_TO_WIN } from '../systems/huntSession.js';
 import { isZenUnlocked } from '../game/zenRules.js';
 import { applyEquippedHat } from '../game/catHats.js';
@@ -29,7 +31,7 @@ import {
 
 const POPUPS = ['leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
 
-export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
 
     const root = document.createElement('main');
@@ -54,13 +56,13 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
                 <span class="menu-title-sub">Rato</span>
             </h1>
             <nav class="menu-nav" aria-label="Main menu">
-                <button type="button" class="menu-item is-active" data-menu="start" disabled>
-                    Start<span class="menu-item-arrow" aria-hidden="true">▶</span>
-                </button>
-                <button type="button" class="menu-item" data-menu="leaderboard">Leaderboard</button>
+                <button type="button" class="menu-item menu-item--mode is-active" data-menu="start" disabled>Hunt<span class="menu-lock" hidden><span class="menu-lock-label">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
+                <button type="button" class="menu-item menu-item--mode" data-menu="zen" disabled>Zen<span class="menu-lock" hidden><span class="menu-lock-label">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
+                <button type="button" class="menu-item" data-menu="training" disabled>Tutorial <span class="menu-training-count"></span></button>
                 <button type="button" class="menu-item" data-menu="achievements">Achievements <span class="menu-ach-count"></span></button>
-                <button type="button" class="menu-item" data-menu="settings">Settings</button>
+                <button type="button" class="menu-item" data-menu="leaderboard">Leaderboard</button>
                 <button type="button" class="menu-item" data-menu="customize">Customization</button>
+                <button type="button" class="menu-item" data-menu="settings">Settings</button>
             </nav>
             <p class="menu-status" role="status"></p>
             <div class="menu-extras"></div>
@@ -177,9 +179,60 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     const scoresBody = root.querySelector('.high-scores-body');
     const startBtn = root.querySelector('[data-menu="start"]');
     const status = root.querySelector('.menu-status');
+    let statusTimer = 0;
+    function setStatus(text, { persist = false } = {}) {
+        window.clearTimeout(statusTimer);
+        status.textContent = text;
+        if (!text || persist) return;
+        statusTimer = window.setTimeout(() => {
+            if (status.textContent === text) status.textContent = '';
+        }, 4000);
+    }
     const swatches = [...root.querySelectorAll('.cat-option[data-cat]')];
     const hatButtons = [...root.querySelectorAll('.cat-option[data-hat]')];
     const menuItems = [...root.querySelectorAll('.menu-item')];
+    const trainingBtn = root.querySelector('[data-menu="training"]');
+    const zenBtn = root.querySelector('[data-menu="zen"]');
+    function unlocks() {
+        return {
+            start: progress.unlocked ? ['hunt'] : [],
+            zen: isZenUnlocked() ? ['zen'] : [],
+            achievements: unlockedAchievementIds().map(id => 'award:' + id),
+            customize: [
+                ...CAT_SWATCHES.filter(cat => isCoatUnlocked(cat.id)).map(cat => 'coat:' + cat.id),
+                ...HATS.filter(hat => !hat.free && isHatUnlocked(hat.id)).map(hat => 'hat:' + hat.id)
+            ]
+        };
+    }
+    const highlights = createMenuHighlights(Object.values(unlocks()).flat());
+    function refreshHighlights() {
+        const groups = unlocks();
+        for (const item of menuItems) {
+            const ids = groups[item.dataset.menu];
+            if (!ids) continue;
+            const fresh = highlights.pending(ids).length > 0;
+            item.classList.toggle('has-new', fresh);
+            if (fresh) item.setAttribute('aria-description', 'New unlock');
+            else item.removeAttribute('aria-description');
+        }
+    }
+    function acknowledge(section) {
+        const ids = unlocks()[section];
+        if (!ids) return;
+        const pending = new Set(highlights.pending(ids));
+        if (section === 'achievements') {
+            for (const row of achBody.querySelectorAll('[data-achievement]')) {
+                row.classList.toggle('has-new', pending.has('award:' + row.dataset.achievement));
+            }
+        } else if (section === 'customize') {
+            for (const button of [...swatches, ...hatButtons]) {
+                const { cat, hat } = button.dataset;
+                button.classList.toggle('has-new', pending.has(cat ? 'coat:' + cat : 'hat:' + hat));
+            }
+        }
+        highlights.acknowledge(ids);
+        refreshHighlights();
+    }
     const playtest = bindPlaytestForm(root);
     root.querySelector('.menu-feedback')?.addEventListener('click', () => {
         playtest?.showPage(1);
@@ -196,6 +249,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     function refreshAchievements() {
         if (achCount) achCount.textContent = achievementSummary();
         if (achBody) achBody.innerHTML = renderAchievementsHtml();
+        refreshHighlights();
     }
     refreshAchievements();
     onAchievementsChange(refreshAchievements);
@@ -319,7 +373,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     let partyTime = 0;
 
     function spinInputAllowed() {
-        if (root.hidden || isPopupOpen()) return false;
+        if (root.hidden || handbookOpen() || isPopupOpen()) return false;
         return true;
     }
 
@@ -402,7 +456,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         }
         clearDiscoLook();
         if (wasParty) onPartyStop?.();
-        if (status && player.catModel) status.textContent = '';
+        if (status && player.catModel) setStatus('');
     }
 
     function startParty(direction) {
@@ -415,7 +469,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         root.classList.add('is-disco');
         const freshHat = unlockHat('tophat');
         refreshWardrobe();
-        status.textContent = freshHat ? 'Top hat. Sugar high.' : 'Sugar high.';
+        setStatus(freshHat ? 'Top hat. Sugar high.' : 'Sugar high.');
         onPartyStart?.();
     }
 
@@ -514,7 +568,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         model = cloneSkinned(player.catModel);
         model.position.set(0, 0, 0);
         model.quaternion.identity();
-        model.rotation.y = Math.PI;
+        model.rotation.y = equippedHatId() === 'graduate' ? 0.4 : Math.PI;
         model.updateWorldMatrix(false, true, true);
         const box = bodyBounds(model);
         const center = box.getCenter(new THREE.Vector3());
@@ -559,40 +613,59 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
 
     function refreshWardrobe() {
         syncSwatches();
+        refreshHighlights();
+    }
+
+    function refreshTraining() {
+        trainingBtn.querySelector('.menu-training-count').textContent = progress.done + '/' + chapters.length;
+        const zen = isZenUnlocked();
+        for (const [btn, unlocked] of [[startBtn, progress.unlocked], [zenBtn, zen]]) {
+            btn.dataset.locked = String(!unlocked);
+            btn.querySelector('.menu-lock').hidden = unlocked;
+            const mode = btn === startBtn ? 'Hunt' : 'Zen';
+            btn.setAttribute('aria-label', unlocked ? mode : `${mode}, locked`);
+        }
+        const tutorialNew = !progress.unlocked;
+        trainingBtn.classList.toggle('has-new', tutorialNew);
+        if (tutorialNew) trainingBtn.setAttribute('aria-description', 'Start here');
+        else trainingBtn.removeAttribute('aria-description');
+        refreshHighlights();
+        setActiveItem(tutorialNew ? trainingBtn : zenBtn.classList.contains('has-new') ? zenBtn : startBtn);
     }
 
     function ready() {
+        trainingBtn.disabled=false;
+        refreshTraining();
         showPreview();
         swatches.forEach((button) => { button.disabled = false; });
         startBtn.disabled = false;
-        const zenBtn = root.querySelector('[data-menu="zen"]');
-        if (zenBtn) zenBtn.disabled = false;
-        status.textContent = '';
+        zenBtn.disabled = false;
+        setStatus('');
         refreshWardrobe();
     }
 
     player.ready.then(ready).catch(() => {
         swatches.forEach((button) => { button.disabled = false; });
-        status.textContent = 'Cat could not load. Try another coat.';
+        setStatus('Cat could not load. Try another coat.', { persist: true });
     });
 
     swatches.forEach((button) => button.addEventListener('click', async () => {
         const id = button.dataset.cat;
         if (!isCoatUnlocked(id)) {
-            status.textContent = coatLockedCopy(id);
+            setStatus(coatLockedCopy(id));
             return;
         }
         const nextId = id === player.catModelId ? 'original' : id;
         swatches.forEach((item) => { item.disabled = true; });
-        startBtn.disabled = true;
-        status.textContent = 'Loading coat…';
+        startBtn.disabled = zenBtn.disabled = trainingBtn.disabled = true;
+        setStatus('Loading coat…', { persist: true });
         try {
             setEquippedCoat(nextId);
             await player.setCatModel(nextId);
             ready();
         } catch {
-            status.textContent = 'Could not load this coat. Try another.';
-            startBtn.disabled = !player.catModel;
+            setStatus('Could not load this coat. Try another.', { persist: true });
+            startBtn.disabled = zenBtn.disabled = trainingBtn.disabled = !player.catModel;
         } finally {
             swatches.forEach((item) => { item.disabled = false; });
             refreshWardrobe();
@@ -603,7 +676,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         const id = button.dataset.hat;
         const def = HATS.find((hat) => hat.id === id);
         if (!isHatUnlocked(id)) {
-            status.textContent = def?.how || 'That hat is still locked.';
+            setStatus(def?.how || 'That hat is still locked.');
             return;
         }
         setEquippedHat(equippedHatId() === id ? null : id);
@@ -611,7 +684,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
             if (applied) showPreview();
         });
         refreshWardrobe();
-        status.textContent = equippedHatId() === id ? `${def.label} on.` : 'Hat off.';
+        setStatus(equippedHatId() === id ? `${def.label} on.` : 'Hat off.');
     }));
 
     onWardrobeChange(() => refreshWardrobe());
@@ -633,9 +706,10 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
         });
         const dialog = root.querySelector(`[data-popup="${name}"] .wood-board, [data-popup="${name}"] .playtest-sheet`);
         dialog?.querySelector('.wood-close')?.focus();
+        if (name === 'achievements') refreshAchievements();
+        acknowledge(name);
         if (name === 'customize') placeCustomize();
         if (name === 'leaderboard') void refreshHighScores();
-        if (name === 'achievements') refreshAchievements();
         if (name === 'settings') {
             menuSettingsTabs.show('general');
             tutorialToggle.checked = catVoiceSettings.tutorials;
@@ -681,9 +755,19 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
 
     function handleItem(item) {
         const action = item.dataset.menu;
+        if (action === 'zen' && !isZenUnlocked()) {
+            setStatus(progress.unlocked ? 'Find the quiet door in Hunt to unlock Zen.' : 'Complete Tutorial, then find the quiet door in Hunt.');
+            return;
+        }
+        if (action === 'training' || (action === 'start' && !progress.unlocked)) {
+            closePopups();
+            onTraining({locked:action === 'start'});
+            return;
+        }
         setActiveItem(item);
         if (action === 'start' || action === 'zen') {
             if (item.disabled) return;
+            acknowledge(action);
             closePopups();
             root.hidden = true;
             if (action === 'zen') onZen?.();
@@ -694,24 +778,6 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
     }
 
     menuItems.forEach((item) => item.addEventListener('click', () => handleItem(item)));
-
-    function mountZenItem({ announce = false } = {}) {
-        if (!isZenUnlocked() || root.querySelector('[data-menu="zen"]')) return;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'menu-item menu-item--zen';
-        btn.dataset.menu = 'zen';
-        btn.disabled = startBtn.disabled;
-        btn.innerHTML = 'Zen<span class="menu-item-arrow" aria-hidden="true">▶</span>';
-        startBtn.after(btn);
-        menuItems.splice(menuItems.indexOf(startBtn) + 1, 0, btn);
-        btn.addEventListener('mouseenter', () => setActiveItem(btn));
-        btn.addEventListener('focus', () => setActiveItem(btn));
-        btn.addEventListener('click', () => handleItem(btn));
-        if (announce) status.textContent = 'A quiet door opened. Zen is on the menu.';
-    }
-
-    if (isZenUnlocked()) mountZenItem();
 
     root.querySelectorAll('[data-close]').forEach((btn) => {
         btn.addEventListener('click', closePopups);
@@ -756,14 +822,15 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
 
     return {
         element: root,
+        refreshTraining() { refreshTraining(); refreshWardrobe(); showPreview(); },
         show() {
             root.hidden = false;
             closePopups();
-            mountZenItem({ announce: true });
-            setActiveItem(startBtn);
+            setStatus('');
+            refreshTraining();
         },
         revealZen() {
-            mountZenItem({ announce: true });
+            refreshTraining();
         },
         update(delta) {
             if (root.hidden) {
@@ -772,7 +839,7 @@ export function createMenu({ player, onStart, onZen, onPartyStart, onPartyStop, 
                 if (party || spinPresses) stopParty();
                 return;
             }
-            applyMenuGamepad(delta);
+            if (!handbookOpen()) applyMenuGamepad(delta);
             if (model) {
                 if (party) {
                     const audioTime = getPartyTime?.() ?? 0;

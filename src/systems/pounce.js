@@ -17,7 +17,7 @@ import {
 } from './skillQteRound.js';
 
 const POUNCE_RANGE = 2.85;
-const POUNCE_ARM_DELAY = 0.78;
+export const POUNCE_ARM_DELAY = 0.78;
 const POUNCE_AIM_HALF_ANGLE_DEG = 48;
 const POUNCE_AIM_MIN_DOT = Math.cos((POUNCE_AIM_HALF_ANGLE_DEG * Math.PI) / 180);
 const LEAP_DURATION = 0.42;
@@ -27,7 +27,7 @@ const CAMERA_BLEND = 7.5;
 const BUSH_POUNCE_CHARGE_MAX_MUL = 1.9;
 
 /** One pass of the marker per round. Round count is fixed by rat type. */
-const QTE_BY_KIND = {
+export const QTE_BY_KIND = {
     dumb: { speed: 0.72, zoneWidth: 0.2, rounds: 1, speedJitter: 0.06 },
     scout: { speed: 1.05, zoneWidth: 0.14, rounds: 2, speedJitter: 0.08 },
     pouncer: { speed: 0.9, zoneWidth: 0.15, rounds: 3, speedJitter: 0.08 }
@@ -357,6 +357,7 @@ export class PounceSystem {
 
     applyQteVisuals() {
         applySkillQteVisuals(this, {
+            overlay: this.overlayEl,
             zoneEl: this.zoneEl,
             markerEl: this.markerEl,
             timerFillEl: this.timerFillEl

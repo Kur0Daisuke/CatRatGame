@@ -18,6 +18,7 @@ export const SPECIAL_COATS = [
 ];
 
 export const HATS = [
+    { id: 'graduate', label: 'Graduation cap', how: 'Complete the Hunter’s Handbook.' },
     { id: 'tophat', label: 'Top hat', how: 'Spin the menu cat until it dances.' },
     { id: 'fisher', label: 'Fisherman hat', how: 'Find the quiet door and open Zen.' },
     { id: 'christmas', label: 'Christmas hat', free: true },

@@ -175,7 +175,7 @@ export function createRatRitual(random = Math.random) {
             if (!guard && distance(position(r),center) <= (r === leader ? 0.45 : 2.05)) count++;
             if (visible && !e.warned && r.kind === 'scout' && distance(position(r),cat) < 8) {
                 e.warned = true;
-                whistle(position(r));
+                whistle(r);
                 for (const g of guards) g.rallyPoint = { x:cat.x, z:cat.z, until:g.worldTime+3 };
             }
         }

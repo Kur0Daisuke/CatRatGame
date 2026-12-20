@@ -38,10 +38,22 @@ Music streams on demand. The service worker precaches sound effects and the game
 
 Cat variants are standalone GLB models in `public/models/`. Run `node scripts/create-cat-variants.cjs` to regenerate them from `public/models/cat-original.glb`.
 
+## The Hunter’s Handbook
+
+Open Tutorial on the main menu. New players unlock Hunt by completing eight chapters in the practice garden. Existing browsers with a catch, bite, win or Zen progress keep Hunt access. Completing the final chapter awards Certified Rat Hunter and equips the graduation cap. Zen keeps its usual unlock condition.
+
+The handbook saves each completed chapter in `catrat-training-v1` in local storage. Replay any checked chapter or continue at the next unchecked one. Practice uses scripted encounters and the game's skill checks, with no leaderboard submissions. Prompts follow key bindings, touch controls or a controller.
+
+For local development, `?training=reset` clears the checklist and locks Hunt. `?training=unlock` fills the checklist without granting rewards. Both persist in this browser. Remove the parameter before reloading to keep subsequent progress.
+
+Training loops Tuto.mp3 at 40% of the normal garden music gain and drops to a quarter of that level while paused. The click hint plays once per playable timing window, including each round of a multi-hit catch. The success and failure cues use the effects volume.
+
+The paper animation adapts [React Bits Paper Crumple](https://reactbits.dev/micro/paper-crumple) by David Haz for the game's canvas UI. See the [included license](src/tutorial/ReactBits-LICENSE.md).
+
 ## Rat encounters
 
 - **Fake Stupidity** gives a dumb rat a 12% chance per visible approach to wait for the cat, then dodge sideways. Sneaking behind it avoids the trick.
-- **Emergency Whistle** equips 20% of scouts on average. Pin the scout or break sight during the red 1.5-second warning. A completed whistle sends the dog to the last sighting. Each attempt starts a 35-second cooldown.
+- **Emergency Whistle** equips 20% of scouts on average. Pin the scout or break sight during the red 1.5-second warning. A completed whistle sends the dog to the last sighting. The whistle loops from the scout’s position until capture. It falls silent while pinned and resumes if the scout escapes. Each attempt starts a 35-second cooldown.
 - **Coordinated Flanking** gives groups of attacking pouncers a 40% chance to split into a lead and circling wings. Windups start at least half a second apart during coordinated attacks.
 - Hiding in a bush or starting a tree climb breaks pouncer attacks, even mid-leap. Guards check the last sighting and look around for 3.6 seconds. They can spot you again if you emerge.
 - The cat resists new stuns for 1.5 seconds after standing up. A failed skill check gives only the escaped rat three seconds of protection.

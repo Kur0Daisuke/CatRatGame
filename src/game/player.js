@@ -442,7 +442,7 @@ export class Player {
         }
     }
 
-    update(delta, bushes = [], cameraYaw = 0, puddles = [], trees = [], props = []) {
+    update(delta, bushes = [], cameraYaw = 0, puddles = [], trees = [], props = [], collisionRats = null) {
         if (!this.aerialSphere || !this.sightSphere || !this.collisionSphere) return;
         if (this.stunImmunityLeft > 0) {
             this.stunImmunityLeft -= delta;
@@ -665,7 +665,7 @@ export class Player {
         );
         clampPositionToArena(this.container.position);
 
-        const rats = Entity.getEntitiesByType('entity');
+        const rats = collisionRats ?? Entity.getEntitiesByType('entity');
         for (const rat of rats) {
             if (!rat.collisionSphere || !rat.ratContainer) continue;
             if (rat.isPinned || rat.isConsumed || rat.isAbducted) continue;

@@ -1,3 +1,5 @@
+import { createMenuHighlights } from '../src/ui/menuHighlights.js';
+import { trainingProgress, chapters } from '../src/tutorial/progress.js';
 import { createRatRitual, ritualTactics } from '../src/game/ratRitual.js';
 import { updateRatConversations, resetConversations } from '../src/game/ratConversation.js';
 import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src/game/gardenContact.js';
@@ -30,6 +32,7 @@ import {
 } from '../src/systems/catSound.js';
 import { effectiveVisionHalfAngle, isPointInVisionConeFromYaw } from '../src/game/ratVision.js';
 import {
+    applySkillQteVisuals,
     initSkillQteRound,
     isSkillQteMarkerInZone,
     skillQteTimedOut,
@@ -118,6 +121,21 @@ describe('vision', () => {
 });
 
 describe('skill check', () => {
+    it('lights the input only during playable hits, including late rounds', () => {
+        let lit;
+        const overlay = { classList: { toggle(name, value) {
+            assert.equal(name, 'in-zone');
+            lit = value;
+        } } };
+        const state = { qteZoneStart: 0.62, qteRoundZoneWidth: 0.14 };
+        for (const marker of [0.85, 0.76, 0.7, 0.62, 0.35]) {
+            state.qteMarker = marker;
+            applySkillQteVisuals(state, { overlay });
+            assert.equal(lit, isSkillQteMarkerInZone(state));
+            applySkillQteVisuals(state, { overlay, enabled: false });
+            assert.equal(lit, false);
+        }
+    });
     it('accepts a marker inside the zone and times out after it passes', () => {
         const state = { qteMarker: 0.5, qteZoneStart: 0.4, qteRoundZoneWidth: 0.2, qteDirection: 1 };
         assert.equal(isSkillQteMarkerInZone(state), true);
@@ -1038,5 +1056,76 @@ describe('Rat social behaviour', () => {
         for (let i=0;i<710;i++) ritual.update(0.05,context);
         assert.equal(ritual.current,null);
         assert.ok(context.rats.every(r => !r.ritualRole));
+    });
+});
+
+describe('Menu highlights', () => {
+    it('tracks new unlocks across reloads and acknowledges each section independently', () => {
+        const db = new Map();
+        const storage = { getItem: key => db.get(key) ?? null, setItem: (key, value) => db.set(key, value) };
+        const previous = ['hunt', 'award:first-bite'];
+        const current = [...previous, 'zen', 'award:dog-can-wait', 'coat:orange', 'hat:fisher'];
+        let menu = createMenuHighlights(previous, storage);
+        assert.deepEqual(menu.pending(previous), []);
+        menu = createMenuHighlights(current, storage);
+        assert.deepEqual(menu.pending(current), current.slice(2));
+        menu.acknowledge(['coat:orange', 'hat:fisher']);
+        menu = createMenuHighlights(current, storage);
+        assert.deepEqual(menu.pending(current), ['zen', 'award:dog-can-wait']);
+        assert.deepEqual(menu.pending(['coat:orange', 'coat:white']), ['coat:white']);
+    });
+
+    it('remembers Hunt was played even when storage is blocked for this session', () => {
+        const menu = createMenuHighlights([], { getItem() { throw Error('private'); } });
+        assert.deepEqual(menu.pending(['hunt']), ['hunt']);
+        menu.acknowledge(['hunt']);
+        assert.deepEqual(menu.pending(['hunt']), []);
+    });
+});
+
+describe('Hunter’s Handbook', () => {
+    function storage(initial = {}) {
+        return {
+            getItem: key => initial[key] ?? null,
+            setItem: (key, value) => { initial[key] = value; }
+        };
+    }
+
+    it('requires all eight chapters in order and preserves progress on replay and reload', () => {
+        const db = storage();
+        let book = trainingProgress(db);
+        assert.equal(chapters.length, 8);
+        assert.equal(book.pass(4), false);
+        for (let i = 0; i < chapters.length; i++) {
+            assert.equal(book.unlocked, false);
+            assert.equal(book.pass(i), true);
+            assert.equal(book.pass(i), false);
+            book = trainingProgress(db);
+            assert.equal(book.done, i + 1);
+        }
+        assert.equal(book.unlocked, true);
+        assert.equal(book.pass(0), false);
+        assert.equal(book.pass(8), false);
+        assert.equal(trainingProgress(db).done, 8);
+    });
+
+    it('keeps access for returning hunters without marking tutorials complete', () => {
+        for (const initial of [
+            {'catrat-achievements': '{"catches":1}'},
+            {'catrat-zen-unlocked': '1'}
+        ]) {
+            const db = storage(initial);
+            assert.equal(trainingProgress(db).done, 0);
+            assert.equal(trainingProgress(db).unlocked, true);
+        }
+    });
+
+    it('handles unavailable or malformed browser storage', () => {
+        for (const db of [undefined, storage({'catrat-training-v1': '{'})]) {
+            const book = trainingProgress(db);
+            assert.equal(book.unlocked, false);
+            assert.equal(book.pass(0), true);
+            assert.equal(book.done, 1);
+        }
     });
 });

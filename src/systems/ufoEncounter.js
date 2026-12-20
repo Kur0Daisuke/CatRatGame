@@ -316,6 +316,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         state = 'boss';
         player.harvesterActive = true;
         onArrival();
+        say?.("Lure the yellow circle onto a rock. Then run!");
         showCraft();
         gameSfx.playUfoEnter();
         drawFight();

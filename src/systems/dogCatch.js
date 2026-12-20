@@ -27,7 +27,7 @@ const FAIL_CAT_STUN = 1.35;
 const ESCAPE_KNOCK = 2.7;
 
 /** Same sweeping marker as the rat pounce check. Round count is 3 to 5. */
-const DOG_QTE = { speed: 0.94, zoneWidth: 0.16, speedJitter: 0.08 };
+export const DOG_QTE = { speed: 0.94, zoneWidth: 0.16, speedJitter: 0.08 };
 
 /**
  * Caught scene uses the rat skill-check bar.
@@ -219,6 +219,7 @@ export class DogCatchSystem {
 
     applyQteVisuals() {
         applySkillQteVisuals(this, {
+            overlay: this.overlayEl,
             zoneEl: this.zoneEl,
             markerEl: this.markerEl,
             timerFillEl: this.timerFillEl

@@ -1207,7 +1207,7 @@ export class Rat {
         } else if (this.state === 'WHISTLING') {
             if (!playerEntity.isDeployed || playerEntity.isAbducted) cancelWhistle(this);
             else if (updateWhistle(this, deltaTime, senses, catCenter)) {
-                gameSfx.playScoutWhistle(this.ratContainer.position);
+                gameSfx.playScoutWhistle(this);
             }
         } else if (this.isWarning) {
             const warnResult = updateScoutWarning(this, deltaTime, catCenter, intelTargets, now, senses);

@@ -5,7 +5,10 @@ const LOUD_FILL = 0.65;
 const FAST_CLEAR_SECONDS = 180;
 const TELEPORT_CATCH_SECONDS = 10;
 
+export function certifyHunter() { return unlock('certified-hunter'); }
+
 export const ACHIEVEMENTS = [
+    { id: 'certified-hunter', name: 'Certified Rat Hunter', detail: 'Complete all eight chapters of the Hunter’s Handbook.' },
     { id: 'first-bite', name: 'First Bite', detail: 'Catch your first rat.' },
     { id: 'garden-asked', name: 'The Garden Asked Nicely', detail: 'Clear a hunt.' },
     { id: 'nine-lives', name: 'Nine Lives, All of Them', detail: 'Win without losing a life.' },
@@ -145,6 +148,10 @@ export function onAchievementsChange(listener) {
     return () => listeners.delete(listener);
 }
 
+export function unlockedAchievementIds() {
+    return Object.keys(save.unlocked);
+}
+
 export function unlockedAchievementCount() {
     return Object.keys(save.unlocked).length;
 }
@@ -186,7 +193,7 @@ export function renderAchievementsHtml() {
         const progress = !got && entry.goal
             ? `<p class="ach-progress">${Math.min(save[entry.stat] || 0, entry.goal)}/${entry.goal}</p>`
             : '';
-        return `<li class="ach-row${got ? ' is-unlocked' : ' is-locked'}">
+        return `<li data-achievement="${entry.id}" class="ach-row${got ? ' is-unlocked' : ' is-locked'}">
             <span class="ach-mark" aria-hidden="true">${got ? '★' : '○'}</span>
             <div>
                 <p class="ach-name">${escapeHtml(entry.name)}</p>

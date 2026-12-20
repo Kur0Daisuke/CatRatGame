@@ -18,6 +18,9 @@ import { debugSettings, onWireframesChange, setWireframesVisible } from '../core
 import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { aimAssistAmount } from '../core/aimAssist.js';
 import { createSettings } from '../ui/settings.js';
+import { createTraining } from '../tutorial/training.js';
+import { createHandbook } from '../tutorial/handbook.js';
+import { progress } from '../tutorial/progress.js';
 import { createMenu } from '../ui/menu.js';
 import { PounceSystem } from '../systems/pounce.js';
 import { EatParticleBurst } from '../systems/eatParticles.js';
@@ -258,6 +261,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     }
 
     async function startDrop(mode = playMode) {
+        if (mode !== 'zen' && !progress.unlocked) { handbook.open({locked:true}); return; }
         if (dropStarting) return;
         dropStarting = true;
         try {
@@ -458,7 +462,13 @@ export function startSession({ scene, camera, renderer, sky }) {
         }
     });
 
+    if (import.meta.env.DEV) {
+        const trainingFlag = new URLSearchParams(location.search).get('training');
+        if (trainingFlag === 'reset' || trainingFlag === 'unlock') progress.debug(trainingFlag === 'unlock');
+    }
     const menu = createMenu({
+        onTraining: options => handbook.open(options),
+        handbookOpen: () => handbook.visible,
         player,
         onStart() {
             void gameMusic.unlock();
@@ -480,6 +490,31 @@ export function startSession({ scene, camera, renderer, sky }) {
         getPartyTime: () => gameMusic.getPartyTime(),
         isPartyAudible: () => gameMusic.isPartyAudible()
     });
+    const training = createTraining({
+        terrain,
+        scene, camera, player, renderer, environment, rats, dog, pounce, treeClimb,
+        onExit(graduate,index) {
+            phase = document.body.dataset.phase = 'menu';
+            gameMusic.onMenu();
+            gameSfx.resetEnvironment();
+            parkOffstage();
+            menu.show();
+            if (graduate) void handbook.graduate();
+            else handbook.open({index});
+        }
+    });
+    const handbook = createHandbook({
+        player,menu,
+        train(index) {
+            void gameMusic.unlock();
+            void gameSfx.unlock();
+            gameMusic.onGameplayStart();
+            menu.element.hidden = true;
+            phase = document.body.dataset.phase = 'training';
+            void training.start(index);
+        }
+    });
+
     async function syncScores() {
         const count = await retryPendingScores();
         if (count) {
@@ -729,6 +764,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     let lastLookInput = 0;
 
     function applyLook(dx, dy, sensitivity) {
+        if (training.active) return training.look(dx * (sensitivity ?? 0.004),dy * (sensitivity ?? 0.004));
         if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || portal.controlsCamera() || huntSession.isEnded()) return;
         lastLookInput = performance.now();
         const sens = sensitivity ?? (document.pointerLockElement === renderer.domElement ? 0.0026 : 0.004);
@@ -817,9 +853,10 @@ export function startSession({ scene, camera, renderer, sky }) {
         player,
         canvas: renderer.domElement,
         onLook: (dx, dy) => applyLook(dx, dy, 0.0052),
-        onPounce: () => pounce.requestPounce(),
+        onPounce: () => training.active ? training.pounce() : pounce.requestPounce(),
         onClimb: () => treeClimb.requestUse(),
         onSkill: () => {
+            if (training.active) return training.skill();
             if (canHop()) return hop();
             if (pounce.submitSkill()) return;
             dogCatch.submitSkill();
@@ -829,6 +866,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             settings.setOpen(!settings.isOpen);
         },
         getState: () => {
+            if (training.active) return training.controls();
             const inPlay =
                 (phase === 'playing' || phase === 'dropping') &&
                 !settings.isOpen &&
@@ -896,6 +934,14 @@ export function startSession({ scene, camera, renderer, sky }) {
         const wallDelta = clock.getDelta();
         const delta = Math.min(wallDelta, 0.05);
         const pad = pollGamepad();
+        if (training.active) {
+            training.update(delta,pad);
+            touchControls.sync();
+            void gameMusic.update(delta,{phase,player,paused:training.paused});
+            if (training.scene && training.active) renderer.render(training.scene,camera);
+            return;
+        }
+        if (handbook.visible) handbook.update(delta);
         if (pad?.connected && phase !== 'menu') {
             if (!leaveZenEl.hidden) {
                 clearGamepadMove();
@@ -925,6 +971,7 @@ export function startSession({ scene, camera, renderer, sky }) {
 
         touchControls.sync();
         const paused = settings.isOpen || !leaveZenEl.hidden;
+        gameSfx.syncScoutWhistles(rats, paused || phase !== 'playing' || huntSession.isEnded());
         if (ritualScenes.active) {
             if (!paused) ritualScenes.update(delta);
             void gameMusic.update(delta, { phase, player, dog, dogCatch, paused, night: dayNight.nightAmount() });
@@ -1041,7 +1088,7 @@ export function startSession({ scene, camera, renderer, sky }) {
                             rats, catches: pounce.catches, cat: player.container.position, visible: !!visibleCat,
                             world: environment, props: ufo.garden.props, progress: ufo.ritualProgress,
                             blocked: ufo.ritualBlocked,
-                            whistle: pos => gameSfx.playScoutWhistle(pos)
+                            whistle: scout => gameSfx.playScoutWhistle(scout)
                         });
                     }
                 }

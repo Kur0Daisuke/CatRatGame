@@ -1,0 +1,190 @@
+.handbook-shade {position:fixed;inset:0;z-index:1700;display:grid;place-items:center;background:rgba(24,22,15,.56);backdrop-filter:blur(5px);padding:12px}
+.handbook-shade[hidden],.training-paper[hidden],.lesson-window[hidden],.training-ui [hidden]{display:none!important}
+.training-paper{box-sizing:border-box;background:radial-gradient(ellipse at 6% 1%,#fffae8,transparent 65%),linear-gradient(89deg,transparent 48%,#c8945515 49.7%,#fff6dc70 50.3%,transparent 52%),repeating-linear-gradient(3deg,#92672306 0 1px,transparent 1px 4px),#f4e3bd;color:#482d1a;box-shadow:inset 0 0 32px #9c662e38,0 13px 45px #23161070;border:1px solid #b58a52;outline:1px solid #ab764f82;outline-offset:-8px;font:17px/1.4 Georgia,serif;border-radius:5px 10px 4px 7px}
+.handbook{position:relative;width:min(460px,94vw);padding:26px 34px;max-height:95dvh;overflow:auto;animation:unfold .42s ease-out;transform-origin:50% 25%;text-align:center}
+@keyframes unfold{0%{opacity:0;transform:perspective(800px) rotateX(72deg) scaleY(.2) rotate(-6deg)}78%{transform:rotate(1.5deg)}}
+.book-kicker,.book-count,.book-list small,.book-list span,.practice-kicker{font:bold 11px/1.5 system-ui;letter-spacing:.14em;color:#825d3a}
+.book-count{letter-spacing:.04em}
+.handbook h1{font:700 clamp(23px,5.7vw,28px)/1.15 Georgia,serif;color:#402313;margin:8px 0}
+.book-close{position:absolute;right:10px;top:9px;background:none;border:none;font:26px Georgia;cursor:pointer;color:#603d27;width:38px;height:38px}
+.book-progress,.lesson-meter{height:5px;background:#63331927;border-radius:6px;margin:10px 0 14px;overflow:hidden}
+.book-progress i,.lesson-meter i{display:block;height:100%;background:#5b7846}
+.book-list button{display:flex;align-items:center;text-align:left;gap:10px;width:100%;min-height:40px;font:italic 17px Georgia,serif;border:0;border-bottom:1px solid #9164324a;background:none;position:relative;cursor:pointer;color:inherit;padding:5px 4px}
+.book-list button:disabled{color:#886f57;cursor:default}
+.book-list button:hover:enabled{background:#bb762915}
+.book-list b{font:bold 22px Georgia;color:#426036;width:20px;text-align:center}
+.book-list span{margin-left:auto;font-size:10px;letter-spacing:.03em}
+.book-list .chosen:after{content:'';position:absolute;inset:0 -7px;border:2px solid #ae452e;transform:rotate(-1deg);border-radius:37% 27% 40% 22%/59% 48% 56% 37%;pointer-events:none}
+.book-note{font:italic 16px/1.35 Georgia;margin:14px 0;min-height:42px}
+.book-go,.practice-button{background:#50301f;border:1px solid #392619;border-radius:6px;padding:12px 21px;color:#ffedc8;font:bold 14px system-ui;cursor:pointer}
+.book-go:hover{background:#79472c}
+.book-award{animation:stamp .55s ease-out;transform:rotate(-5deg);margin:17px auto 0;color:#983924;border:4px double currentColor;padding:6px;font:bold 21px Georgia;text-transform:uppercase}
+@keyframes stamp{from{opacity:0;transform:scale(2.4) rotate(5deg)}to{opacity:1}}
+.cat-hat[data-hat=graduate]::before{content:'';position:absolute;inset:23% 4% 17%;background:linear-gradient(90deg,#27283c 79%,#d29433 80% 87%,#27283c 88%);clip-path:polygon(50% 0,100% 32%,87% 40%,87% 89%,80% 89%,80% 45%,74% 50%,74% 80%,50% 100%,23% 80%,23% 48%,0 32%)}
+@media(max-width:480px){.handbook{padding:27px 21px 19px}.book-list button{font-size:15px;gap:6px}.book-list span{font-size:9px}}
+@media(max-height:730px){
+.handbook{padding-block:18px}
+.book-list button{min-height:36px;padding-block:2px}
+.book-note{margin:8px 0}
+.book-award{margin-top:10px;font-size:17px;padding:4px}
+}
+@media(prefers-reduced-motion:reduce){.handbook,.book-award{animation:none}}
+
+.training-ui{position:fixed;inset:0;z-index:16;pointer-events:none;color:#fff;font:600 15px system-ui}
+.practice-card{position:absolute;top:18px;left:18px;width:min(295px,36vw);padding:20px 21px 18px;font-size:15px;animation:unfold .34s ease-out}
+.practice-card h2{margin:3px 0 9px;font:bold 21px Georgia;color:#4d301d}
+.practice-card div[data-task]{line-height:1.55;opacity:.58}
+.practice-card div.current{color:#8d3828;font-weight:bold;opacity:1}
+.practice-card div.complete{color:#3f6532;opacity:1;animation:stamp .3s}
+.practice-card p{margin:9px 0 0;padding-top:8px;border-top:1px solid #ab764f60}
+.practice-button{position:absolute;top:16px;right:16px;pointer-events:auto;padding:9px 13px}
+.training-ui .zen-caption{pointer-events:auto;padding:15px 20px}
+.training-ui .zen-caption__skip{cursor:pointer;pointer-events:auto}
+.lesson-target,.lesson-hint{position:absolute;transform:translate(-50%,-100%);text-align:center;color:#fff7d5;max-width:76vw;padding:6px 13px;background:radial-gradient(ellipse,#100e14a8,transparent 73%);text-shadow:0 1px 3px #100d0a,0 0 6px #100d0a,0 0 12px #100d0a;white-space:pre-line}
+.lesson-target{min-width:84px;font:500 17px "Oswald",sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.lesson-target.whistle{color:#ffdfac;text-shadow:0 2px 3px #390800,0 0 14px #8e1700}
+.lesson-target .lesson-meter{background:#17151cba;box-shadow:0 1px 4px #0007}
+.lesson-hint{font:500 17px "Oswald",sans-serif}
+.lesson-hint{left:50%;bottom:10%;max-width:70vw;transform:translateX(-50%)}
+.lesson-target.warning{font:bold 48px/1 Georgia;color:#ff6746;text-shadow:1px 2px #381d15,-1px -1px #fff;background:transparent}
+.lesson-target.shake{animation:shakeLesson .09s infinite alternate}
+@keyframes shakeLesson{to{margin-left:6px;rotate:5deg}}
+.lesson-meter{margin:6px 0 1px;background:#eee5bb55;height:6px}
+.lesson-meter i{background:#ffdb7d}
+.practice-sound{margin:9px 0 0;background:#d6c19e;height:9px}
+.practice-sound i{background:#517a48}
+.training-ui .lesson-window{pointer-events:auto;cursor:auto}
+body[data-phase=training]:has(.lesson-window[hidden]),
+body[data-phase=training]:has(.lesson-window[hidden]) canvas{cursor:none}
+.training-ui:has(.lesson-window:not([hidden])){z-index:1700}
+.training-ui:has(.lesson-window:not([hidden])) > :not(.lesson-window){visibility:hidden}
+.training-ui .pounce-qte-overlay{pointer-events:none}
+.training-ui .pounce-qte-zone{background:repeating-linear-gradient(-55deg,#64c761 0 7px,#91dd81 7px 10px)}
+.training-ui .pounce-qte-label{font:700 16px system-ui;letter-spacing:0}
+body[data-phase=training] .touch-controls{z-index:32}
+@media(max-width:720px),(max-height:630px){
+.practice-card{top:8px;left:8px;padding:12px 15px;font-size:13px;width:min(260px,61vw)}
+.practice-card h2{font-size:16px;margin:2px 0}
+.practice-card div[data-task]:not(.current){display:none}
+.practice-card p{margin:5px 0 0;padding-top:4px}
+.practice-button{top:8px;right:8px;font-size:12px}
+.lesson-hint{bottom:25%;font-size:13px}
+.training-ui .zen-caption{bottom:12px;font-size:14px}
+.training-ui .pounce-qte{width:82vw}
+}
+
+@media (min-width:580px) and (max-height:570px){
+    .handbook{width:min(760px,95vw);padding:14px 24px}
+    .handbook h1{font-size:22px;margin:0}
+    .book-kicker{display:none}
+    .book-progress{margin:4px 0}
+    .book-list{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);grid-auto-flow:column;column-gap:22px}
+    .book-list button{min-height:34px;font-size:15px;gap:6px}
+    .book-list span{font-size:9px}
+    .book-note{min-height:0;font-size:14px;margin:6px 0}
+    .book-go{padding:8px 18px}
+    .book-award{display:inline-block;transform:rotate(-2deg);font-size:14px;padding:3px 10px}
+    .book-award[hidden]{display:none}
+    .training-ui .zen-caption{padding:8px 14px}
+}
+
+/* The key layout and side prompts leave the middle clear for the attack. */
+.move-guide{position:absolute;inset:0;pointer-events:none;--key-ink:#322215;--key-light:#ffedc5}
+.move-layout{position:absolute;right:2.5%;bottom:4%;display:grid;grid-template-columns:repeat(3,1fr);gap:9px 4px;padding:13px 12px}
+.move-layout .move-key:first-child{grid-column:2}
+.move-layout .move-key:nth-child(2){grid-column:1}
+.move-key{display:grid;justify-items:center;align-content:center;gap:6px;color:var(--key-light);min-width:62px;font:500 14px/1.1 "Oswald",sans-serif;letter-spacing:.035em}
+.move-key svg{fill:var(--key-light);stroke:var(--key-light);width:23px;overflow:visible}
+.move-key kbd.wide-bind{font-size:12px;max-width:80px;overflow-wrap:anywhere;text-align:center}
+
+.move-key.pressed svg{fill:#b3e69c;stroke:#b3e69c}
+.dodge-sides{position:absolute;left:5%;right:5%;top:55%;transform:translateY(-50%);display:flex;justify-content:space-between}
+.dodge-sides .move-key{min-width:84px;padding:13px 10px;gap:9px;font-size:18px}
+.dodge-sides svg{width:52px}
+.dodge-sides kbd{min-width:46px;min-height:40px;font-size:26px}
+
+.dodge-now .move-key:not(.pressed) svg{fill:#ffd578;stroke:#ffd578}
+@media(prefers-reduced-motion:no-preference){
+    .dodge-now svg{animation:dodge-prompt .42s ease-in-out infinite alternate}
+}
+@keyframes dodge-prompt{to{scale:1.15}}
+@media(max-height:630px),(max-width:720px){
+    .move-layout{transform:scale(.77);transform-origin:bottom right}
+    .dodge-sides{top:57%;left:4%;right:4%}
+    .dodge-sides .move-key{min-width:58px;font-size:14px;padding:8px;gap:5px}
+    .dodge-sides svg{width:34px}
+    .dodge-sides kbd{min-width:34px;min-height:29px;font-size:19px}
+    .dodge-sides kbd.wide-bind{font-size:12px}
+}
+body.touch-ui .dodge-sides{left:18%;right:18%;top:51%}
+
+/* Floating input display shared by the chapter prompts and timing checks. */
+.training-ui:has(.live-notes:not([hidden]))::before{
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(ellipse 520px 210px at top left,#0a0a0ccc,transparent),
+               linear-gradient(0deg,#0b0b1080,transparent 24%);
+}
+.practice-card.live-notes{
+    padding:0;background:none;box-shadow:none;outline:none;border:0;animation:none;
+    width:min(390px,56vw);font:500 15px/1.4 system-ui;color:white;text-shadow:0 1px 4px #000,0 0 9px #1119;
+}
+.live-notes .practice-kicker{color:#ffe5a3;letter-spacing:.17em;font:600 12px "Oswald",sans-serif}
+.live-notes h2{font:600 24px/1.2 "Oswald",sans-serif;color:white;margin:3px 0 5px}
+.live-notes div[data-task]{display:none}
+.live-notes p{border:0;margin:0;padding:0;text-wrap:balance}
+.live-notes .practice-sound{width:160px;height:6px;background:#171820aa}
+.live-notes .practice-sound i{background:#a0ffbe}
+.training-ui:has(.input-cue:not([hidden])) .lesson-hint{bottom:22%}
+.input-cue{
+    position:absolute;bottom:7%;left:50%;transform:translateX(-50%);
+    display:flex;gap:12px;align-items:center;white-space:nowrap;
+    color:white;text-shadow:0 2px 5px #090812,0 0 12px #100e14;
+    font:500 22px/1.1 "Oswald",sans-serif;
+}
+.input-cue span{font-size:16px;text-transform:uppercase;letter-spacing:.1em;color:#ffe6b2}
+.input-cue strong{font-weight:500}
+.input-cue b{font:500 24px/1 system-ui}
+.input-cue:before{
+    content:"";position:absolute;z-index:-1;inset:-32px -85px;
+    background:radial-gradient(ellipse,#10101aa3,transparent 72%);
+}
+.move-key{filter:drop-shadow(0 2px 3px #090713a8);text-shadow:0 1px 4px #000;color:white}
+.move-key svg{fill:#fff;stroke:#fff}
+.input-cue kbd,.move-key kbd,.pounce-qte-overlay .pounce-qte-key{
+    display:inline-grid;place-items:center;
+    min-width:49px;min-height:44px;padding:5px 13px;box-sizing:border-box;
+    border:2px solid #fff9eb;border-radius:10px;
+    color:white;background:linear-gradient(150deg,#292931eb,#101016e8);
+    box-shadow:0 4px 0 #c6c4bf,0 6px 0 1px #10101b99,0 6px 15px #10101765;
+    font:700 20px/1.15 system-ui;letter-spacing:.035em;text-shadow:none;
+}
+.move-key kbd{min-width:40px;min-height:36px;padding:3px 8px;font-size:18px}
+.input-cue.ready kbd{color:#241d0f;background:#ffe3a1;border-color:#fff6da;box-shadow:0 4px 0 #bd8749,0 0 22px #ffdb8290}
+.input-cue kbd.held,.move-key.pressed kbd{
+    transform:translateY(4px);background:#b5ffca;border-color:#e5ffeb;color:#092413;
+    box-shadow:0 1px 0 #61a378,0 0 14px #75ffad8c;
+}
+.pounce-qte-overlay .pounce-qte-key{min-width:7.5em;min-height:32px;font-size:15px;vertical-align:middle}
+.training-ui .pounce-qte-key{align-self:center;min-width:3em;min-height:44px;font-size:18px;margin-top:7px}
+.training-ui .pounce-qte-key.spacebar{min-width:11em}
+.training-ui .pounce-qte-label{font:600 17px "Oswald",sans-serif;letter-spacing:.11em}
+.pounce-qte-overlay.in-zone .pounce-qte-key,
+body:has(.pounce-qte-overlay.in-zone:not([hidden])) .touch-skill{
+    color:#092313;background:#95ffb3;border-color:#deffe6;
+    box-shadow:0 4px 0 #3d9759,0 0 16px #77ffabdc,0 0 38px #43ff788c;
+    translate:0 2px;
+}
+body.touch-ui .training-ui .pounce-qte-overlay{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+body[data-phase=training] .pounce-prompt,body[data-phase=training] .hud-stat--tree{visibility:hidden}
+@media(max-height:540px),(max-width:700px){
+    .practice-card.live-notes{left:14px;top:10px;font-size:13px;width:min(46vw,300px)}
+    .live-notes h2{font-size:18px}
+    .live-notes .practice-kicker{font-size:10px}
+    .input-cue{gap:7px;font-size:17px}
+    .input-cue span{font-size:12px}
+    .input-cue kbd,.training-ui .pounce-qte-key{font-size:15px;min-height:32px;min-width:34px;padding:3px 8px}
+    .training-ui .pounce-qte-key{margin-top:0}
+    .training-ui .pounce-qte-key.spacebar{min-width:10em}
+    .training-ui .pounce-qte{gap:6px}
+    .training-ui .pounce-qte-label{font-size:14px}
+}

@@ -13,11 +13,33 @@ const HAT_URL = {
 };
 
 /** Brim width relative to the cat's body. Wide brims are meant to stick out. */
-const BRIM_FIT = { tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
+const BRIM_FIT = { graduate: 1.02, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
 
 const templates = new Map();
 
+function graduationCap() {
+    const cap = new THREE.Group();
+    const felt = new THREE.MeshStandardMaterial({color:0x222438,roughness:0.88});
+    const silk = new THREE.MeshStandardMaterial({color:0xffbd40,roughness:0.48,metalness:0.24});
+    function piece(geometry,mat,x,y,z) {
+        const mesh = new THREE.Mesh(geometry,mat);
+        mesh.castShadow = true;
+        mesh.position.set(x,y,z);
+        cap.add(mesh);
+        return mesh;
+    }
+    piece(new THREE.CylinderGeometry(0.39,0.31,0.32,24),felt,0,0.16,0);
+    piece(new THREE.CylinderGeometry(0.334,0.33,0.036,24),silk,0,0.08,0);
+    piece(new THREE.BoxGeometry(1,0.064,1),felt,0,0.34,0).rotation.y = Math.PI/4;
+    piece(new THREE.SphereGeometry(0.055,12,8),silk,0,0.385,0);
+    const cord = new THREE.CatmullRomCurve3([[0,0.39,0],[0.38,0.4,0],[0.72,0.37,0],[0.74,0.15,0]].map(p=>new THREE.Vector3(...p)));
+    piece(new THREE.TubeGeometry(cord,18,0.018,6,false),silk,0,0,0);
+    piece(new THREE.CylinderGeometry(0.034,0.079,0.18,10),silk,0.74,0.07,0);
+    return cap;
+}
+
 function loadTemplate(id) {
+    if (id === 'graduate' && !templates.has(id)) templates.set(id,Promise.resolve(graduationCap()));
     if (!templates.has(id)) {
         const pending = new GLTFLoader().loadAsync(HAT_URL[id]).then(({ scene }) => {
             scene.traverse((child) => {
@@ -124,7 +146,7 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
     const previous = model.getObjectByName('cat-hat');
     if (previous) previous.removeFromParent();
     const id = equippedHatId();
-    if (!id || !HAT_URL[id]) return Promise.resolve(true);
+    if (!id || (id !== 'graduate' && !HAT_URL[id])) return Promise.resolve(true);
 
     return loadTemplate(id).then((template) => {
         if (model.userData.hatReq !== req || equippedHatId() !== id) return false;
@@ -146,7 +168,7 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
         const target = Math.min(size.x, size.z) * (BRIM_FIT[id] || 0.8);
         hat.scale.setScalar(THREE.MathUtils.clamp(target / (nativeBrim * unit), 0.02, 400));
 
-        const onButt = butt == null ? roll && Math.random() < BUTT_CHANCE : butt;
+        const onButt = butt == null ? id !== 'graduate' && roll && Math.random() < BUTT_CHANCE : butt;
         hat.userData.butt = onButt;
         const anchor = new THREE.Vector3();
         const up = new THREE.Vector3(0, 1, 0);

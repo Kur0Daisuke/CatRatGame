@@ -55,7 +55,8 @@ export function isSkillQteMarkerInZone(state) {
     );
 }
 
-export function applySkillQteVisuals(state, { zoneEl, markerEl, timerFillEl }) {
+export function applySkillQteVisuals(state, { zoneEl, markerEl, timerFillEl, overlay, enabled = true }) {
+    overlay?.classList.toggle('in-zone', enabled && isSkillQteMarkerInZone(state));
     if (!zoneEl || !markerEl || !timerFillEl) return;
     const w = state.qteRoundZoneWidth ?? 0.15;
     zoneEl.style.width = `${w * 100}%`;

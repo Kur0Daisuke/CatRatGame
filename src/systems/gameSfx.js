@@ -1,3 +1,7 @@
+import tutorialSuccessUrl from '../sfx/tutorial_success.mp3';
+import tutorialFailUrl from '../sfx/tutorial_fail.mp3';
+import tutorialHintUrl from '../sfx/tutorial_clickhint.mp3';
+import whistleUrl from '../sfx/whistle.mp3';
 import jumpUrl from '../sfx/jump.mp3';
 import landUrl from '../sfx/land.mp3';
 import mouseHitUrl from '../sfx/mouse_hit.mp3';
@@ -50,6 +54,10 @@ const MEOW_URLS = [meow1Url, meow2Url, meow3Url, meow4Url, meow5Url];
 const LAUGH_URLS = [laugh1Url, laugh2Url, laugh3Url, laugh4Url, laugh5Url];
 
 const VOLUMES = {
+    tutorial_success: 1.25,
+    tutorial_fail: 0.38,
+    tutorial_hint: 0.84,
+    whistle: 1.55,
     jump: 0.72,
     land: 0.78,
     mouse_hit: 0.82,
@@ -125,6 +133,9 @@ export function createGameSfx() {
     let wasBushCover = false;
 
     let chaseBarkLoop = null;
+    const whistleLoops = new Map();
+    let practiceWhistle = null;
+    let tutorialCue = null;
     const snoreLoops = new Map();
     let drinkLoop = null;
     let ufoMoveLoop = null;
@@ -159,6 +170,10 @@ export function createGameSfx() {
         if (ctx.state === 'suspended') await ctx.resume();
         if (!loadPromise) {
             const entries = [
+                ['tutorial_success', tutorialSuccessUrl],
+                ['tutorial_fail', tutorialFailUrl],
+                ['tutorial_hint', tutorialHintUrl],
+                ['whistle', whistleUrl],
                 ['jump', jumpUrl],
                 ['land', landUrl],
                 ['mouse_hit', mouseHitUrl],
@@ -302,7 +317,12 @@ export function createGameSfx() {
         src.loop = true;
         gain.gain.value = VOLUMES[name] ?? 0.7;
         src.connect(gain).connect(panner).connect(masterGain);
-        src.start(0);
+        // Keep the breaths between notes, skip the recording's quiet lead-in.
+        if (name === 'whistle') {
+            src.loopStart = 0.6;
+            src.loopEnd = Math.min(4.6, buffer.duration);
+        }
+        src.start(0, src.loopStart);
         return { source: src, gain, panner };
     }
 
@@ -381,6 +401,26 @@ export function createGameSfx() {
             osc.connect(gain).connect(masterGain);
             osc.start(now);
             osc.stop(now + duration);
+        },
+
+        paper(crush = false) {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            const duration = crush ? 0.57 : 0.31;
+            const buffer = ctx.createBuffer(1,Math.ceil(ctx.sampleRate*duration),ctx.sampleRate);
+            const channel = buffer.getChannelData(0);
+            for (let i=0;i<channel.length;i++) {
+                const t=i/channel.length;
+                const folds=Math.abs(Math.sin(t*19+Math.sin(t*47)));
+                channel[i]=(Math.random()*2-1)*Math.sin(Math.PI*t)*folds**5;
+            }
+            const filter=ctx.createBiquadFilter();
+            filter.type='bandpass';
+            filter.frequency.value=crush?2600:1600;
+            const source=ctx.createBufferSource(), gain=ctx.createGain();
+            source.buffer=buffer;
+            gain.gain.value=0.26;
+            source.connect(filter).connect(gain).connect(masterGain);
+            source.start();
         },
 
         playJump() {
@@ -482,24 +522,32 @@ export function createGameSfx() {
             playBuffer(buffer, vol, 0, rate);
         },
 
-        playScoutWhistle(worldPos) {
-            if (!ctx || !masterGain || !audioSettings.soundEnabled || distXZ(worldPos) > RAT_NEAR.maxDistance) return;
-            const panner = makePanner(RAT_NEAR, worldPos);
-            panner.connect(masterGain);
-            // Two rising notes distinguish a completed report from a squeak.
-            for (const [offset, pitch] of [[0, 1180], [0.16, 1460]]) {
-                const start = ctx.currentTime + offset;
-                const tone = ctx.createOscillator();
-                const gain = ctx.createGain();
-                tone.frequency.setValueAtTime(pitch, start);
-                tone.frequency.exponentialRampToValueAtTime(pitch * 1.18, start + 0.11);
-                gain.gain.setValueAtTime(0, start);
-                gain.gain.linearRampToValueAtTime(0.09, start + 0.012);
-                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
-                tone.connect(gain).connect(panner);
-                tone.start(start);
-                tone.stop(start + 0.15);
+        tutorialSound(event) {
+            const name = 'tutorial_' + event;
+            stopHeld(tutorialCue);
+            tutorialCue = playBuffer(buffers.get(name), VOLUMES[name]);
+        },
+
+        playScoutWhistle(scout) {
+            // One alarm per scout, even when it reports the cat again.
+            if (!whistleLoops.has(scout)) whistleLoops.set(scout, null);
+        },
+
+        syncScoutWhistles(rats, paused) {
+            for (const [rat, loop] of whistleLoops) {
+                if (rat.isConsumed || !rat.ratContainer || !rats.includes(rat)) {
+                    stopHeld(loop);
+                    whistleLoops.delete(rat);
+                    continue;
+                }
+                const audible = !paused && !rat.isPinned && !rat.isAbducted;
+                whistleLoops.set(rat, syncHeld(loop, audible, 'whistle', RAT_NEAR, rat.ratContainer.position));
             }
+        },
+
+        syncPracticeWhistle(player, yaw, position) {
+            updateListener(player, yaw);
+            practiceWhistle = syncHeld(practiceWhistle, !!position, 'whistle', RAT_NEAR, position);
         },
 
         playRatSqueak(worldPos) {
@@ -712,6 +760,12 @@ export function createGameSfx() {
         },
 
         resetEnvironment() {
+            for (const loop of whistleLoops.values()) stopHeld(loop);
+            whistleLoops.clear();
+            stopHeld(practiceWhistle);
+            practiceWhistle = null;
+            stopHeld(tutorialCue);
+            tutorialCue = null;
             wasDrinking = false;
             wasBushCover = false;
             this.stopDrinkLoop();

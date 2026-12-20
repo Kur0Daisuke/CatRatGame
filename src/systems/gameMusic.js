@@ -1,3 +1,4 @@
+import tutorialUrl from '../music/Tuto.mp3';
 import ritualUrl from '../music/summoning.mp3';
 import bossUrl from '../music/UFOBoss.mp3';
 import menuUrl from '../music/Menu.mp3';
@@ -8,6 +9,7 @@ import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
 
 const BG_VOLUME = 0.5;
+const TUTORIAL_VOLUME = BG_VOLUME * 0.4;
 const BG_FAST_RATE = 1.16;
 const BG_SLOW_RATE = 0.82;
 const BG_BUSH_VOLUME = 0.3;
@@ -36,6 +38,8 @@ function makeLoopingAudio(url) {
  * Menu, garden BGM, and chase stingers. Bush cover muffles BGM via a low-pass filter.
  */
 export function createGameMusic() {
+    const tutorialEl = makeLoopingAudio(tutorialUrl);
+    let tutorialGain = null;
     const ritualEl = makeLoopingAudio(ritualUrl);
     let ritualGain = null;
     const bossEl = makeLoopingAudio(bossUrl);
@@ -77,6 +81,9 @@ export function createGameMusic() {
         bgGain = ctx.createGain();
         nightGain = ctx.createGain();
         masterGain = ctx.createGain();
+        tutorialGain = ctx.createGain();
+        tutorialGain.gain.value = 0;
+        ctx.createMediaElementSource(tutorialEl).connect(tutorialGain).connect(masterGain);
         ritualGain = ctx.createGain();
         ritualGain.gain.value = 0;
         ctx.createMediaElementSource(ritualEl).connect(ritualGain).connect(masterGain);
@@ -307,6 +314,15 @@ export function createGameMusic() {
         if (!unlocked) return;
         await ensureRunning();
 
+        if (phase === 'training') {
+            playBed(tutorialEl, tutorialGain, paused ? TUTORIAL_VOLUME * 0.25 : TUTORIAL_VOLUME, delta);
+        } else if (!tutorialEl.paused) {
+            rampGain(tutorialGain, 0, delta, 10);
+            if (!tutorialGain || tutorialGain.gain.value < 0.005) {
+                stopBed(tutorialEl, tutorialGain);
+                tutorialEl.currentTime = 0;
+            }
+        }
         const inGame = phase === 'playing' || phase === 'dropping';
         if (phase === 'menu') mode = 'menu';
         else if (inGame && mode === 'menu') mode = 'game';

@@ -23,6 +23,8 @@ const SHOTS = [
     { id: 'talk', duration: 2.7, line: 'You found the quiet door.' },
     { id: 'talk', duration: 3.35, line: 'In there, the rats never run out. Catch them until your lives do.' },
     { id: 'talk', duration: 2.7, line: 'That hunt is called Zen. It waits on the menu.' },
+    { id: 'talk', duration: 3.2, line: 'Every ten catches earn back a heart. Make them count.' },
+    { id: 'talk', duration: 3.5, line: 'If eleven rats gather in a circle, interrupt them. Trust me.' },
     { id: 'dog', duration: 2.45, line: 'Watch out for the dog.', warn: true },
     { id: 'talk', duration: 2.55, line: 'It still takes lives. That part never changed.', warn: true },
     { id: 'mystery', duration: 3.05, line: 'And watch out for the other thing.', warn: true },
