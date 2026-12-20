@@ -18,16 +18,12 @@ const patterns = [
 export const RITUAL_SECONDS = 20;
 export const CRASH_SECONDS = 1 / 3;
 
-// Local testing odds favor the two cutscenes. Original thresholds are retained below.
+// Ritual outcomes: 20% dark Shiba, 10% smoke, 40% boss, 30% cat summon.
 export function ritualOutcome(roll) {
-    if (roll < 0.39) return 'misfire';
-    if (roll < 0.49) return 'cat';
-    if (roll < 0.5) return 'dog';
-
-    // if (roll < 0.39) return 'dog';
-    // if (roll < 0.49) return 'dog';
-    // if (roll < 0.5) return 'dog';
-    return 'boss';
+    if (roll < 0.2) return 'dog';
+    if (roll < 0.3) return 'misfire';
+    if (roll < 0.7) return 'boss';
+    return 'cat';
 }
 
 // A single clock for ordinary visits in both modes. Never queue a sighting

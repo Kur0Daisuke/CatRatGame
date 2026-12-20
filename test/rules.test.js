@@ -740,9 +740,9 @@ describe('The Harvester', () => {
         assert.equal(ritual(1,'zen',1),undefined);
     });
 
-    it('rolls once at twenty seconds using the local cutscene testing odds', () => {
-        for (const [roll, outcome] of [[0,'dog'],[0.38999,'dog'],[0.39,'misfire'],[0.48999,'misfire'],
-            [0.49,'boss'],[0.49999,'boss'],[0.5,'cat'],[0.99,'cat']]) {
+    it('rolls once at twenty seconds with a 40% boss chance', () => {
+        for (const [roll, outcome] of [[0,'dog'],[0.19999,'dog'],[0.2,'misfire'],[0.29999,'misfire'],
+            [0.3,'boss'],[0.69999,'boss'],[0.7,'cat'],[0.99,'cat']]) {
             const visit = visitSchedule(() => roll);
             const group = { id:7, count:11 };
             assert.equal(visit(19.95,'zen',0,group),undefined);
