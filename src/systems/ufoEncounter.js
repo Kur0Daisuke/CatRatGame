@@ -656,7 +656,10 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
                 endFight(result === 'victory');
                 if (dawn) view.garden.reset();
                 if (result === 'taken') takeCat();
-                else beginLeave();
+                else {
+                    if (result === 'giveup') say?.('Lost the cat. Leaving.');
+                    beginLeave();
+                }
             }
             return;
         }

@@ -122,7 +122,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
                     <p class="about-hint controller-help">${CONTROLLER_HELP}</p>
                 </div>
                 <div class="settings-pane about-copy" data-settings-pane="about" hidden>
-                    <p>GatoRato is a stealth hunt in a backyard garden. Catch ${RATS_TO_WIN} of the 50 rats before the dog spends your nine lives. You drop in from the sky. After that, it is paws, patience, and a little chaos.</p>
+                    <p>GatoRato is a stealth hunt in a backyard garden. Catch ${RATS_TO_WIN} of the 50 rats before the dog spends your nine lives. You drop in from the sky. After three catches the dog drops in farther across the yard. After that, it is paws, patience, and a little chaos.</p>
                     <p>This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
                     <h3>Zen</h3>
                     <p>Every 10 rats you catch restores one missing heart, up to nine. All rat types count equally.</p>

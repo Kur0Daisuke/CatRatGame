@@ -1,7 +1,7 @@
 import { scoutShareCatIntel, scoutTellRat } from './ratIntel.js';
 import { moveRatOnGround } from './ratMovement.js';
 import { interruptRatConversation } from './ratConversation.js';
-import { getHuntDog } from './huntDog.js';
+import { dogIsPresent, getHuntDog } from './huntDog.js';
 import { SCOUT_REPORT_DOG, SCOUT_SEEK_DOG, pickLine } from './dogLines.js';
 
 export function cancelWhistle(scout) {
@@ -12,8 +12,12 @@ export function cancelWhistle(scout) {
     scout.hideChat();
 }
 
+function whistleDogReady(dog) {
+    return !!dog && dog.deployed !== false && !dog.dropping;
+}
+
 export function startWhistle(scout, now, dog = getHuntDog()) {
-    if (!scout.hasWhistle || now < scout.whistleReadyAt || !dog) return false;
+    if (!scout.hasWhistle || now < scout.whistleReadyAt || !whistleDogReady(dog)) return false;
     scout.state = 'WHISTLING';
     scout.isWarning = true;
     scout.warningTimer = 0;
@@ -24,7 +28,7 @@ export function startWhistle(scout, now, dog = getHuntDog()) {
 
 export function updateWhistle(scout, delta, senses, cat, dog = getHuntDog()) {
     if (scout.state !== 'WHISTLING') return false;
-    if (!senses.canSee || senses.bushHidden || scout.isPinned || scout.isAbducted || !dog) {
+    if (!senses.canSee || senses.bushHidden || scout.isPinned || scout.isAbducted || !whistleDogReady(dog)) {
         cancelWhistle(scout);
         return false;
     }
@@ -86,7 +90,7 @@ export function startScoutWarning(scout, catCenter, allRats, now) {
     scout.isWarning = true;
     scout.warningTimer = 0;
     scout.warningBroadcastTimer = 0;
-    scout.warnsDog = !!(dog?.container);
+    scout.warnsDog = dogIsPresent(dog);
     scout.warnTargetRat = scout.warnsDog ? dog : findScoutWarnTarget(scout, allRats);
     scout.dogReport = { x: catCenter.x, z: catCenter.z };
     scout.state = 'WARNING';

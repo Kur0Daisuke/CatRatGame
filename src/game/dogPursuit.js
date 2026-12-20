@@ -21,6 +21,7 @@ export function aggression(mode, catches, marks, escapes) {
 }
 
 export function canGrab(dog, cat) {
+    if (dog?.deployed === false || dog?.dropping) return false;
     if (!cat?.isDeployed || cat.invisible || cat.isAbducted || inTree(cat)) return false;
     if (cat.isLocked || cat.leapActive || cat.isStunned || cat.isRecovering || cat.stunImmunityLeft > 0) return false;
     if (dog.catchImmunity > 0) return false;

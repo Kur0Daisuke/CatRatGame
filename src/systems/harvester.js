@@ -17,6 +17,8 @@ const patterns = [
 
 export const RITUAL_SECONDS = 20;
 export const CRASH_SECONDS = 1 / 3;
+/** Leave if the cat stays unfound for this long. */
+export const SEARCH_GIVE_UP = 180;
 
 // Ritual outcomes: 20% dark Shiba, 10% smoke, 40% boss, 30% cat summon.
 export function ritualOutcome(roll) {
@@ -139,6 +141,7 @@ export class Harvester {
         this.origin = point(cat);
         this.cores = 3;
         this.index = this.time = this.grace = this.boost = this.reveal = 0;
+        this.lostCat = 0;
         this.enter('arrival');
     }
 
@@ -221,6 +224,9 @@ export class Harvester {
         player.tractorX = player.tractorZ = 0;
         const perched = player.isTreePerched || player.isTreeClimbing;
         const hidden = player.invisible || (player.bushCoverActive && !perched && !this.reveal);
+        if (hidden) this.lostCat += dt;
+        else this.lostCat = 0;
+        if (this.lostCat >= SEARCH_GIVE_UP) return 'giveup';
         const t = this.elapsed, cfg = this.cfg;
         switch (this.state) {
         case 'arrival':

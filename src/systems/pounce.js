@@ -15,6 +15,7 @@ import {
     skillQteTimedOut,
     stepSkillQteMarker
 } from './skillQteRound.js';
+import { qteSkill } from './qteDifficulty.js';
 
 const POUNCE_RANGE = 2.85;
 export const POUNCE_ARM_DELAY = 0.78;
@@ -26,7 +27,10 @@ const CAMERA_BLEND = 7.5;
 /** At full bush cover, E pounce charge fills this much faster than in the open. */
 const BUSH_POUNCE_CHARGE_MAX_MUL = 1.9;
 
-/** One pass of the marker per round. Round count is fixed by rat type. */
+/**
+ * One pass of the marker per round. Round count is fixed by rat type.
+ * These are the Sharp values; qteSkill starts new players on Gentle and ranks up from there.
+ */
 export const QTE_BY_KIND = {
     dumb: { speed: 0.72, zoneWidth: 0.2, rounds: 1, speedJitter: 0.06 },
     scout: { speed: 1.05, zoneWidth: 0.14, rounds: 2, speedJitter: 0.08 },
@@ -174,11 +178,11 @@ export class PounceSystem {
     buildQteConfig(rat) {
         const base = QTE_BY_KIND[rat?.kind] || QTE_BY_KIND.dumb;
         const speedMul = 1 + (Math.random() * 2 - 1) * base.speedJitter;
-        return {
+        return qteSkill.scale({
             speed: base.speed * speedMul,
             zoneWidth: base.zoneWidth,
             rounds: base.rounds
-        };
+        });
     }
 
     /** Cat must be looking toward the rat (camera yaw on XZ). */
@@ -392,6 +396,7 @@ export class PounceSystem {
                 this.startQteRound();
                 return;
             }
+            qteSkill.record(true);
             if (rat.kind === 'dumb') {
                 const trick = this.dumbTricks?.tryCounter(rat, this.catches);
                 if (trick) {
@@ -426,6 +431,7 @@ export class PounceSystem {
             return;
         }
 
+        qteSkill.record(false);
         if (rat) {
             rat.releaseAndFlee(this.player.container.position);
         }

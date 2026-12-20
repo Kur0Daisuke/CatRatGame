@@ -4,9 +4,11 @@ import {
     applyTerrainPose,
     clampPositionToArena,
     deflectDirFromArenaEdge,
-    resolveSphereOverlapXZ
+    resolveSphereOverlapXZ,
+    sampleTerrainHeight
 } from '../core/collision.js';
 import { PLAY_RADIUS } from '../core/worldBounds.js';
+import { farPatrolStart } from './dogArrival.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
 import { aggression, committed, hear, pursue, pursuing, resetPursuit } from './dogPursuit.js';
 import { createDogFeedback, prepareDogExpressions, poseDog } from './dogFeedback.js';
@@ -26,6 +28,9 @@ const TARGET_HEIGHT = 0.95;
 const WANDER_SPEED = 1.45;
 const CATCH_RADIUS = 1.2;
 const GREET_RANGE = 2.45;
+const DROP_HEIGHT = 24;
+const DROP_SECONDS = 1.65;
+const DROP_BOUNCE = 0.4;
 export class Dog {
     constructor(scene, catX, catZ, template = null, tint = 0x524c65) {
         this.scene = scene;
@@ -37,7 +42,13 @@ export class Dog {
 
         this.model = null;
         this.footY = 0;
+        this.modelBaseScale = 1;
         this.modelHeight = TARGET_HEIGHT;
+        this.deployed = false;
+        this.dropping = false;
+        this.dropTime = 0;
+        this.dropGroundY = 0;
+        this.dropSmoke = false;
         this.headingYaw = Math.atan2(-spawn.x, -spawn.z);
         this.walkBob = createWalkBob();
         this.playTime = 0;
@@ -89,9 +100,11 @@ export class Dog {
                     mesh.material.color.multiply(new THREE.Color(tint));
                     this.expressions.push(mesh);
                 });
+                this.modelBaseScale = this.model.scale.x;
                 this.container.add(this.model);
             });
         } else this.loadModel();
+        this.hideOffstage();
     }
 
     loadModel() {
@@ -117,6 +130,7 @@ export class Dog {
                     this.speech.setHeight(this.footY + this.modelHeight + 0.18);
                     this.expressions = prepareDogExpressions(model);
                     this.model = model;
+                    this.modelBaseScale = scale;
                     this.container.add(model);
                     resolve();
                 },
@@ -135,7 +149,10 @@ export class Dog {
 
     get chasing() { return pursuing(this.state); }
 
-    hear(cat, action) { hear(this, cat, action); }
+    hear(cat, action) {
+        if (!this.deployed || this.dropping) return;
+        hear(this, cat, action);
+    }
 
     cue(name) {
         if (name === 'dust' || name === 'skid') this.onDust?.(this.container.position);
@@ -211,10 +228,103 @@ export class Dog {
         this.trail.clear();
     }
 
+    hideOffstage() {
+        this.deployed = false;
+        this.dropping = false;
+        this.dropTime = 0;
+        this.dropSmoke = false;
+        this.container.visible = false;
+        this.container.scale.setScalar(1);
+        this.stopBark();
+        this.clearHunt();
+        resetPursuit(this);
+        this.feedback.hide();
+        this.speech.hide();
+        this.state = 'wander';
+        this.resetPose();
+    }
+
+    beginSkyDrop(catX, catZ) {
+        const spawn = farPatrolStart(catX, catZ);
+        this.container.visible = true;
+        this.container.scale.setScalar(1);
+        this.dropGroundY = sampleTerrainHeight(spawn.x, spawn.z);
+        this.container.position.set(spawn.x, this.dropGroundY + DROP_HEIGHT, spawn.z);
+        this.headingYaw = Math.atan2(catX - spawn.x, catZ - spawn.z);
+        this.stopBark();
+        this.clearHunt();
+        resetPursuit(this);
+        this.feedback.hide();
+        this.speech.hide();
+        this.state = 'wander';
+        this.idleLeft = 0.4;
+        this.stunTimer = 0;
+        this.stunEntry = 0;
+        this.recover = 0;
+        this.catchImmunity = 0;
+        this.greetRat = null;
+        this.greetLeft = 0;
+        this.playTime = 0;
+        this.wanderX = spawn.x;
+        this.wanderZ = spawn.z;
+        this.deployed = false;
+        this.dropping = true;
+        this.dropTime = 0;
+        this.dropSmoke = false;
+        this.resetPose();
+        this.container.rotation.y = this.headingYaw;
+    }
+
+    /** @returns {{ smoke: boolean, done: boolean }} */
+    updateSkyDrop(delta) {
+        if (!this.dropping) return { smoke: false, done: false };
+        this.dropTime += delta;
+        let smoke = false;
+        if (this.dropTime < DROP_SECONDS) {
+            const fall = 1 - (this.dropTime / DROP_SECONDS) ** 2;
+            this.container.position.y = this.dropGroundY + DROP_HEIGHT * fall;
+            if (this.model) this.model.rotation.z = Math.sin(this.dropTime * 5) * 0.1;
+            this.container.rotation.y = this.headingYaw;
+            return { smoke: false, done: false };
+        }
+        if (!this.dropSmoke) {
+            this.dropSmoke = true;
+            smoke = true;
+        }
+        const t = Math.min((this.dropTime - DROP_SECONDS) / DROP_BOUNCE, 1);
+        this.container.position.y = this.dropGroundY + Math.sin(t * Math.PI) * 0.35;
+        if (this.model) {
+            this.model.rotation.z = 0;
+            const squash = Math.sin(t * Math.PI);
+            const base = this.modelBaseScale || 1;
+            this.model.scale.set(base * (1 + squash * 0.15), base * (1 - squash * 0.2), base * (1 + squash * 0.15));
+        }
+        if (t < 1) return { smoke, done: false };
+        this.finishSkyDrop();
+        return { smoke, done: true };
+    }
+
+    finishSkyDrop() {
+        this.dropping = false;
+        this.deployed = true;
+        this.dropTime = 0;
+        if (this.model) {
+            this.model.scale.setScalar(this.modelBaseScale || 1);
+            this.model.rotation.z = 0;
+        }
+        this.state = 'wander';
+        this.idleLeft = 0.35;
+        this.pickWander();
+        applyTerrainPose(this.container, this.headingYaw, 0);
+        this.cue('alarm');
+    }
+
     resetFar(catX, catZ) {
         this.container.visible = true;
         this.container.scale.setScalar(1);
-        const spawn = patrolStart(catX, catZ);
+        this.deployed = true;
+        this.dropping = false;
+        const spawn = farPatrolStart(catX, catZ);
         this.container.position.set(spawn.x, 0, spawn.z);
         this.headingYaw = Math.atan2(catX - spawn.x, catZ - spawn.z);
         gameSfx.stopChaseBark();
@@ -274,6 +384,7 @@ export class Dog {
     }
 
     update(delta, player, rats = []) {
+        if (!this.deployed || this.dropping) return;
         this.speech.syncNear();
         this.worldTime += delta;
         if (this.catchImmunity > 0) this.catchImmunity = Math.max(0, this.catchImmunity - delta);

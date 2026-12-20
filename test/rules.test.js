@@ -5,7 +5,7 @@ import { updateRatConversations, resetConversations } from '../src/game/ratConve
 import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src/game/gardenContact.js';
 import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territorialBark } from '../src/game/dogPursuit.js';
 import assert from 'node:assert/strict';
-import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance } from '../src/systems/harvester.js';
+import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { describe, it } from 'node:test';
 import * as THREE from 'three';
 import {
@@ -39,6 +39,18 @@ import {
     stepSkillQteMarker
 } from '../src/systems/skillQteRound.js';
 import {
+    QTE_DEFAULT_LEVEL,
+    QTE_LEVELS,
+    QTE_SKILL_KEY,
+    QTE_TOP_LEVEL,
+    createQteSkill,
+    initialQteSkill,
+    loadQteSkill,
+    qteRankInfo,
+    recordQteResult,
+    scaleQteConfig
+} from '../src/systems/qteDifficulty.js';
+import {
     compareScores,
     compareZenScores,
     rankInTopList,
@@ -46,6 +58,9 @@ import {
     validateZenScoreBody
 } from '../netlify/functions/_shared/leaderboard.ts';
 import { RAT_TOTAL, rollRatRoster } from '../src/game/ratRoster.js';
+import { DOG_ARRIVAL_CATCHES, DOG_ARRIVAL_RANGE_MIN, farPatrolStart } from '../src/game/dogArrival.js';
+import { dogHasArrived, dogIsPresent } from '../src/game/huntDog.js';
+
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
 import { advanceZenRecovery, PORTAL_CHANCE, huntEndsOnCatchCount, shouldOfferPortal, zenMarkForKind } from '../src/game/zenRules.js';
 
@@ -150,6 +165,131 @@ describe('skill check', () => {
         assert.equal(state.qteDirection, 1);
         assert.equal(state.qteRoundZoneWidth, 0.16);
         assert.ok(Math.abs(state.qteZoneStart + state.qteRoundZoneWidth / 2 - 0.5) < 1e-6);
+    });
+});
+
+describe('adaptive skill-check difficulty', () => {
+    function storage(initial = {}) {
+        return {
+            data: initial,
+            getItem: key => initial[key] ?? null,
+            setItem: (key, value) => { initial[key] = value; }
+        };
+    }
+    function play(skill, results) {
+        const changes = [];
+        for (const hit of results) {
+            const out = recordQteResult(skill, hit);
+            skill = out.skill;
+            changes.push(out.change);
+        }
+        return { skill, changes };
+    }
+
+    it('starts new players on Gentle', () => {
+        assert.equal(QTE_DEFAULT_LEVEL, 0);
+        assert.equal(initialQteSkill().level, QTE_DEFAULT_LEVEL);
+        assert.equal(QTE_LEVELS[QTE_DEFAULT_LEVEL].name, 'Gentle');
+        const eased = scaleQteConfig({ speed: 0.9, zoneWidth: 0.15, rounds: 3 }, QTE_DEFAULT_LEVEL);
+        assert.ok(eased.speed < 0.9 && eased.zoneWidth > 0.15);
+        const top = QTE_LEVELS[QTE_TOP_LEVEL];
+        assert.equal(top.speedMul, 1);
+        assert.equal(top.zoneMul, 1);
+        const cfg = { speed: 0.9, zoneWidth: 0.15, rounds: 3 };
+        assert.deepEqual(scaleQteConfig(cfg, QTE_TOP_LEVEL), cfg);
+    });
+
+    it('gets strictly easier at every lower level', () => {
+        for (let i = 1; i < QTE_LEVELS.length; i++) {
+            assert.ok(QTE_LEVELS[i - 1].speedMul < QTE_LEVELS[i].speedMul);
+            assert.ok(QTE_LEVELS[i - 1].zoneMul > QTE_LEVELS[i].zoneMul);
+        }
+        const eased = scaleQteConfig({ speed: 1, zoneWidth: 0.2, rounds: 2 }, 0);
+        assert.ok(eased.speed < 1 && eased.zoneWidth > 0.2);
+        assert.equal(eased.rounds, 2);
+    });
+
+    it('steps down one level after three misses in the last five checks', () => {
+        const { skill, changes } = play({ level: QTE_TOP_LEVEL, recent: [] }, [false, true, false, true, false]);
+        assert.deepEqual(changes, [0, 0, 0, 0, -1]);
+        assert.equal(skill.level, QTE_TOP_LEVEL - 1);
+        assert.deepEqual(skill.recent, []);
+    });
+
+    it('does not ease for scattered misses', () => {
+        const { skill } = play({ level: QTE_TOP_LEVEL, recent: [] }, [false, true, true, false, true, true, false, true, true, true]);
+        assert.equal(skill.level, QTE_TOP_LEVEL);
+    });
+
+    it('needs a fresh run of misses for each further step and stops at the easiest level', () => {
+        let skill = { level: QTE_TOP_LEVEL, recent: [] };
+        const levels = [];
+        for (let i = 0; i < 15; i++) {
+            skill = recordQteResult(skill, false).skill;
+            levels.push(skill.level);
+        }
+        assert.deepEqual(levels.slice(0, 9), [3, 3, 2, 2, 2, 1, 1, 1, 0]);
+        assert.equal(skill.level, 0);
+        skill = initialQteSkill();
+        for (let i = 0; i < 5; i++) skill = recordQteResult(skill, false).skill;
+        assert.equal(skill.level, QTE_DEFAULT_LEVEL);
+    });
+
+    it('steps back up after four successful checks in a row, never above the top', () => {
+        let { skill, changes } = play({ level: 1, recent: [] }, [true, true, true, false, true, true, true, true]);
+        assert.deepEqual(changes, [0, 0, 0, 0, 0, 0, 0, 1]);
+        assert.equal(skill.level, 2);
+        ({ skill } = play(initialQteSkill(), Array(12).fill(true)));
+        assert.equal(skill.level, QTE_TOP_LEVEL);
+        ({ skill } = play({ level: QTE_TOP_LEVEL, recent: [] }, Array(12).fill(true)));
+        assert.equal(skill.level, QTE_TOP_LEVEL);
+    });
+
+    it('saves the level and recent results in browser storage across reloads', () => {
+        const db = storage();
+        let tracker = createQteSkill(db);
+        assert.equal(tracker.level, QTE_DEFAULT_LEVEL);
+        assert.equal(tracker.record(true), 0);
+        assert.equal(tracker.record(true), 0);
+        assert.equal(tracker.record(true), 0);
+        tracker = createQteSkill(db);
+        assert.equal(tracker.record(true), 1);
+        assert.equal(createQteSkill(db).level, QTE_DEFAULT_LEVEL + 1);
+        assert.equal(JSON.parse(db.data[QTE_SKILL_KEY]).level, QTE_DEFAULT_LEVEL + 1);
+        assert.ok(QTE_SKILL_KEY.startsWith('catrat-'));
+        tracker.reset();
+        assert.equal(createQteSkill(db).level, QTE_DEFAULT_LEVEL);
+    });
+
+    it('reports a player-facing skill rank for the achievements screen', () => {
+        const top = qteRankInfo(QTE_TOP_LEVEL);
+        assert.deepEqual([top.name, top.rank, top.total, top.top], ['Sharp', 4, 4, true]);
+        const low = qteRankInfo(0);
+        assert.deepEqual([low.name, low.rank, low.top], ['Gentle', 1, false]);
+        assert.match(low.hint, /4 in a row/);
+        assert.equal(qteRankInfo(undefined).rank, 1);
+        assert.equal(qteRankInfo(undefined).name, 'Gentle');
+    });
+
+    it('draws the skill rank with one lit pip per rank', async () => {
+        const { skillRankHtml } = await import('../src/systems/achievements.js');
+        const count = (html) => html.match(/ach-skill-pip is-on/g)?.length ?? 0;
+        assert.equal(count(skillRankHtml(0)), 1);
+        assert.equal(count(skillRankHtml(QTE_TOP_LEVEL)), 4);
+        assert.match(skillRankHtml(QTE_TOP_LEVEL), /Sharp/);
+        assert.match(skillRankHtml(1), /Relaxed/);
+    });
+
+    it('falls back to Gentle on missing, malformed or blocked storage', () => {
+        const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+        for (const db of [undefined, blocked, storage({ [QTE_SKILL_KEY]: '{' }), storage({ [QTE_SKILL_KEY]: '{"level":"x","recent":"x"}' })]) {
+            assert.deepEqual(loadQteSkill(db), initialQteSkill());
+            const tracker = createQteSkill(db);
+            assert.equal(tracker.level, QTE_DEFAULT_LEVEL);
+            tracker.record(true);
+        }
+        assert.equal(loadQteSkill(storage({ [QTE_SKILL_KEY]: '{"level":-4}' })).level, 0);
+        assert.equal(loadQteSkill(storage({ [QTE_SKILL_KEY]: '{"level":99,"recent":[]}' })).level, QTE_TOP_LEVEL);
     });
 });
 
@@ -447,6 +587,15 @@ describe('rat abilities', () => {
         assert.ok(startWhistle(scout, 35, dog));
     });
 
+    it('does not let a scout whistle for a dog that has not landed', () => {
+        const scout = makeRat('scout');
+        scout.hasWhistle = true;
+        const waiting = { deployed: false, dropping: false, receiveCatReport() {} };
+        assert.equal(startWhistle(scout, 0, waiting), false);
+        const falling = { deployed: false, dropping: true, receiveCatReport() {} };
+        assert.equal(startWhistle(scout, 0, falling), false);
+    });
+
     it('cancels the warning on concealment, lost sight, pin or abduction', () => {
         const dog = { receiveCatReport: () => assert.fail('interrupted whistle') };
         for (const reason of ['bushHidden', 'lostSight', 'isPinned', 'isAbducted']) {
@@ -540,6 +689,38 @@ describe('rat abilities', () => {
         };
         updatePouncerEngage(rat, 0.05, cat, player, sight);
         assert.equal(rat.hasStunnedCat, false);
+    });
+});
+
+describe('dog arrival', () => {
+    it('waits until three rats are caught', () => {
+        assert.equal(DOG_ARRIVAL_CATCHES, 3);
+    });
+
+    it('lands farther from the cat and stays inside the play disk', () => {
+        const catX = YARD_CENTER_X;
+        const catZ = YARD_CENTER_Z;
+        let n = 0;
+        const rng = () => {
+            n += 1;
+            return ((n * 17) % 100) / 100;
+        };
+        for (let i = 0; i < 24; i++) {
+            const spawn = farPatrolStart(catX, catZ, rng);
+            const dist = Math.hypot(spawn.x - catX, spawn.z - catZ);
+            assert.ok(dist >= DOG_ARRIVAL_RANGE_MIN - 1e-6, `spawned only ${dist} from the cat`);
+            assert.ok(Math.hypot(spawn.x, spawn.z) <= 40 - 3.2 + 1e-6);
+        }
+    });
+
+    it('treats a hidden or dropping dog as absent', () => {
+        assert.equal(dogIsPresent(null), false);
+        assert.equal(dogIsPresent({ deployed: false, container: { visible: false } }), false);
+        assert.equal(dogIsPresent({ deployed: true, dropping: true, container: { visible: true } }), false);
+        assert.equal(dogIsPresent({ deployed: true, dropping: false, container: { visible: true } }), true);
+        assert.equal(dogIsPresent({ receiveCatReport() {} }), true);
+        assert.equal(dogHasArrived({ deployed: true, dropping: false, container: { visible: false } }), true);
+        assert.equal(dogIsPresent({ deployed: true, dropping: false, container: { visible: false } }), false);
     });
 });
 
@@ -896,6 +1077,20 @@ describe('The Harvester', () => {
             assert.equal(boss.boost > 0, rescue === 'none');
             if (rescue !== 'none') assert.equal(rat.isAbducted, false);
         }
+    });
+
+    it('gives up and leaves if the cat stays hidden for three minutes', () => {
+        const { player, step } = setup();
+        player.bushCoverActive = true;
+        player.isMoving = false;
+        assert.equal(SEARCH_GIVE_UP, 180);
+        assert.equal(step(SEARCH_GIVE_UP - 1), undefined);
+        assert.equal(step(2), 'giveup');
+    });
+
+    it('keeps hunting while the cat is still in the open', () => {
+        const { step } = setup();
+        assert.equal(step(8), undefined);
     });
 });
 

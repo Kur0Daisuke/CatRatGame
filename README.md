@@ -62,6 +62,8 @@ Ability settings live in `src/game/ratConfig.js`. The cat's recovery timer lives
 
 ## The Shiba
 
+The yard stays dog-free until the cat catches three rats. Then the Shiba drops in from the sky, farther from the cat than the old patrol start, and begins hunting. Scout whistles and warnings wait until that landing.
+
 A steady **!** above the dog means it sees you or is inspecting a bush. The mark shakes and the dog growls during the final 0.55 seconds before a lunge. Dodge sideways when it shakes. The dog commits to its direction, then slides if it misses. If it saw you enter cover or followed your scent to a bush, you have two seconds to move before it lunges. Climbing a tree is safe. Puddles erase scent but do not hide you from view.
 
 The dog hears sneaking, walking, sprinting, pounces, failed rat skill checks and tree landings at 1.5, 5, 12, 9, 14 and 10 units respectively. Sound leads to an investigation. Sight and scout reports start a chase. A territorial bark scatters nearby dumb rats, alerts scouts and rallies pouncers to the sighting.
@@ -89,6 +91,6 @@ The garden generates stones, terracotta pots and cat statues across the playable
 - Hold still or use a bush when the green scanner passes. Treetops expose the cat.
 - Jump over blue EMP waves with the skill-check binding (Space by default), gamepad A or the touch JUMP button. An EMP drains 25 stamina and disables sprinting, speed boosts and pouncing for 2.5 seconds. Skill checks take priority and suspend attacks.
 - Reach a targeted rat inside the cyan rescue circle within 2.4 seconds. Pouncers also attempt rescues. A completed collection strengthens the pull for 16 seconds.
-- Surviving to sunrise in Zen ends the fight without rewards. Breaking all three cores restores stamina, grants 30 seconds of low gravity and keeps the dog away for that time. Zen also awards 2,000 marks. Victories unlock Alien Green, Nebula and Comet in order. Existing Green owners keep their unlock.
+- Surviving to sunrise in Zen ends the fight without rewards. If the Harvester cannot find the cat for 3 minutes, it gives up and leaves. Breaking all three cores restores stamina, grants 30 seconds of low gravity and keeps the dog away for that time. After the UFO leaves, the dog returns if it had already arrived. Zen also awards 2,000 marks. Victories unlock Alien Green, Nebula and Comet in order. Existing Green owners keep their unlock.
 
 For a quick test on the Vite development server, open the game with `?ufo=boss` and start Zen. This forces a fight about 2.4 seconds after deployment and disables the sunrise exit. Use `?ufo=fly` for a harmless visit. Encounter tuning lives in `src/systems/harvester.js`.

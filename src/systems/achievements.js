@@ -1,4 +1,5 @@
 import { dbToMeterFill } from './catSound.js';
+import { qteRankInfo, qteSkill } from './qteDifficulty.js';
 
 const STORAGE_KEY = 'catrat-achievements';
 const LOUD_FILL = 0.65;
@@ -175,6 +176,20 @@ function statCell(label, value) {
     return `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 }
 
+/** Current adaptive skill-check level, shown above the stats. */
+export function skillRankHtml(level) {
+    const info = qteRankInfo(level);
+    const pips = Array.from({ length: info.total }, (_, i) =>
+        `<span class="ach-skill-pip${i < info.rank ? ' is-on' : ''}"></span>`).join('');
+    return `<div class="ach-skill${info.top ? ' is-top' : ''}" data-skill-rank="${info.rank}">
+        <p class="ach-skill-label">Skill rank</p>
+        <p class="ach-skill-name">${escapeHtml(info.name)}
+            <span class="ach-skill-pips" role="img" aria-label="Rank ${info.rank} of ${info.total}">${pips}</span>
+        </p>
+        <p class="ach-skill-hint">${escapeHtml(info.hint)}</p>
+    </div>`;
+}
+
 export function renderAchievementsHtml() {
     const done = Object.keys(save.unlocked).length;
     const stats = `<dl class="ach-stats">
@@ -202,7 +217,7 @@ export function renderAchievementsHtml() {
             </div>
         </li>`;
     }).join('');
-    return `<p class="ach-summary">${done} of ${ACHIEVEMENTS.length}</p>${stats}<ul class="ach-list">${rows}</ul>`;
+    return `<p class="ach-summary">${done} of ${ACHIEVEMENTS.length}</p>${skillRankHtml(qteSkill.level)}${stats}<ul class="ach-list">${rows}</ul>`;
 }
 
 export function beginHunt() {

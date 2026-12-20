@@ -38,7 +38,8 @@ import { createBushCoverDebug } from '../world/bushCoverDebug.js';
 import { createRitualScenes } from './ritualScenes.js';
 import { createRitualVisitors } from './ritualVisitors.js';
 import { Dog } from './dog.js';
-import { setHuntDog } from './huntDog.js';
+import { DOG_ARRIVAL_CATCHES } from './dogArrival.js';
+import { dogHasArrived, dogIsPresent, setHuntDog } from './huntDog.js';
 import { DogCatchSystem } from '../systems/dogCatch.js';
 import { TreeClimbSystem } from '../systems/treeClimb.js';
 import { createHuntSession } from '../systems/huntSession.js';
@@ -298,7 +299,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         applyEquippedHat(player.catModel, { roll: true });
         player.container.position.y = landingY + 24;
         parkOffstage();
-        dog.resetFar(YARD_CENTER_X, YARD_CENTER_Z);
+        dog.hideOffstage();
         powerups.reset();
         portal.rollForHunt(playMode);
         ritual.reset();
@@ -408,7 +409,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             }
         }
         endHunt();
-        dog.resetFar(YARD_CENTER_X, YARD_CENTER_Z);
+        dog.hideOffstage();
         visitors.reset();
         gameMusic.onMenu();
         gameSfx.resetEnvironment();
@@ -580,6 +581,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     pounce.onRatCaught = (info) => {
         player.restoreCatchStamina();
         noteCatch(info);
+        maybeDropDog();
         if (playMode !== 'zen') return;
         const livesBefore = huntSession.getLives();
         huntSession.noteZenCatch(info?.kind);
@@ -587,6 +589,14 @@ export function startSession({ scene, camera, renderer, sky }) {
         spawnReplacementRat(scene, rats, info?.kind, player.container.position);
         rebindPouncerGuards(info?.kind);
     };
+
+    function maybeDropDog() {
+        if (dog.deployed || dog.dropping) return;
+        if (pounce.catches < DOG_ARRIVAL_CATCHES) return;
+        const cat = player.container.position;
+        dog.beginSkyDrop(cat.x, cat.z);
+        dogCatch.catSpeech?.say?.('The dog is coming down!', 2.2);
+    }
     pounce.onPounceLanded = (strike) => {
         dog.hear(player, 'pounce');
         noteBushPounce(strike?.bush);
@@ -732,7 +742,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         player,
         camera,
         isClear: p => clearGardenSpot(p, environment, 1.25) && ufo.garden.props.every(prop => distance(p,prop) > 1.65),
-        getDogPosition: () => dog.container.position,
+        getDogPosition: () => dogIsPresent(dog) ? dog.container.position : null,
         canInteract: () => phase === 'playing' && !ufo.boss
             && !settings.isOpen
             && !huntSession.isEnded()
@@ -974,13 +984,13 @@ export function startSession({ scene, camera, renderer, sky }) {
         gameSfx.syncScoutWhistles(rats, paused || phase !== 'playing' || huntSession.isEnded());
         if (ritualScenes.active) {
             if (!paused) ritualScenes.update(delta);
-            void gameMusic.update(delta, { phase, player, dog, dogCatch, paused, night: dayNight.nightAmount() });
+            void gameMusic.update(delta, { phase, player, dog: dogIsPresent(dog) ? dog : null, dogCatch, paused, night: dayNight.nightAmount() });
             renderer.render(scene,camera);
             return;
         }
         if (!paused) portal.update(delta);
         void gameMusic.update(delta, {
-            phase, player, dog: visitors.threat || dog, dogCatch, paused, boss: paused ? null : ufo.boss,
+            phase, player, dog: visitors.threat || (dogIsPresent(dog) ? dog : null), dogCatch, paused, boss: paused ? null : ufo.boss,
             night: dayNight.nightAmount(),
             ritualProgress: huntSession.isEnded() ? 0 : ufo.ritualProgress
         });
@@ -993,7 +1003,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             night,
             cat: player.container.position,
             rats,
-            dog,
+            dog: dogIsPresent(dog) ? dog : null,
             camera,
             allowTalk: phase === 'playing'
         });
@@ -1011,7 +1021,7 @@ export function startSession({ scene, camera, renderer, sky }) {
 
                 if (!huntSession.isEnded()) {
                     player.update(delta, bushes, look.yaw, puddles, trees, ufo.garden.props);
-                    gameSfx.tickEnvironment({ player, dog: visitors.threat || dog, lookYaw: look.yaw, delta, phase, rats });
+                    gameSfx.tickEnvironment({ player, dog: visitors.threat || (dogIsPresent(dog) ? dog : null), lookYaw: look.yaw, delta, phase, rats });
                     treeClimb.update(delta);
                     if (player.confuseLookDrift) {
                         look.yaw += player.confuseLookDrift * delta * 2.4;
@@ -1067,6 +1077,10 @@ export function startSession({ scene, camera, renderer, sky }) {
                         if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('cutscene')) {
                             portal.debugBegin();
                         }
+                        if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('dogdrop')) {
+                            pounce.catches = DOG_ARRIVAL_CATCHES;
+                            maybeDropDog();
+                        }
                         beginHunt();
                     }
                 }
@@ -1093,11 +1107,24 @@ export function startSession({ scene, camera, renderer, sky }) {
                     }
                 }
                 if (ufo.dogHidden()) {
-                    fleeUfo(dog, player.container.position, ufo.boss?.time ?? 4, delta);
+                    if (dog.dropping) dog.finishSkyDrop();
+                    if (dogHasArrived(dog) || dog.state === 'sheltering') {
+                        fleeUfo(dog, player.container.position, ufo.boss?.time ?? 4, delta);
+                    }
                 } else {
-                    if (dog.state === 'sheltering') dog.resetFar(player.container.position.x, player.container.position.z);
-                    if (phase === 'playing') dog.setProgress(playMode, pounce.catches, pounce.score);
-                    if (!visitors.meeting) dog.update(delta, player, rats);
+                    if (dog.dropping) {
+                        const drop = dog.updateSkyDrop(delta);
+                        if (drop.smoke) {
+                            catVfx.spawnLandingSmoke(dog.container.position);
+                            gameSfx.playLand();
+                        }
+                    } else if (dogHasArrived(dog) || dog.state === 'sheltering') {
+                        if (dog.state === 'sheltering' || dog.container.visible === false) {
+                            dog.resetFar(player.container.position.x, player.container.position.z);
+                        }
+                        if (phase === 'playing') dog.setProgress(playMode, pounce.catches, pounce.score);
+                        if (!visitors.meeting) dog.update(delta, player, rats);
+                    }
                     if (visitors.active) {
                         visitors.update(delta, rats, ufo.garden.props, pounce.catches, pounce.score,
                             !pounce.isActive() && !player.leapActive && !player.isStunned && !player.isRecovering);
@@ -1107,7 +1134,7 @@ export function startSession({ scene, camera, renderer, sky }) {
                 // Conversation layout, panic and dog separation can all displace
                 // rats. Resolve scenery after the last movement pass.
                 const props = ufo.garden.props;
-                if (dog.container.visible && resolveGardenContact(dog.container.position, dog.collisionRadius, props)) {
+                if (dogIsPresent(dog) && resolveGardenContact(dog.container.position, dog.collisionRadius, props)) {
                     applyTerrainPose(dog.container, dog.headingYaw, 0, delta);
                 }
                 for (const rat of rats) {
@@ -1141,7 +1168,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             }
             if (!ritualScenes.active) councilBeam.update(ufo.ritualProgress > 0 ? council : null, delta, ufo.ritualProgress);
             gameSfx.ritualHum(council, ufo.ritualProgress, delta);
-            if (phase === 'playing' && !huntSession.isEnded() && !player.isAbducted && !ufo.dogHidden() && dog.state !== 'sheltering' && !visitors.meeting) dogCatch.update(delta, visitors.extras);
+            if (phase === 'playing' && !huntSession.isEnded() && !player.isAbducted && !ufo.dogHidden() && dog.state !== 'sheltering' && !visitors.meeting && (dogIsPresent(dog) || visitors.extras.length)) dogCatch.update(delta, visitors.extras);
         }
 
         if (phase === 'menu') {

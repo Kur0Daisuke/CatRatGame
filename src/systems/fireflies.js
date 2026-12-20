@@ -401,7 +401,9 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
     }
 
     function updateAlarm(delta, time, cat, dog, amount) {
-        const dogPos = dog?.container?.position;
+        const dogPos = dog?.container?.visible === false || dog?.deployed === false || dog?.dropping
+            ? null
+            : dog?.container?.position;
         if (fairyNearCat(alarmRoam, cat) && dogPos) {
             const dx = dogPos.x - cat.x;
             const dz = dogPos.z - cat.z;

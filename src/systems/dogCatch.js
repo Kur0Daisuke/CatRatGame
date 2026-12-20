@@ -21,12 +21,16 @@ import {
     skillQteTimedOut,
     stepSkillQteMarker
 } from './skillQteRound.js';
+import { qteSkill } from './qteDifficulty.js';
 
 const GRAB_SECONDS = 0.42;
 const FAIL_CAT_STUN = 1.35;
 const ESCAPE_KNOCK = 2.7;
 
-/** Same sweeping marker as the rat pounce check. Round count is 3 to 5. */
+/**
+ * Same sweeping marker as the rat pounce check. Round count is 3 to 5.
+ * Sharp values; qteSkill starts new players on Gentle and ranks up from there.
+ */
 export const DOG_QTE = { speed: 0.94, zoneWidth: 0.16, speedJitter: 0.08 };
 
 /**
@@ -192,11 +196,11 @@ export class DogCatchSystem {
 
         const rounds = 3 + Math.floor(Math.random() * 3);
         const speedMul = 1 + (Math.random() * 2 - 1) * DOG_QTE.speedJitter;
-        this.qteConfig = {
+        this.qteConfig = qteSkill.scale({
             speed: DOG_QTE.speed * speedMul,
             zoneWidth: DOG_QTE.zoneWidth,
             rounds
-        };
+        });
         this.qteRound = 1;
         this.resolved = false;
         this.state = 'qte';
@@ -251,6 +255,7 @@ export class DogCatchSystem {
                 return;
             }
         }
+        qteSkill.record(success);
         this.finish(success);
     }
 

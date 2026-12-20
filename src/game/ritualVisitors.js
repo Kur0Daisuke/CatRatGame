@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Dog } from './dog.js';
+import { dogIsPresent } from './huntDog.js';
 import { committed } from './dogPursuit.js';
 import { applyTerrainPose, clampPositionToArena, resolveSphereOverlapXZ } from '../core/collision.js';
 import { resolveGardenContact } from './gardenContact.js';
@@ -21,7 +22,7 @@ export function createRitualVisitors(scene, player, dog, dogCatch, catVfx) {
     }
     let meeting = 0, pair = null;
     const metPairs = new Set();
-    const pack = () => [dog, ...extras.filter(d => d.container.visible)];
+    const pack = () => [...(dogIsPresent(dog) ? [dog] : []), ...extras.filter(d => d.container.visible)];
 
     function idOf(d) {
         if (d === dog) return 0;
