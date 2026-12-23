@@ -2,7 +2,7 @@ import { sampleTerrainHeight } from '../core/collision.js';
 import { setPropBounds } from '../game/gardenContact.js';
 import { scatterProps } from './harvester.js';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 
 // Mineral grain and broad patches of weathering. Generated once at load time.
 function patina(color, stone = false) {
@@ -115,7 +115,7 @@ export async function prepareProps(props, player, catLength) {
     });
     planter(models[1]);
     await Promise.all([
-        new GLTFLoader().loadAsync('/models/stone.glb').then(({scene}) => models[0].add(scene))
+        new ModelLoader().loadAsync('/models/stone.glb').then(({scene}) => models[0].add(scene))
             .catch(() => models[0].add(new T.Mesh(new T.DodecahedronGeometry(1,1), patina(0x898375,true)))),
         player.ready.then(() => stoneCat(models[2], player.catModel)).catch(error => {
             console.warn('Could not cast the garden cat', error);

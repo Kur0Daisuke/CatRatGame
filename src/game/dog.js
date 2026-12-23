@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import {
     applyTerrainPose,
     clampPositionToArena,
@@ -109,7 +109,7 @@ export class Dog {
 
     loadModel() {
         this.ready = new Promise((resolve) => {
-            new GLTFLoader().load(
+            new ModelLoader().load(
                 MODEL_URL,
                 (gltf) => {
                     const model = gltf.scene;

@@ -1,6 +1,8 @@
 import {
     finish as finishBootLoader,
     holdMenu,
+    offerRetry,
+    waitForOfflineSave,
     setDetail as setBootDetail,
     setFloor as setBootFloor,
     show as showBootLoader,
@@ -8,6 +10,7 @@ import {
 } from '../ui/bootLoader.js';
 import * as THREE from 'three';
 import { getCatLabel, Player } from './player.js';
+import { prepareOfflineModels } from '../core/modelLoader.js';
 import { applyEquippedHat } from './catHats.js';
 import { spawnRats, spawnReplacementRat } from './ratSpawn.js';
 import { createDumbRatTricks } from './dumbRatTricks.js';
@@ -62,7 +65,7 @@ import { fleeUfo, panicRats, endPanic } from './harvesterPanic.js';
 import { createUfoEncounter } from '../systems/ufoEncounter.js';
 import { unlockCoat } from './wardrobe.js';
 import { createFireflies } from '../systems/fireflies.js';
-import { saveRun, retryPendingScores } from '../systems/highScores.js';
+import { saveRun, startScoreSync } from '../systems/highScores.js';
 import { setRatNight, setSleepBushes } from './ratNight.js';
 import {
     beginHunt,
@@ -82,7 +85,7 @@ import {
     tick as tickAchievements
 } from '../systems/achievements.js';
 
-export function startSession({ scene, camera, renderer, sky }) {
+export function startSession({ scene, camera, renderer, sky, installation }) {
     const terrain = createTerrain(scene, renderer);
     setTerrainSampler((x, z) => terrain.getHeightAt(x, z));
     setTerrainNormalSampler((x, z) => terrain.getNormalAt(x, z));
@@ -100,6 +103,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     let phase = 'menu';
     let gardenGeneration = 0;
     let gardenPendingPlay = false;
+    let nextGarden = null;
     let dropStarting = false;
     let dropTime = 0;
     let landingSmokeSpawned = false;
@@ -201,58 +205,96 @@ export function startSession({ scene, camera, renderer, sky }) {
 
     async function warmScene() {
         landingY = sampleTerrainHeight(YARD_CENTER_X, YARD_CENTER_Z);
-        player.container.visible = true;
-        camera.position.set(YARD_CENTER_X, landingY + 14, YARD_CENTER_Z + 22);
-        camera.lookAt(YARD_CENTER_X, landingY + 1.2, YARD_CENTER_Z);
+        // Render the actual actors in view once, without deploying them.
+        const view = camera.clone();
+        view.position.set(YARD_CENTER_X, landingY + 4, YARD_CENTER_Z + 8);
+        view.lookAt(YARD_CENTER_X, landingY + 1.2, YARD_CENTER_Z);
+        const actors = [player.container, dog.container];
+        const saved = actors.map(obj => ({position:obj.position.clone(), visible:obj.visible}));
         try {
+            actors.forEach((obj,i) => {
+                obj.visible = true;
+                obj.position.set(YARD_CENTER_X + (i ? 1 : -1), landingY, YARD_CENTER_Z);
+            });
             if (typeof renderer.compileAsync === 'function') {
-                await renderer.compileAsync(scene, camera);
+                await renderer.compileAsync(scene, view);
             } else {
-                renderer.compile(scene, camera);
+                renderer.compile(scene, view);
             }
-            ufo.warmUp(renderer, camera);
-            renderer.render(scene, camera);
-            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            // The menu animation hides the player while compileAsync yields.
+            player.container.visible = true;
+            ufo.warmUp(renderer, view);
+            renderer.render(scene, view);
         } finally {
-            if (phase !== 'dropping' && phase !== 'playing') player.container.visible = false;
+            actors.forEach((obj,i) => {
+                obj.position.copy(saved[i].position);
+                obj.visible = saved[i].visible;
+                obj.updateMatrixWorld(true);
+            });
+        }
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+
+    async function settleCurrentGarden(firstLoad = false) {
+        const generation = gardenGeneration;
+        const slow = setTimeout(() => {
+            if (generation !== gardenGeneration) return;
+            if (!firstLoad) showBootLoader('Setting the yard', 'Growing the garden…');
+            offerRetry();
+        }, 45000);
+        try {
+            await Promise.all([environment.ready, menu.previewReady, dog.ready, ufo.modelReady,
+                ...rats.map(rat => rat.modelReady)]);
+            if (generation !== gardenGeneration) return false;
+            // Some loaders log a failure and resolve without attaching a model.
+            if (!player.catModel || !dog.model || rats.some(rat => !rat.ratModel)) {
+                throw new Error('Missing cat, dog or rat model');
+            }
+            if (firstLoad) setBootDetail('Preparing the training garden…', true);
+            await training.prepare();
+            await whenDownloadsSettled();
+            if (generation !== gardenGeneration) return false;
+            ufo.garden.layout(environment);
+            if (firstLoad) {
+                setBootDetail('Rendering the yard…', true);
+                setBootFloor(0.95);
+                await warmScene();
+                if (installation) {
+                    clearTimeout(slow);
+                    const saving = Promise.all([installation, prepareOfflineModels()])
+                        .then(results => results.every(Boolean))
+                        .catch(() => false);
+                    const saved = await waitForOfflineSave(saving);
+                    if (saved === null) void saving.then(menu.offlineStatus);
+                    else menu.offlineStatus(saved);
+                }
+            }
+            if (generation !== gardenGeneration) return false;
+            gardenPendingPlay = true;
+            return true;
+        } catch (error) {
+            if (generation !== gardenGeneration) return false;
+            console.error('Garden failed to finish loading:', error);
+            if (!firstLoad) showBootLoader('Setting the yard', 'Growing the garden…');
+            offerRetry(true);
+            return false;
+        } finally {
+            clearTimeout(slow);
         }
     }
 
-    function settleCurrentGarden() {
-        const generation = gardenGeneration;
-        return (async () => {
-            const loaded = await Promise.race([
-                (async () => {
-                    await environment.ready;
-                    await Promise.all(rats.map((rat) => rat.modelReady ?? Promise.resolve()));
-                    await Promise.all([dog.ready, ufo.modelReady]);
-                    await player.ready.catch(() => {});
-                    await whenDownloadsSettled();
-                    return true;
-                })(),
-                new Promise((resolve) => setTimeout(() => resolve(false), 45000))
-            ]);
-            if (!loaded) console.warn('Yard load timed out; continuing with what is ready.');
-            if (generation !== gardenGeneration) return false;
-            ufo.garden.layout(environment);
-            landingY = sampleTerrainHeight(YARD_CENTER_X, YARD_CENTER_Z);
-            setBootDetail('Rendering the yard…', true);
-            setBootFloor(0.92);
-            await warmScene();
-            if (generation !== gardenGeneration) return false;
-            gardenPendingPlay = true;
-            return true;
-        })().catch((error) => {
-            console.error('Garden failed to finish loading:', error);
-            if (generation !== gardenGeneration) return false;
-            gardenPendingPlay = true;
-            return true;
+    // A new layout can be prepared behind the menu. A quick Play press joins
+    // the same job instead of generating a second yard.
+    function prepareNextGarden() {
+        rebuildGarden();
+        const job = settleCurrentGarden();
+        nextGarden = job;
+        void job.then(ready => {
+            if (job !== nextGarden) return;
+            nextGarden = null;
+            if (ready && menu.element.inert) finishBootLoader();
         });
-    }
-
-    function revealPreparedGarden(generation) {
-        if (generation !== gardenGeneration || !gardenPendingPlay) return;
-        finishBootLoader();
+        return job;
     }
 
     function parkOffstage() {
@@ -281,17 +323,11 @@ export function startSession({ scene, camera, renderer, sky }) {
         huntSession.hideOverlay();
         huntSession.reset();
         if (!gardenPendingPlay) {
-            showBootLoader('Setting the yard', 'Growing the garden…');
             phase = 'menu';
             document.body.dataset.phase = phase;
             player.container.visible = false;
             player.setControlsBlocked(true);
-            rebuildGarden();
-            const generation = gardenGeneration;
-            const ready = await settleCurrentGarden();
-            if (generation !== gardenGeneration) return;
-            if (ready) revealPreparedGarden(generation);
-            if (!ready) return;
+            if (!await (nextGarden ?? prepareNextGarden())) return;
         }
         gardenPendingPlay = false;
         gameMusic.onGameplayStart();
@@ -432,10 +468,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         player.setControlsBlocked(true);
         gardenTime = 0;
         menu.show();
-        showBootLoader('Setting the yard', 'Growing a new garden…');
-        rebuildGarden();
-        const generation = gardenGeneration;
-        void settleCurrentGarden().then(() => revealPreparedGarden(generation));
+        void prepareNextGarden();
     }
 
     if (import.meta.env.DEV) {
@@ -516,15 +549,13 @@ export function startSession({ scene, camera, renderer, sky }) {
         }
     });
 
-    async function syncScores() {
-        const count = await retryPendingScores();
-        if (count) {
-            showSaveStatus('Pending scores saved.');
+    startScoreSync({
+        onChange: menu.redrawScores,
+        onSaved(count) {
+            showSaveStatus(count === 1 ? 'Saved score uploaded.' : count + ' saved scores uploaded.');
             void menu.refreshHighScores();
         }
-    }
-    window.addEventListener('online', syncScores);
-    void syncScores();
+    });
     const pwaInstall = createPwaInstallPrompt();
     if (pwaInstall.root) {
         menu.element.querySelector('.menu-extras')?.appendChild(pwaInstall.root);
@@ -1208,8 +1239,7 @@ export function startSession({ scene, camera, renderer, sky }) {
     }
 
     holdMenu(menu.element);
-    const bootGeneration = gardenGeneration;
-    void settleCurrentGarden().then(() => revealPreparedGarden(bootGeneration));
+    void settleCurrentGarden(true).then(ready => { if (ready) finishBootLoader(); });
 
     renderer.setAnimationLoop(animate);
 }

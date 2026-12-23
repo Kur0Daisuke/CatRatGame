@@ -135,6 +135,28 @@ export async function submitZenScore(entry) {
 // One key per run keeps concurrent tabs from overwriting other pending scores.
 const prefix = 'catrat-pending-score-';
 const sending = new Set();
+let pendingChanged = () => {};
+const isOffline = () => globalThis.navigator?.onLine === false;
+
+function pendingRuns() {
+    const runs = [];
+    try {
+        for (const key of Object.keys(localStorage)) {
+            if (!key.startsWith(prefix)) continue;
+            try {
+                const entry = JSON.parse(localStorage.getItem(key));
+                if (entry?.runId && prefix + entry.runId === key &&
+                    ['zen','hunt'].includes(entry.mode) && Number.isFinite(entry.timeSeconds) &&
+                    Number.isSafeInteger(entry.mode === 'zen' ? entry.marks : entry.livesLeft)) {
+                    runs.push(entry);
+                }
+            } catch { /* An unreadable run must not block the other scores. */ }
+        }
+    } catch { /* Browser storage is disabled. */ }
+    return runs;
+}
+
+const queuedMessage = 'Saved on this device. Uploads automatically when connected.';
 
 async function sendRun(entry, stored) {
     const key = prefix + entry.runId;
@@ -150,7 +172,7 @@ async function sendRun(entry, stored) {
             return { ok: false, message: 'Score rejected by the leaderboard.' };
         }
         return { ok: false, message: stored
-            ? 'Saved locally. Will retry when online or on next launch.'
+            ? queuedMessage
             : 'Score could not be saved online or on this device.' };
     } finally {
         sending.delete(key);
@@ -169,23 +191,68 @@ export function saveRun(result) {
         localStorage.setItem(prefix + runId, JSON.stringify(entry));
         stored = true;
     } catch { /* try the network even when storage is disabled */ }
-    return sendRun(entry, stored);
+    if (stored && isOffline()) {
+        pendingChanged();
+        return Promise.resolve({ ok: false, message: queuedMessage });
+    }
+    return sendRun(entry, stored).finally(() => pendingChanged());
 }
 
 export async function retryPendingScores() {
-    let keys;
-    try { keys = Object.keys(localStorage).filter((key) => key.startsWith(prefix)); }
-    catch { return 0; }
     let saved = 0;
-    for (const key of keys) {
+    for (const entry of pendingRuns()) {
+        if (isOffline()) break;
+        const key = prefix + entry.runId;
         if (sending.has(key)) continue;
         try {
-            const entry = JSON.parse(localStorage.getItem(key));
-            if (!entry?.runId || prefix + entry.runId !== key) continue;
-            if ((await sendRun(entry, true)).ok) saved++;
-        } catch { /* skip unreadable entries */ }
+            // A different tab or a reset may have removed this run while we waited.
+            if (!localStorage.getItem(key)) continue;
+            const result = await sendRun(entry, true);
+            if (result.ok) saved++;
+            else if (localStorage.getItem(key)) break; // Server unavailable. Back off.
+        } catch { /* Storage may become unavailable mid-sync. */ }
     }
     return saved;
+}
+
+// Reconnection can precede the leaderboard becoming reachable. Retry transient
+// failures even if no further browser online event arrives.
+export function startScoreSync({ onSaved, onChange }) {
+    let timer;
+    let busy = false;
+    let delay = 5000;
+    function schedule() {
+        clearTimeout(timer);
+        onChange();
+        if (!busy && !isOffline() && pendingRuns().length) {
+            timer = setTimeout(sync, delay);
+        }
+    }
+    async function sync() {
+        if (busy || isOffline()) return;
+        busy = true;
+        try {
+            const count = await retryPendingScores();
+            if (count) onSaved(count);
+            delay = count || !pendingRuns().length ? 5000 : Math.min(300000, delay * 2);
+        } finally {
+            busy = false;
+            schedule();
+        }
+    }
+    function resume() {
+        if (document.hidden) return;
+        delay = 5000;
+        void sync();
+    }
+    pendingChanged = schedule;
+    window.addEventListener('online', sync);
+    window.addEventListener('pageshow', resume);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('storage', event => {
+        if (event.key === null || event.key.startsWith(prefix)) schedule();
+    });
+    void sync();
 }
 
 /** @deprecated Use submitScore — kept for any stray imports */
@@ -200,11 +267,22 @@ function scoreList(rows, empty, line) {
 }
 
 export function renderHighScoresHtml(board = 'hunt') {
+    const pending = pendingRuns().filter(run => run.mode === board);
+    const rows = pending.map(run => board === 'zen'
+        ? run.marks + ' marks · ' + formatHuntTime(run.timeSeconds)
+        : formatHuntTime(run.timeSeconds) + ' · ' + run.livesLeft + ' lives');
+    const local = rows.length ? '<div class="pending-scores"><strong>Saved on this device · ' +
+        rows.length + ' pending</strong><p>' + rows.join('</p><p>') +
+        '</p><small>Uploads automatically when connected.</small></div>' : '';
+    return local + renderRankings(board);
+}
+
+function renderRankings(board) {
     if (loadState === 'loading') {
         return '<p class="high-scores-empty">Loading the board…</p>';
     }
     if (loadState === 'error') {
-        return '<p class="high-scores-empty">Leaderboard unavailable right now. Try again from the main menu after your next hunt.</p>';
+        return '<p class="high-scores-empty">Live rankings are unavailable right now.</p>';
     }
     if (board === 'zen') {
         return scoreList(

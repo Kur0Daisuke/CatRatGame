@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { rollDumbTrick } from './dumbTrickChance.js';
@@ -64,7 +64,7 @@ export function createDumbRatTricks({ scene, player, catVfx, trees = [], music =
     wash.setAttribute('aria-hidden', 'true');
     document.body.appendChild(wash);
 
-    const loader = new GLTFLoader();
+    const loader = new ModelLoader();
     loader.loadAsync('/models/pine_cone.glb').then((gltf) => {
         pineTemplate = fitTemplate(gltf.scene, 0.26);
     }).catch((error) => console.error('Could not load pine cone:', error));

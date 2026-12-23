@@ -1,8 +1,9 @@
 import * as T from 'three';
 import { getSoftParticleTexture } from '../systems/softParticleTexture.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { applyTerrainPose, sampleTerrainHeight as ground } from '../core/collision.js';
+import { visitorTemplate } from '../systems/zenPortal.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 
 export function place(object,x,z,yaw=0) {
@@ -104,7 +105,7 @@ export function makeGarden(environment, rats, dog, player, terrain) {
         rocks.push({x,z,radius:0.35,height:0.33});
     }
     const actors={};
-    const loader=new GLTFLoader();
+    const loader=new ModelLoader();
     async function actor(kind) {
         const root=new T.Group();
         actors[kind]=root;
@@ -115,7 +116,7 @@ export function makeGarden(environment, rats, dog, player, terrain) {
         if (kind==='dog') { await dog.ready; if(dog.model) model=clone(dog.model); }
         else if(kind==='guide') {
             const coat=player.catModelId==='blue'?'white':'blue';
-            model=(await loader.loadAsync('/models/cat-'+coat+'.glb')).scene;
+            model=clone(await visitorTemplate(coat));
         } else {
             model=source?clone(source):(await loader.loadAsync('/models/rat-'+kind+'.glb')).scene;
             model.scale.setScalar(0.15);model.position.set(0,0.1,0);model.rotation.set(0,Math.PI,0);

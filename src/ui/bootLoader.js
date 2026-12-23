@@ -38,6 +38,42 @@ let raf = 0;
 let hideTimer = 0;
 let fadeScheduled = false;
 let downloadsPending = false;
+const failedModels = new Set();
+const retry = document.createElement('button');
+retry.className = 'wood-btn';
+retry.textContent = 'Retry loading';
+retry.hidden = true;
+retry.onclick = () => location.reload();
+pctEl?.after(retry);
+
+// The playable yard is ready at this point. Slow storage or a stalled
+// service-worker install should not trap the player behind the loader.
+export async function waitForOfflineSave(saving) {
+    setDetail('Saving music and game files for offline play…', true);
+    retry.hidden = true;
+    const play = document.createElement('button');
+    play.className = 'wood-btn';
+    play.textContent = 'Play while saving';
+    const timer = setTimeout(() => pctEl?.after(play), 15000);
+    try {
+        return await Promise.race([saving, new Promise(resolve => {
+            play.onclick = () => resolve(null);
+        })]);
+    } finally {
+        clearTimeout(timer);
+        play.remove();
+    }
+}
+
+export function offerRetry(failed = false) {
+    if (failed) {
+        if (titleEl) titleEl.textContent = 'Could not load the yard';
+        root?.setAttribute('aria-busy', 'false');
+    }
+    setDetail(failed ? 'A game asset could not be prepared. Check your connection and retry.' :
+        'Still preparing the yard. Keep waiting or retry.', true);
+    retry.hidden = false;
+}
 /** @type {HTMLElement | null} */
 let heldMenu = null;
 /** @type {Array<() => void>} */
@@ -49,7 +85,7 @@ function paint() {
 }
 
 function tick() {
-    const cap = hiding ? 1 : 0.9;
+    const cap = hiding ? 1 : 0.97;
     const target = Math.min(cap, Math.max(floor, fileRatio * 0.9));
     shown += (target - shown) * (hiding ? 0.18 : 0.14);
     if (Math.abs(target - shown) < 0.004) shown = target;
@@ -62,6 +98,7 @@ function tick() {
                 root.hidden = true;
                 root.classList.remove('is-leaving');
             }
+            heldMenu?.removeAttribute('inert');
             hiding = false;
             fadeScheduled = false;
             floor = 0.04;
@@ -112,6 +149,7 @@ manager.onLoad = () => {
 };
 
 manager.onError = (url) => {
+    if (/\.glb(?:[?#]|$)/i.test(url) && !root?.hidden) failedModels.add(url);
     previousOnError?.(url);
 };
 
@@ -119,15 +157,9 @@ manager.onError = (url) => {
  * Resolves when every file that has already started loading has finished.
  * A later load does not reopen this wait.
  */
-export function whenDownloadsSettled(timeoutMs = 20000) {
-    if (!downloadsPending) return Promise.resolve();
-    return new Promise((resolve) => {
-        const timer = window.setTimeout(resolve, timeoutMs);
-        idleWaiters.push(() => {
-            window.clearTimeout(timer);
-            resolve();
-        });
-    });
+export async function whenDownloadsSettled() {
+    while (downloadsPending) await new Promise(resolve => idleWaiters.push(resolve));
+    if (failedModels.size) throw new Error('Model download failed: ' + [...failedModels].join(', '));
 }
 
 export function setDetail(text, lock = false) {
@@ -148,10 +180,14 @@ export function holdMenu(menuEl) {
 
 export function show(title, detail) {
     window.clearTimeout(hideTimer);
+    retry.hidden = true;
+    failedModels.clear();
+    shown = floor = 0.04;
+    fileRatio = 0;
+    paint();
     hiding = false;
     fadeScheduled = false;
     detailLocked = false;
-    floor = Math.max(0.04, Math.min(shown, 0.2));
     if (root) {
         root.hidden = false;
         root.classList.remove('is-leaving');
@@ -170,7 +206,7 @@ export function finish() {
     hiding = true;
     setDetail('Ready', true);
     if (root) root.setAttribute('aria-busy', 'false');
-    heldMenu?.removeAttribute('inert');
+    retry.hidden = true;
     kick();
 }
 

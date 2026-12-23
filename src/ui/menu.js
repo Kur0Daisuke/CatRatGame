@@ -279,8 +279,9 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
 
     async function refreshHighScores() {
         if (!scoresBody) return;
-        scoresBody.innerHTML = '<p class="high-scores-empty">Loading the board…</p>';
-        await loadLeaderboard();
+        const loading = loadLeaderboard();
+        showBoard(boardTab);
+        await loading;
         showBoard(boardTab);
     }
     void refreshHighScores();
@@ -646,7 +647,8 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         refreshWardrobe();
     }
 
-    player.ready.then(ready).catch(() => {
+    const previewReady = player.ready.then(ready);
+    previewReady.catch(() => {
         swatches.forEach((button) => { button.disabled = false; });
         setStatus('Cat could not load. Try another coat.', { persist: true });
     });
@@ -825,6 +827,10 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
 
     return {
         element: root,
+        previewReady,
+        offlineStatus(saved) {
+            setStatus(saved ? 'Ready for offline play' : 'Offline save incomplete. Check connection and browser storage, then reload.');
+        },
         refreshTraining() { refreshTraining(); refreshWardrobe(); showPreview(); },
         show() {
             root.hidden = false;
@@ -842,7 +848,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
                 if (party || spinPresses) stopParty();
                 return;
             }
-            if (acceptInput && !handbookOpen()) applyMenuGamepad(delta);
+            if (acceptInput && !root.inert && !handbookOpen()) applyMenuGamepad(delta);
             if (model) {
                 if (party) {
                     const audioTime = getPartyTime?.() ?? 0;
@@ -877,6 +883,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
             renderer.render(preview, camera);
         },
         refreshHighScores,
+        redrawScores() { showBoard(boardTab); },
         getSelectedCatLabel() {
             return getCatLabel(player.catModelId);
         }

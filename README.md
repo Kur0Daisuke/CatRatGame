@@ -30,11 +30,11 @@ If port **5173** is busy, close the other Vite window.
 
 The opening menu overlays the live garden. Choose a cat and read the rat profiles, then start to drop from the sky. Controls unlock after landing. The bottom-left HUD shows stamina, sound, and catches. Escape toggles settings and pauses gameplay, including skill checks. Click the garden after resuming to capture the mouse. In a dev build, H toggles wireframes.
 
-Fastest clears and Zen marks are stored in Netlify Blobs. The browser reports elapsed play time and results. Both boards validate scores, but results are still self-reported. Pending scores are stored in this browser and retried on launch or reconnect. Run IDs prevent duplicate top-eight entries on retry. Resetting saved data removes pending uploads.
+Fastest clears and Zen marks are stored in Netlify Blobs. The browser reports elapsed play time and results. Both boards validate scores, but results are still self-reported. Hunt clears and Zen runs confirmed with Save and leave are saved in this browser before upload. Each leaderboard shows the scores waiting on this device. Uploads retry on launch, reconnect and return to the game, with timed retries after temporary errors while the game is open. Keep site data until uploads finish. Run IDs prevent duplicate top-eight entries on retry. Resetting saved data removes pending uploads.
 
 The simulation caps physics steps at 50 ms. The hunt timer uses uncapped elapsed time during active play. Settings freeze gameplay, including timed effects and the Zen day/night cycle.
 
-Music streams on demand. The service worker precaches sound effects and the game shell. Models are cached as they load. A first visit requires a network connection.
+On HTTPS or localhost, the production build saves the game shell, all music, sound effects and models during the first online load. Wait for “Ready for offline play” before disconnecting. If you select “Play while saving”, stay online until the download finishes. The complete cache is about 80 MB. Offline play uses local progress. Live leaderboard updates and feedback require a connection. Clearing site data or browser storage eviction requires another online visit. The game saves downloaded models in browser Cache Storage when available. Each file is versioned by content at build time or dev server startup. Restart the dev server after changing models. Returning to the menu reuses loaded scenery and prepares a fresh yard in the background. A first visit requires a network connection.
 
 Cat variants are standalone GLB models in `public/models/`. Run `node scripts/create-cat-variants.cjs` to regenerate them from `public/models/cat-original.glb`.
 

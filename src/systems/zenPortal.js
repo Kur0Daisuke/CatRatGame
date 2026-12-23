@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { bindLabel, getBind } from '../core/keybinds.js';
@@ -64,13 +64,18 @@ function pickSpot(isClear) {
     return best;
 }
 
-function loadCoat(url) {
-    return new GLTFLoader().loadAsync(url).then(({ scene }) => {
+// The portal visitor and training guide share model data, never scene nodes.
+const coatTemplates = new Map();
+export function visitorTemplate(id) {
+    if (coatTemplates.has(id)) return coatTemplates.get(id);
+    const pending = new ModelLoader().loadAsync(VISITOR_COATS[id]).then(({ scene }) => {
         scene.traverse((child) => {
             if (child.isMesh) child.castShadow = true;
         });
         return scene;
     });
+    coatTemplates.set(id, pending);
+    return pending;
 }
 
 function makeFallbackCat() {
@@ -106,11 +111,11 @@ function cloneVisitor(template) {
 
 export function createZenPortal({ scene, player, camera, isClear, getDogPosition, canInteract, onBegin, onEnd }) {
     const coats = {
-        blue: loadCoat(VISITOR_COATS.blue).catch((error) => {
+        blue: visitorTemplate('blue').catch((error) => {
             console.error('Could not load the portal cat:', error);
             return null;
         }),
-        white: loadCoat(VISITOR_COATS.white).catch(() => null)
+        white: visitorTemplate('white').catch(() => null)
     };
 
     const root = new THREE.Group();

@@ -12,9 +12,29 @@ if (prefersTouchControls()) {
     initMobileDisplay();
 }
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    registerSW({ immediate: true });
+// A registration can exist before its first install has finished caching.
+function installGame() {
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return null;
+    return new Promise(resolve => {
+        registerSW({
+            immediate: true,
+            onRegisterError: () => resolve(false),
+            onRegisteredSW(_, registration) {
+                const worker = registration?.installing || registration?.waiting || registration?.active;
+                if (!worker) return resolve(false);
+                function check() {
+                    if (worker.state === 'activated' || worker.state === 'redundant') {
+                        worker.removeEventListener('statechange', check);
+                        resolve(worker.state === 'activated');
+                    }
+                }
+                worker.addEventListener('statechange', check);
+                check();
+            }
+        });
+    });
 }
 
+const installation = installGame();
 const { scene, camera, renderer, sky } = setupScene();
-startSession({ scene, camera, renderer, sky });
+startSession({ scene, camera, renderer, sky, installation });

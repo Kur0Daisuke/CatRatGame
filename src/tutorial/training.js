@@ -279,6 +279,10 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(document.pointerLockElement===renderer.domElement) document.exitPointerLock();
         onExit(graduate,chapter);
     }
+    function prepare() {
+        yard??=makeGarden(environment,rats,dog,player,terrain);
+        return yard.ready;
+    }
     async function start(i) {
         normalVfx=player.catVfx;
         player.catVfx=null;
@@ -287,9 +291,8 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         mode('loading');
         hint.hidden=false;hint.textContent='Growing the training garden…';
         try {
-            yard??=makeGarden(environment,rats,dog,player,terrain);
+            await prepare();
             yard.align();
-            await yard.ready;
             if(!active)return;
             yard.scene.add(player.container);
             treeClimb.onLand=null;
@@ -737,7 +740,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         return {showStick:walk,showActions:walk,showLook:walk,showPause:false,showSkill:state==='qte'&&pause.hidden,
             pounceReady:aim&&charge>=POUNCE_ARM_DELAY,climbReady:!treeClimb.promptEl.hidden,perched:player.isTreePerched};
     }
-    return {start,update,look,controls,pounce:pounceNow,skill, get scene(){return yard?.scene;},
+    return {prepare,start,update,look,controls,pounce:pounceNow,skill, get scene(){return yard?.scene;},
         get paused(){return !pause.hidden;},
         get active(){return active;}, get chapter(){return chapter;}};
 }

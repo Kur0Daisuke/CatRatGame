@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadScenery } from '../core/modelLoader.js';
 import { isInsideYard, randomPointInDisk, YARD_CENTER_X, YARD_CENTER_Z, YARD_SPAWN_RADIUS } from '../core/worldBounds.js';
 import { isClearOfPuddles } from './puddles.js';
 import { applyTerrainPose } from '../core/collision.js';
@@ -8,12 +8,11 @@ const BUSH_PUDDLE_CLEARANCE = 1.85;
 const CAT_LANDING_CLEAR_RADIUS = 11;
 
 export function loadBushes(scene, terrain = null, puddles = [], bushes = [], token = null) {
-    const loader = new GLTFLoader();
     const group = new THREE.Group();
     group.name = 'bushes';
     scene.add(group);
 
-    loader.load('/bush.glb', (gltf) => {
+    loadScenery('/bush.glb', (gltf) => {
         void (async () => {
             try {
                 if (token?.cancelled) return;
@@ -86,7 +85,7 @@ export function loadBushes(scene, terrain = null, puddles = [], bushes = [], tok
                 token?.pieceDone?.();
             }
         })();
-    }, undefined, (err) => {
+    }, (err) => {
         console.error('bush.glb load failed', err);
         token?.pieceDone?.();
     });

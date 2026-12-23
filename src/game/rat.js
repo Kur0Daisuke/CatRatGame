@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Entity } from '../core/entity.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { clampPositionToArena, resolveSphereOverlapXZ, applyTerrainPose, nudgePointFromArenaEdge } from '../core/collision.js';
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
@@ -110,7 +110,7 @@ let modelAttachScheduled = false;
 function ratTemplate(kind) {
     let pending = ratTemplateLoads.get(kind);
     if (!pending) {
-        pending = new GLTFLoader().loadAsync(RAT_MODELS[kind]).then((gltf) => {
+        pending = new ModelLoader().loadAsync(RAT_MODELS[kind]).then((gltf) => {
             gltf.scene.traverse((child) => {
                 if (child.isMesh) child.castShadow = true;
             });

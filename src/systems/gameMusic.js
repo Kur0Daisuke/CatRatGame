@@ -29,6 +29,7 @@ function makeLoopingAudio(url) {
     const el = new Audio();
     el.loop = true;
     el.preload = 'none';
+    el.crossOrigin = 'anonymous';
     el.src = url;
     el.preservesPitch = true;
     return el;
@@ -43,7 +44,6 @@ export function createGameMusic() {
     const ritualEl = makeLoopingAudio(ritualUrl);
     let ritualGain = null;
     const bossEl = makeLoopingAudio(bossUrl);
-    bossEl.preload = 'auto';
     let bossGain = null;
     const menuEl = makeLoopingAudio(menuUrl);
     const bgEl = makeLoopingAudio(bgUrl);

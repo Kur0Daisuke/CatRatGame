@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { resolveGardenContact } from './gardenContact.js';
 import { Entity } from '../core/entity.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import { clampPositionToArena, computeBushBlend, resolveSphereOverlapXZ, applyTerrainPose, sampleTerrainHeight, isInBushCover, BUSH_COVER_EXIT } from '../core/collision.js';
 import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { resolveTreeTrunkOverlapXZ } from '../world/trees.js';
@@ -145,7 +145,7 @@ export class Player {
         if (!variant) throw new Error(`Unknown cat model: ${id}`);
         const request = ++this.modelRequest;
         if (!this.modelCache.has(id)) {
-            const pending = new GLTFLoader().loadAsync(variant.url).then(({ scene }) => {
+            const pending = new ModelLoader().loadAsync(variant.url).then(({ scene }) => {
                 const tint = variant.tint != null ? new THREE.Color(variant.tint) : null;
                 scene.traverse((child) => {
                     if (!child.isMesh) return;

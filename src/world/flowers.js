@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadScenery } from '../core/modelLoader.js';
 import { PLAY_RADIUS } from '../core/worldBounds.js';
 import { applyTerrainPose } from '../core/collision.js';
 
@@ -10,8 +10,7 @@ export function scatterFlowers(scene, terrain, count = 140, token = null) {
     group.name = 'flowers';
     scene.add(group);
 
-    const loader = new GLTFLoader();
-    loader.load(
+    loadScenery(
         FLOWER_MODEL,
         (gltf) => {
             void (async () => {
@@ -59,7 +58,6 @@ export function scatterFlowers(scene, terrain, count = 140, token = null) {
                 }
             })();
         },
-        undefined,
         (err) => {
             console.error('Flower model load failed:', err);
             token?.pieceDone?.();

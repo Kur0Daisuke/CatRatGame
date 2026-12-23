@@ -9,8 +9,7 @@ import { createSkyClouds } from './clouds.js';
 function dropGroup(group) {
     if (!group) return;
     group.removeFromParent();
-    // Each garden owns its GLTF loads and generated meshes. Clones share
-    // resources inside a group, so release each resource only once.
+    // Generated meshes can share resources within a group. Release each once.
     const resources = new Set();
     group.traverse((node) => {
         if (node.isInstancedMesh) resources.add(node);
@@ -37,10 +36,11 @@ export function loadWorld(scene, terrain, world = null) {
         target.token.cancelled = true;
         target.token.finish?.();
     }
-    dropGroup(target.bushGroup);
-    dropGroup(target.treeGroup);
+    // Detach shared model instances. Only generated groups own their GPU resources.
+    target.bushGroup?.removeFromParent();
+    target.treeGroup?.removeFromParent();
+    target.flowerGroup?.removeFromParent();
     dropGroup(target.puddleGroup);
-    dropGroup(target.flowerGroup);
     dropGroup(target.fenceGroup);
     dropGroup(target.backdropGroup);
     target.bushes.length = 0;

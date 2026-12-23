@@ -553,6 +553,43 @@ describe('score saving', () => {
         assert.equal(Object.keys(local).length, 0);
     });
 
+    it('queues offline scores without posting and keeps pending entries separate from rankings', async t => {
+        const { saveRun, retryPendingScores, renderHighScoresHtml } = await import('../src/systems/highScores.js');
+        const local = Object.create({
+            getItem(key) { return this[key]; },
+            setItem(key, value) { this[key] = value; },
+            removeItem(key) { delete this[key]; }
+        });
+        const network = {onLine:false};
+        for (const [key,value] of [['localStorage',local],['navigator',network]]) {
+            const original = Object.getOwnPropertyDescriptor(globalThis,key);
+            Object.defineProperty(globalThis,key,{value,configurable:true});
+            t.after(() => {
+                if (original) Object.defineProperty(globalThis,key,original);
+                else delete globalThis[key];
+            });
+        }
+        const posts = [];
+        t.mock.method(globalThis,'fetch',async (_,options) => {
+            posts.push(JSON.parse(options.body));
+            if (posts.length === 1) return Response.json({}, {status:503});
+            return Response.json({clears:[],zen:[]});
+        });
+        await saveRun({timeSeconds:85,livesLeft:4});
+        await saveRun({timeSeconds:50,marks:500});
+        assert.equal(await retryPendingScores(),0);
+        assert.equal(posts.length,0);
+        assert.match(renderHighScoresHtml('hunt'),/1:25.0 · 4 lives/);
+        assert.doesNotMatch(renderHighScoresHtml('hunt'),/500 marks/);
+        assert.match(renderHighScoresHtml('zen'),/500 marks/);
+        network.onLine = true;
+        assert.equal(await retryPendingScores(),0);
+        assert.equal(Object.keys(local).length,2);
+        assert.equal(await retryPendingScores(),2);
+        assert.deepEqual(posts[0],posts[1]);
+        assert.doesNotMatch(renderHighScoresHtml('zen'),/pending-scores/);
+    });
+
     it('formats tenths consistently at minute boundaries', async () => {
         const { formatHuntTime } = await import('../src/systems/highScores.js');
         assert.equal(formatHuntTime(60.1), '1:00.1');

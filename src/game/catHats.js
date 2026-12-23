@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { equippedHatId } from './wardrobe.js';
 
@@ -41,7 +41,7 @@ function graduationCap() {
 function loadTemplate(id) {
     if (id === 'graduate' && !templates.has(id)) templates.set(id,Promise.resolve(graduationCap()));
     if (!templates.has(id)) {
-        const pending = new GLTFLoader().loadAsync(HAT_URL[id]).then(({ scene }) => {
+        const pending = new ModelLoader().loadAsync(HAT_URL[id]).then(({ scene }) => {
             scene.traverse((child) => {
                 if (!child.isMesh) return;
                 child.castShadow = true;

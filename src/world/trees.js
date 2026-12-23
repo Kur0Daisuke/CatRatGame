@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadScenery } from '../core/modelLoader.js';
 import {
     isInsideYard,
     randomPointInDisk,
@@ -21,12 +21,11 @@ export function rollTreeCount(min = 5, max = 10) {
 }
 
 export function loadTrees(scene, terrain = null, puddles = [], trees = [], token = null, count = rollTreeCount()) {
-    const loader = new GLTFLoader();
     const group = new THREE.Group();
     group.name = 'trees';
     scene.add(group);
 
-    loader.load(
+    loadScenery(
         TREE_MODEL_URL,
         (gltf) => {
             if (token?.cancelled) return;
@@ -102,7 +101,6 @@ export function loadTrees(scene, terrain = null, puddles = [], trees = [], token
             }
             token?.pieceDone?.();
         },
-        undefined,
         (err) => {
             console.error('tree model load failed', err);
             token?.pieceDone?.();

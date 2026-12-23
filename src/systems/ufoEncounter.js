@@ -1,7 +1,7 @@
 import { CRASH_SECONDS, Harvester, visitSchedule } from './harvester.js';
 import { createHarvesterView, beamColor } from './harvesterView.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ModelLoader } from '../core/modelLoader.js';
 import { sampleTerrainHeight } from '../core/collision.js';
 import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { panicCouncilFromAbduction } from '../game/ratCouncilResponse.js';
@@ -520,7 +520,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         return best;
     }
 
-    const craftReady = new GLTFLoader().loadAsync(MODEL_URL).then((gltf) => {
+    const craftReady = new ModelLoader().loadAsync(MODEL_URL).then((gltf) => {
         craft = gltf.scene;
         craft.scale.setScalar(1 / EXPORT_SCALE);
         craft.traverse((child) => {

@@ -1,4 +1,16 @@
 import dns from 'node:dns';
+import { readFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+
+// Only a changed GLB should require another download after deployment.
+const modelVersions = {};
+for (const dir of ['', 'models/']) {
+    const folder = new URL('./public/' + dir, import.meta.url);
+    for (const name of readdirSync(folder).filter(name => name.endsWith('.glb'))) {
+        const data = readFileSync(new URL(name, folder));
+        modelVersions['/' + dir + name] = createHash('sha256').update(data).digest('hex');
+    }
+}
 import { defineConfig } from 'vite';
 import netlify from '@netlify/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -12,6 +24,7 @@ dns.setDefaultResultOrder('ipv4first');
 const useNetlifyPlugin = process.env.SKIP_NETLIFY !== '1';
 
 export default defineConfig({
+    define: { __MODEL_VERSIONS__: JSON.stringify(modelVersions) },
     server: {
         host: '127.0.0.1',
         port: 5173
@@ -62,35 +75,13 @@ export default defineConfig({
                     }
                 ]
             },
-            workbox: {
-                navigateFallback: '/index.html',
-                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+            strategies: 'injectManifest',
+            srcDir: 'src',
+            filename: 'sw.js',
+            injectManifest: {
+                maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
                 globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,mp3,webmanifest,woff2}'],
-                globIgnores: ['**/models/**', '**/*.glb', 'assets/{Bg,Bg_Night,Chase,Menu,Sugar_High_Pursuit,UFOBoss}-*.mp3'],
-                runtimeCaching: [
-                    {
-                        urlPattern: ({ url }) => url.pathname.endsWith('.glb'),
-                        handler: 'CacheFirst',
-                        options: {
-                            cacheName: 'game-models-v2',
-                            expiration: {
-                                maxEntries: 32,
-                                maxAgeSeconds: 60 * 60 * 24 * 30
-                            },
-                            cacheableResponse: { statuses: [0, 200] }
-                        }
-                    },
-                    {
-                        urlPattern: ({ url }) => url.pathname === '/api/leaderboard',
-                        handler: 'NetworkFirst',
-                        method: 'GET',
-                        options: {
-                            cacheName: 'leaderboard-get',
-                            networkTimeoutSeconds: 8,
-                            cacheableResponse: { statuses: [0, 200] }
-                        }
-                    }
-                ]
+                globIgnores: ['**/models/**', '**/*.glb']
             },
             devOptions: {
                 enabled: false
