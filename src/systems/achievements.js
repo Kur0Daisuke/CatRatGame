@@ -1,5 +1,6 @@
 import { dbToMeterFill } from './catSound.js';
 import { qteRankInfo, qteSkill } from './qteDifficulty.js';
+import { t } from '../i18n/index.js';
 
 const STORAGE_KEY = 'catrat-achievements';
 const LOUD_FILL = 0.65;
@@ -120,7 +121,7 @@ function pumpToast() {
     if (!el || toastTimer || !toastQueue.length) return;
     const title = toastQueue.shift();
     el.hidden = false;
-    el.innerHTML = `<span class="achievement-toast-kicker">Achievement</span><span class="achievement-toast-name">${escapeHtml(title)}</span>`;
+    el.innerHTML = `<span class="achievement-toast-kicker">${escapeHtml(t('ach.kicker'))}</span><span class="achievement-toast-name">${escapeHtml(title)}</span>`;
     toastTimer = window.setTimeout(() => {
         toastTimer = 0;
         if (!toastQueue.length) el.hidden = true;
@@ -134,9 +135,10 @@ function unlock(id) {
     if (!def) return null;
     save.unlocked[id] = Date.now();
     persist();
-    toastQueue.push(def.name);
+    const name = t('ach.' + id + '.name');
+    toastQueue.push(name);
     pumpToast();
-    return def.name;
+    return name;
 }
 
 function grant(titles, id) {
@@ -182,26 +184,26 @@ export function skillRankHtml(level) {
     const pips = Array.from({ length: info.total }, (_, i) =>
         `<span class="ach-skill-pip${i < info.rank ? ' is-on' : ''}"></span>`).join('');
     return `<div class="ach-skill${info.top ? ' is-top' : ''}" data-skill-rank="${info.rank}">
-        <p class="ach-skill-label">Skill rank</p>
-        <p class="ach-skill-name">${escapeHtml(info.name)}
-            <span class="ach-skill-pips" role="img" aria-label="Rank ${info.rank} of ${info.total}">${pips}</span>
+        <p class="ach-skill-label">${escapeHtml(t('ach.skillRank'))}</p>
+        <p class="ach-skill-name">${escapeHtml(t('ach.rank.' + info.name.toLowerCase()) || info.name)}
+            <span class="ach-skill-pips" role="img" aria-label="${escapeHtml(t('ach.rankOf', { rank: info.rank, total: info.total }))}">${pips}</span>
         </p>
-        <p class="ach-skill-hint">${escapeHtml(info.hint)}</p>
+        <p class="ach-skill-hint">${escapeHtml(info.top ? t('ach.rankTop') : t('ach.rankEase', { n: 4 }))}</p>
     </div>`;
 }
 
 export function renderAchievementsHtml() {
     const done = Object.keys(save.unlocked).length;
     const stats = `<dl class="ach-stats">
-        ${statCell('Rats eaten', save.catches)}
-        ${statCell('Dumb', save.caughtDumb)}
-        ${statCell('Scouts', save.caughtScout)}
-        ${statCell('Pouncers', save.caughtPouncer)}
-        ${statCell('Stunned', save.stuns)}
-        ${statCell('Dog bites', save.bites)}
-        ${statCell('Wins', save.wins)}
-        ${statCell('Best clear', formatRecordTime(save.bestTime))}
-        ${statCell('Best Zen', save.bestZen || '—')}
+        ${statCell(t('ach.ratsEaten'), save.catches)}
+        ${statCell(t('ach.dumb'), save.caughtDumb)}
+        ${statCell(t('ach.scouts'), save.caughtScout)}
+        ${statCell(t('ach.pouncers'), save.caughtPouncer)}
+        ${statCell(t('ach.stunned'), save.stuns)}
+        ${statCell(t('ach.bites'), save.bites)}
+        ${statCell(t('ach.wins'), save.wins)}
+        ${statCell(t('ach.bestClear'), formatRecordTime(save.bestTime))}
+        ${statCell(t('ach.bestZen'), save.bestZen || '—')}
     </dl>`;
     const rows = ACHIEVEMENTS.map((entry) => {
         const got = Boolean(save.unlocked[entry.id]);
@@ -211,13 +213,13 @@ export function renderAchievementsHtml() {
         return `<li data-achievement="${entry.id}" class="ach-row${got ? ' is-unlocked' : ' is-locked'}">
             <span class="ach-mark" aria-hidden="true">${got ? '★' : '○'}</span>
             <div>
-                <p class="ach-name">${escapeHtml(entry.name)}</p>
-                <p class="ach-detail">${escapeHtml(entry.detail)}</p>
+                <p class="ach-name">${escapeHtml(t('ach.' + entry.id + '.name'))}</p>
+                <p class="ach-detail">${escapeHtml(t('ach.' + entry.id + '.detail'))}</p>
                 ${progress}
             </div>
         </li>`;
     }).join('');
-    return `<p class="ach-summary">${done} of ${ACHIEVEMENTS.length}</p>${skillRankHtml(qteSkill.level)}${stats}<ul class="ach-list">${rows}</ul>`;
+    return `<p class="ach-summary">${t('ach.summary', { done, total: ACHIEVEMENTS.length })}</p>${skillRankHtml(qteSkill.level)}${stats}<ul class="ach-list">${rows}</ul>`;
 }
 
 export function beginHunt() {

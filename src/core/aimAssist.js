@@ -1,3 +1,5 @@
+import { onLanguageChange, t } from '../i18n/index.js';
+
 const STORAGE_ENABLED = 'catrat-aim-assist';
 const STORAGE_STRENGTH = 'catrat-aim-assist-strength';
 const listeners = new Set();
@@ -89,8 +91,8 @@ export function mountAimAssistControls(pane, { before = null } = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'aim-assist-settings';
     wrap.innerHTML = `
-        <label class="wood-toggle"><input type="checkbox" data-aim-assist> Aim assist <span class="about-hint">(turns toward a nearby rat)</span></label>
-        <label class="wood-slider"><span>Strength</span><input type="range" data-aim-strength min="0" max="100" step="5"></label>
+        <label class="wood-toggle"><input type="checkbox" data-aim-assist> <span data-i18n="settings.aimAssist">Aim assist</span> <span class="about-hint" data-i18n="settings.aimHint">(turns toward a nearby rat)</span></label>
+        <label class="wood-slider"><span data-i18n="settings.strength">Strength</span><input type="range" data-aim-strength min="0" max="100" step="5"></label>
     `;
     pane.insertBefore(wrap, before);
     const toggle = wrap.querySelector('[data-aim-assist]');
@@ -106,4 +108,9 @@ export function mountAimAssistControls(pane, { before = null } = {}) {
     toggle.addEventListener('change', () => setAimAssistEnabled(toggle.checked));
     slider.addEventListener('input', () => setAimAssistStrength(Number(slider.value) / 100));
     onAimAssistChange(sync);
+    onLanguageChange(() => {
+        wrap.querySelector('[data-i18n="settings.aimAssist"]').textContent = t('settings.aimAssist');
+        wrap.querySelector('[data-i18n="settings.aimHint"]').textContent = t('settings.aimHint');
+        wrap.querySelector('[data-i18n="settings.strength"]').textContent = t('settings.strength');
+    });
 }

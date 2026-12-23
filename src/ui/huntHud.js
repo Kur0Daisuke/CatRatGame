@@ -1,5 +1,6 @@
 import { bindLabel, getBind, onKeybindsChange } from '../core/keybinds.js';
 import { PAD_BINDS, usingGamepad, onInputDeviceChange } from '../core/gamepad.js';
+import { onLanguageChange, t } from '../i18n/index.js';
 import '../styles/huntHud.css';
 
 export function mountHuntHud(status, top) {
@@ -19,23 +20,25 @@ export function mountHuntHud(status, top) {
     const pause = document.createElement('button');
     pause.className = 'hunt-pause';
     pause.type = 'button';
-    pause.setAttribute('aria-label','Pause game');
+    pause.setAttribute('aria-label', t('hud.pause'));
     pause.innerHTML = '<span></span><i aria-hidden="true"></i>';
     status.append(hints,pause);
     function refresh() {
         const pad = usingGamepad();
+        pause.setAttribute('aria-label', t('hud.pause'));
         pause.querySelector('span').textContent = pad ? PAD_BINDS.pause : 'Esc';
         hints.replaceChildren();
-        for(const [action,label] of [['sneak','Sneak'],['run','Run'],['pounce','Pounce']]){
+        for(const action of ['sneak','run','pounce']){
             const entry=document.createElement('span');
             const key=document.createElement('kbd');
             key.textContent=pad ? PAD_BINDS[action] : bindLabel(getBind(action));
-            entry.append(key,label);
+            entry.append(key, t('hud.' + action));
             hints.append(entry);
         }
     }
     onInputDeviceChange(refresh);
     onKeybindsChange(refresh);
+    onLanguageChange(refresh);
     refresh();
     return pause;
 }

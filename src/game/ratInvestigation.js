@@ -1,16 +1,14 @@
 import * as THREE from 'three';
 import { moveRatOnGround } from './ratMovement.js';
 import { interruptRatConversation } from './ratConversation.js';
+import { dlg, pickDlg } from '../i18n/say.js';
 
 const POUNCER_SUMMON_RADIUS = 14;
 const ARRIVE_DIST = 1.85;
 const INVESTIGATE_DURATION = 4.8;
 const CAT_ABORT_DIST = 4.25;
 
-const CHECK_LINES = {
-    scout: ['All clear… maybe.', 'Tracks here.', 'Cat was right here.'],
-    pouncer: ['Nothing moving.', 'Smells like cat.', 'We are exposed.']
-};
+const CHECK_COUNTS = { scout: 3, pouncer: 3 };
 
 function findNearestPouncer(scout, allRats, maxDist) {
     const from = scout.ratContainer.position;
@@ -62,8 +60,8 @@ export function tryStartScoutInvestigation(scout, catPos, allRats) {
     pouncer.ratSpeed = (pouncer.kindConfig.fleeSpeed ?? 1.5) * 0.88;
     pouncer.markAlerted(4);
 
-    scout.showChatBubble('Pouncer — with me!');
-    pouncer.showChatBubble('On it. Checking the spot.');
+    scout.showChatBubble(dlg('dlg.invest.withMe'));
+    pouncer.showChatBubble(dlg('dlg.invest.onIt'));
     return true;
 }
 
@@ -101,7 +99,7 @@ export function updateRatInvestigation(rat, delta, catCenter, senses) {
     rat.investigateTimer += delta;
 
     if (senses.canSee && !senses.bushHidden && senses.distance <= CAT_ABORT_DIST) {
-        rat.showChatBubble(rat.kind === 'scout' ? 'Cat — go!' : 'Move!');
+        rat.showChatBubble(dlg(rat.kind === 'scout' ? 'dlg.invest.catGo' : 'dlg.invest.move'));
         finishInvestigation(rat, catCenter, true);
         return true;
     }
@@ -119,8 +117,8 @@ export function updateRatInvestigation(rat, delta, catCenter, senses) {
         rat.rotateTowards(point, cfg.turnSpeed * 1.2, delta);
         if (!rat.investigateChatted && rat.investigateTimer > INVESTIGATE_DURATION * 0.45) {
             rat.investigateChatted = true;
-            const pool = CHECK_LINES[rat.kind] ?? CHECK_LINES.scout;
-            rat.showChatBubble(pool[Math.floor(Math.random() * pool.length)]);
+            const kind = CHECK_COUNTS[rat.kind] ? rat.kind : 'scout';
+            rat.showChatBubble(pickDlg(`dlg.check.${kind}`, CHECK_COUNTS[kind]));
         }
     }
 
@@ -137,9 +135,14 @@ export function updateRatInvestigation(rat, delta, catCenter, senses) {
 }
 
 export function getAllInvestigationPhrases() {
-    const set = new Set(['Pouncer — with me!', 'On it. Checking the spot.', 'Cat — go!', 'Move!']);
-    for (const lines of Object.values(CHECK_LINES)) {
-        for (const line of lines) set.add(line);
+    const set = new Set([
+        dlg('dlg.invest.withMe'),
+        dlg('dlg.invest.onIt'),
+        dlg('dlg.invest.catGo'),
+        dlg('dlg.invest.move')
+    ]);
+    for (const [kind, count] of Object.entries(CHECK_COUNTS)) {
+        for (let i = 0; i < count; i++) set.add(dlg(`dlg.check.${kind}.${i}`));
     }
     return [...set];
 }

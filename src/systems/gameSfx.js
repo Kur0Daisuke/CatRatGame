@@ -661,7 +661,7 @@ export function createGameSfx() {
             for (const rat of [...snoreLoops.keys()]) this.stopSnore(rat);
         },
 
-        syncSnores(rats, player) {
+        syncSnores(rats, player, dog) {
             if (!ctx || !audioSettings.soundEnabled || !player?.container) {
                 this.stopAllSnores();
                 return;
@@ -675,6 +675,11 @@ export function createGameSfx() {
                 const pos = rat.ratContainer.position;
                 const dist = Math.hypot(pos.x - cat.x, pos.z - cat.z);
                 if (dist <= SNORE_HEAR) near.push({ rat, pos, dist });
+            }
+            if (dog?.state === 'sleep') {
+                const pos = dog.container.position;
+                const dist = Math.hypot(pos.x - cat.x, pos.z - cat.z);
+                if (dist <= SNORE_HEAR) near.push({rat:dog, pos, dist});
             }
             near.sort((a, b) => a.dist - b.dist);
             const keep = new Set(near.slice(0, MAX_SNORES).map((entry) => entry.rat));
@@ -743,7 +748,7 @@ export function createGameSfx() {
                 return;
             }
             updateListener(player, lookYaw);
-            this.syncSnores(rats, player);
+            this.syncSnores(rats, player, dog);
             if (dog?.container) placeChaseBark(dog.container.position);
 
             const drinking = player.isDrinking === true;

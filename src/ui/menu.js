@@ -29,6 +29,7 @@ import {
     setEquippedHat,
     unlockHat
 } from '../game/wardrobe.js';
+import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/index.js';
 
 const POPUPS = ['leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
 
@@ -56,34 +57,34 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
                 <span class="menu-title-main">Gato</span>
                 <span class="menu-title-sub">Rato</span>
             </h1>
-            <nav class="menu-nav" aria-label="Main menu">
-                <button type="button" class="menu-item menu-item--mode is-active" data-menu="start" disabled>Hunt<span class="menu-lock" hidden><span class="menu-lock-label">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
-                <button type="button" class="menu-item menu-item--mode" data-menu="zen" disabled>Zen<span class="menu-lock" hidden><span class="menu-lock-label">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
-                <button type="button" class="menu-item" data-menu="training" disabled>Tutorial <span class="menu-training-count"></span></button>
-                <button type="button" class="menu-item" data-menu="achievements">Achievements <span class="menu-ach-count"></span></button>
-                <button type="button" class="menu-item" data-menu="leaderboard">Leaderboard</button>
-                <button type="button" class="menu-item" data-menu="customize">Customization</button>
-                <button type="button" class="menu-item" data-menu="settings">Settings</button>
+            <nav class="menu-nav" data-i18n-aria="menu.mainMenu" aria-label="Main menu">
+                <button type="button" class="menu-item menu-item--mode is-active" data-menu="start" disabled><span data-i18n="menu.hunt">Hunt</span><span class="menu-lock" hidden><span class="menu-lock-label" data-i18n="menu.locked">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
+                <button type="button" class="menu-item menu-item--mode" data-menu="zen" disabled><span data-i18n="menu.zen">Zen</span><span class="menu-lock" hidden><span class="menu-lock-label" data-i18n="menu.locked">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
+                <button type="button" class="menu-item" data-menu="training" disabled><span data-i18n="menu.tutorial">Tutorial</span> <span class="menu-training-count"></span></button>
+                <button type="button" class="menu-item" data-menu="achievements"><span data-i18n="menu.achievements">Achievements</span> <span class="menu-ach-count"></span></button>
+                <button type="button" class="menu-item" data-menu="leaderboard" data-i18n="menu.leaderboard">Leaderboard</button>
+                <button type="button" class="menu-item" data-menu="customize" data-i18n="menu.customize">Customization</button>
+                <button type="button" class="menu-item" data-menu="settings" data-i18n="menu.settings">Settings</button>
             </nav>
             <p class="menu-status" role="status"></p>
             <div class="menu-extras"></div>
         </aside>
         <section class="menu-stage">
-            <div class="cat-preview" aria-label="Selected cat"></div>
+            <div class="cat-preview" data-i18n-aria="menu.selectedCat" aria-label="Selected cat"></div>
         </section>
-        <button type="button" class="menu-feedback" data-menu="feedback" aria-label="Playtest feedback">
+        <button type="button" class="menu-feedback" data-menu="feedback" data-i18n-aria="menu.feedback" aria-label="Playtest feedback">
             <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="currentColor" d="M6 3.5h9.2L19 7.2V20.5H6V3.5zm8.2 1.2V8H18v11.3H7.2V4.7h7zM8.6 11h6.8v1.2H8.6V11zm0 2.8h6.8v1.2H8.6v-1.2zm0 2.8h4.4V18H8.6v-1.4z"/>
             </svg>
         </button>
         <div class="menu-popup" hidden data-popup="leaderboard">
             <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-leaderboard-title">
-                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
-                <p class="wood-kicker">Field notes</p>
-                <h2 id="board-leaderboard-title">Leaderboard</h2>
+                <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
+                <p class="wood-kicker" data-i18n="menu.fieldNotes">Field notes</p>
+                <h2 id="board-leaderboard-title" data-i18n="menu.leaderboard">Leaderboard</h2>
                 <div class="settings-tabs" role="tablist" aria-label="Leaderboard boards">
-                    <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-board-tab="hunt">Hunt</button>
-                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-board-tab="zen">Zen</button>
+                    <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-board-tab="hunt" data-i18n="menu.huntTab">Hunt</button>
+                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-board-tab="zen" data-i18n="menu.zenTab">Zen</button>
                 </div>
                 <div class="high-scores-body wood-body"></div>
                 <p class="wood-foot" data-board-foot>Hunt clears rank by time. More lives break a tie.</p>
@@ -91,62 +92,62 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         </div>
         <div class="menu-popup" hidden data-popup="achievements">
             <div class="wood-board wood-board--wide" role="dialog" aria-modal="true" aria-labelledby="board-achievements-title">
-                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
-                <p class="wood-kicker">Scratch marks</p>
-                <h2 id="board-achievements-title">Achievements</h2>
+                <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
+                <p class="wood-kicker" data-i18n="menu.scratchMarks">Scratch marks</p>
+                <h2 id="board-achievements-title" data-i18n="menu.achievements">Achievements</h2>
                 <div class="achievements-body wood-body"></div>
-                <p class="wood-foot">Kept in this browser. A hunt has to be underway for new ones to count.</p>
+                <p class="wood-foot" data-i18n="menu.achievementsFoot">Kept in this browser. A hunt has to be underway for new ones to count.</p>
             </div>
         </div>
         <div class="menu-popup" hidden data-popup="settings">
             <div class="wood-board wood-board--wide" role="dialog" aria-modal="true" aria-labelledby="board-settings-title">
-                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
-                <p class="wood-kicker">Take a breather</p>
-                <h2 id="board-settings-title">Settings</h2>
+                <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
+                <p class="wood-kicker" data-i18n="menu.takeBreather">Take a breather</p>
+                <h2 id="board-settings-title" data-i18n="menu.settings">Settings</h2>
                 <div class="settings-tabs" role="tablist" aria-label="Settings sections">
-                    <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
-                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls">Controls</button>
-                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="about">About</button>
+                    <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general" data-i18n="menu.general">General</button>
+                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls" data-i18n="menu.controls">Controls</button>
+                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="about" data-i18n="menu.about">About</button>
                 </div>
                 <div class="settings-pane" data-settings-pane="general">
-                    <label class="wood-toggle"><input type="checkbox" id="menu-sound-toggle"> Game sound</label>
-                    <label class="wood-slider"><span>Music</span><input type="range" id="menu-music-volume" min="0" max="100" step="1"></label>
-                    <label class="wood-slider"><span>Effects</span><input type="range" id="menu-sfx-volume" min="0" max="100" step="1"></label>
-                    <label class="wood-toggle"><input type="checkbox" id="menu-tutorial-toggle"> Tutorial tips <span class="about-hint">(once each)</span></label>
-                    <label class="wood-toggle"><input type="checkbox" id="menu-chatter-toggle"> Random cat lines</label>
+                    <label class="wood-toggle"><input type="checkbox" id="menu-sound-toggle"> <span data-i18n="menu.gameSound">Game sound</span></label>
+                    <label class="wood-slider"><span data-i18n="menu.music">Music</span><input type="range" id="menu-music-volume" min="0" max="100" step="1"></label>
+                    <label class="wood-slider"><span data-i18n="menu.effects">Effects</span><input type="range" id="menu-sfx-volume" min="0" max="100" step="1"></label>
+                    <label class="wood-toggle"><input type="checkbox" id="menu-tutorial-toggle"> <span data-i18n="menu.tutorialTips">Tutorial tips</span> <span class="about-hint" data-i18n="menu.onceEach">(once each)</span></label>
+                    <label class="wood-toggle"><input type="checkbox" id="menu-chatter-toggle"> <span data-i18n="menu.catLines">Random cat lines</span></label>
                 </div>
                 <div class="settings-pane" data-settings-pane="controls" hidden>
                     <div class="wood-controls">${touch
-                        ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold RUN to sprint, SNEAK for quiet steps.</p><p>POUNCE attacks. TREE climbs. TAP the skill checks.</p>'
+                        ? '<p data-i18n="settings.touch1">Left stick moves. Drag the garden to look.</p><p data-i18n="settings.touch2">Hold RUN to sprint, SNEAK for quiet steps.</p><p data-i18n="settings.touch3">POUNCE attacks. TREE climbs. TAP the skill checks.</p>'
                         : ''
                     }</div>
-                    <p class="about-hint controller-help">${CONTROLLER_HELP}</p>
+                    <p class="about-hint controller-help" data-i18n="settings.controllerHelp">${CONTROLLER_HELP}</p>
                 </div>
                 <div class="settings-pane about-copy" data-settings-pane="about" hidden>
-                    <p>GatoRato is a stealth hunt in a backyard garden. Catch ${RATS_TO_WIN} of the 50 rats before the dog spends your nine lives. You drop in from the sky. After three catches the dog drops in farther across the yard. After that, it is paws, patience, and a little chaos.</p>
-                    <p>This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
-                    <h3>Zen</h3>
-                    <p>Every 10 rats you catch restores one missing heart, up to nine. All rat types count equally.</p>
-                    <h3>The Harvester</h3>
-                    <p>In Zen, eleven rats need 20 seconds to summon the UFO. Catch the scout in the center to stop them. Sometimes the rats summon you, or another dog. As many as three dogs can share the yard.</p>
-                    <p>In Zen, amber rings mark heavy objects. Lure the UFO over one and escape its beam. Three overloaded cores drive it away. Stand still for green scans and jump over blue pulses with the skill check button.</p>
-                    <h3>Credits</h3>
+                    <p data-about="p1"></p>
+                    <p data-i18n-html="about.p2">This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
+                    <h3 data-i18n="about.zenTitle">Zen</h3>
+                    <p data-i18n="about.zen">Every 10 rats you catch restores one missing heart, up to nine. All rat types count equally.</p>
+                    <h3 data-i18n="about.harvesterTitle">The Harvester</h3>
+                    <p data-i18n="about.harvester1">In Zen, eleven rats need 20 seconds to summon the UFO. Catch the scout in the center to stop them. Sometimes the rats summon you, or another dog. As many as three dogs can share the yard.</p>
+                    <p data-i18n="about.harvester2">In Zen, amber rings mark heavy objects. Lure the UFO over one and escape its beam. Three overloaded cores drive it away. Stand still for green scans and jump over blue pulses with the skill check button.</p>
+                    <h3 data-i18n="about.credits">Credits</h3>
                     <ul>
-                        <li>Cat, rat, Shiba Inu, tree, flower, and bush models — glTF assets used in the garden</li>
-                        <li>Music and sound effects composed for this hunt</li>
-                        <li>Three.js — real-time 3D renderer</li>
-                        <li>Vite &amp; PWA tooling — local play and installable fullscreen</li>
+                        <li data-i18n="about.creditModels">Cat, rat, Shiba Inu, tree, flower, and bush models — glTF assets used in the garden</li>
+                        <li data-i18n="about.creditMusic">Music and sound effects composed for this hunt</li>
+                        <li data-i18n="about.creditThree">Three.js — real-time 3D renderer</li>
+                        <li data-i18n="about.creditVite">Vite &amp; PWA tooling — local play and installable fullscreen</li>
                     </ul>
                 </div>
             </div>
         </div>
         <div class="menu-popup" hidden data-popup="customize">
             <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-customize-title">
-                <button type="button" class="wood-close" data-close aria-label="Close">×</button>
-                <p class="wood-kicker">Look the part</p>
-                <h2 id="board-customize-title">Customization</h2>
-                <p class="wardrobe-label">Coat</p>
-                <div class="wardrobe-options" role="group" aria-label="Cat coat">
+                <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
+                <p class="wood-kicker" data-i18n="menu.lookThePart">Look the part</p>
+                <h2 id="board-customize-title" data-i18n="menu.customize">Customization</h2>
+                <p class="wardrobe-label" data-i18n="menu.coat">Coat</p>
+                <div class="wardrobe-options" role="group" data-i18n-aria="menu.catCoat" aria-label="Cat coat">
                     ${CAT_SWATCHES.map((cat) => `
                         <button type="button" class="cat-option" data-cat="${cat.id}"
                             aria-label="${cat.label} coat" aria-pressed="false" disabled>
@@ -155,8 +156,8 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
                         </button>
                     `).join('')}
                 </div>
-                <p class="wardrobe-label">Hats</p>
-                <div class="wardrobe-options" role="group" aria-label="Hats">
+                <p class="wardrobe-label" data-i18n="menu.hats">Hats</p>
+                <div class="wardrobe-options" role="group" data-i18n-aria="menu.hats" aria-label="Hats">
                     ${HATS.map((hat) => `
                         <button type="button" class="cat-option" data-hat="${hat.id}"
                             aria-label="${hat.label}" aria-pressed="false" disabled>
@@ -267,9 +268,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
             button.setAttribute('aria-selected', String(on));
         });
         if (boardFoot) {
-            boardFoot.textContent = boardTab === 'zen'
-                ? 'Zen marks rank by points. Dumb 100, scout 200, pouncer 300.'
-                : 'Hunt clears rank by time. More lives break a tie.';
+            boardFoot.textContent = boardTab === 'zen' ? t('menu.zenFoot') : t('menu.huntFoot');
         }
         if (scoresBody) scoresBody.innerHTML = renderHighScoresHtml(boardTab);
     }
@@ -472,7 +471,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         root.classList.add('is-disco');
         const freshHat = unlockHat('tophat');
         refreshWardrobe();
-        setStatus(freshHat ? 'Top hat. Sugar high.' : 'Sugar high.');
+        setStatus(freshHat ? t('menu.topHatSugar') : t('menu.sugarHigh'));
         onPartyStart?.();
     }
 
@@ -598,19 +597,24 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         swatches.forEach((button) => {
             const id = button.dataset.cat;
             const open = isCoatUnlocked(id);
-            const label = CAT_SWATCHES.find((cat) => cat.id === id)?.label || 'Cat';
+            const label = t('coat.' + id);
             button.classList.toggle('is-locked', !open);
             button.setAttribute('aria-pressed', String(open && button.dataset.cat === player.catModelId));
-            button.setAttribute('aria-label', open ? `${label} coat` : coatLockedCopy(id));
+            button.setAttribute('aria-label', open ? t('menu.coatAria', { coat: label }) : coatLockedCopy(id));
+            const coatName = button.querySelector('.cat-option-label');
+            if (coatName) coatName.textContent = label;
         });
         hatButtons.forEach((button) => {
             const id = button.dataset.hat;
             const open = isHatUnlocked(id);
             const def = HATS.find((hat) => hat.id === id);
+            const label = t('hat.' + id);
             button.classList.toggle('is-locked', !open);
             button.disabled = false;
             button.setAttribute('aria-pressed', String(open && equippedHatId() === id));
-            button.setAttribute('aria-label', open ? def.label : `${def.label}. ${def.how}`);
+            button.setAttribute('aria-label', open ? label : `${label}. ${t('hat.' + id + '.how') || def.how}`);
+            const hatName = button.querySelector('.cat-option-label');
+            if (hatName) hatName.textContent = label;
         });
     }
 
@@ -625,12 +629,12 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         for (const [btn, unlocked] of [[startBtn, progress.unlocked], [zenBtn, zen]]) {
             btn.dataset.locked = String(!unlocked);
             btn.querySelector('.menu-lock').hidden = unlocked;
-            const mode = btn === startBtn ? 'Hunt' : 'Zen';
-            btn.setAttribute('aria-label', unlocked ? mode : `${mode}, locked`);
+            const mode = btn === startBtn ? t('menu.hunt') : t('menu.zen');
+            btn.setAttribute('aria-label', unlocked ? mode : t('menu.lockedAria', { mode }));
         }
         const tutorialNew = !progress.unlocked;
         trainingBtn.classList.toggle('has-new', tutorialNew);
-        if (tutorialNew) trainingBtn.setAttribute('aria-description', 'Start here');
+        if (tutorialNew) trainingBtn.setAttribute('aria-description', t('menu.startHere'));
         else trainingBtn.removeAttribute('aria-description');
         refreshHighlights();
         setActiveItem(tutorialNew ? trainingBtn : zenBtn.classList.contains('has-new') ? zenBtn : startBtn);
@@ -650,7 +654,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
     const previewReady = player.ready.then(ready);
     previewReady.catch(() => {
         swatches.forEach((button) => { button.disabled = false; });
-        setStatus('Cat could not load. Try another coat.', { persist: true });
+        setStatus(t('menu.catLoadFail'), { persist: true });
     });
 
     swatches.forEach((button) => button.addEventListener('click', async () => {
@@ -662,13 +666,13 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         const nextId = id === player.catModelId ? 'original' : id;
         swatches.forEach((item) => { item.disabled = true; });
         startBtn.disabled = zenBtn.disabled = trainingBtn.disabled = true;
-        setStatus('Loading coat…', { persist: true });
+        setStatus(t('menu.loadingCoat'), { persist: true });
         try {
             setEquippedCoat(nextId);
             await player.setCatModel(nextId);
             ready();
         } catch {
-            setStatus('Could not load this coat. Try another.', { persist: true });
+            setStatus(t('menu.coatLoadFail'), { persist: true });
             startBtn.disabled = zenBtn.disabled = trainingBtn.disabled = !player.catModel;
         } finally {
             swatches.forEach((item) => { item.disabled = false; });
@@ -680,7 +684,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         const id = button.dataset.hat;
         const def = HATS.find((hat) => hat.id === id);
         if (!isHatUnlocked(id)) {
-            setStatus(def?.how || 'That hat is still locked.');
+            setStatus((def && t('hat.' + id + '.how')) || t('menu.hatLocked'));
             return;
         }
         setEquippedHat(equippedHatId() === id ? null : id);
@@ -688,7 +692,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
             if (applied) showPreview();
         });
         refreshWardrobe();
-        setStatus(equippedHatId() === id ? `${def.label} on.` : 'Hat off.');
+        setStatus(equippedHatId() === id ? t('menu.hatOn', { hat: t('hat.' + id) }) : t('menu.hatOff'));
     }));
 
     onWardrobeChange(() => refreshWardrobe());
@@ -761,7 +765,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
     function handleItem(item) {
         const action = item.dataset.menu;
         if (action === 'zen' && !isZenUnlocked()) {
-            setStatus(progress.unlocked ? 'Find the quiet door in Hunt to unlock Zen.' : 'Complete Tutorial, then find the quiet door in Hunt.');
+            setStatus(progress.unlocked ? t('menu.zenNeedDoor') : t('menu.zenNeedTutorial'));
             return;
         }
         if (action === 'training' || (action === 'start' && !progress.unlocked)) {
@@ -803,7 +807,21 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
     sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
     onAudioChange(syncAudioUi);
 
+    mountLanguageSettings(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'), {
+        after: root.querySelector('#menu-chatter-toggle')?.closest('label')
+    });
     mountResetDataControl(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'));
+    function refreshLanguage() {
+        applyI18n(root);
+        const about = root.querySelector('[data-about="p1"]');
+        if (about) about.textContent = t('about.p1', { n: RATS_TO_WIN });
+        refreshAchievements();
+        showBoard(boardTab);
+        refreshTraining();
+        refreshWardrobe();
+    }
+    onLanguageChange(refreshLanguage);
+    refreshLanguage();
     tutorialToggle.checked = catVoiceSettings.tutorials;
     chatterToggle.checked = catVoiceSettings.chatter;
     tutorialToggle.addEventListener('change', () => setTutorialTipsEnabled(tutorialToggle.checked));
@@ -829,7 +847,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         element: root,
         previewReady,
         offlineStatus(saved) {
-            setStatus(saved ? 'Ready for offline play' : 'Offline save incomplete. Check connection and browser storage, then reload.');
+            setStatus(saved ? t('menu.offlineReady') : t('menu.offlineIncomplete'));
         },
         refreshTraining() { refreshTraining(); refreshWardrobe(); showPreview(); },
         show() {

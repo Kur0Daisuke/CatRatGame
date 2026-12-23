@@ -59,6 +59,22 @@ export class CatVfx {
         this.bursts.push(puff);
     }
 
+    spawnYardSmoke(pos, burrow = false) {
+        const burst = makeBurst(this.scene, burrow ? 58 : 44, burrow ? 0xb79a78 : 0xddd2ba,
+            burrow ? 1.22 : 1.05, burrow ? 1.45 : 1.15, (i, xyz, velocities, colors, base) => {
+                const angle = i * 2.4, x = Math.sin(angle), z = Math.cos(angle);
+                const radius = burrow ? .7 + Math.random() * .65 : Math.random() * .24;
+                const speed = burrow ? .55 + Math.random() : 1.25 + Math.random() * 2;
+                xyz.set([pos.x + x * radius, pos.y + .1 + Math.random() * (burrow ? .16 : .42),
+                    pos.z + z * radius], i * 3);
+                velocities.push(new THREE.Vector3(x * speed, .4 + Math.random() * 1.25, z * speed));
+                base.clone().multiplyScalar(.45 + Math.random() * .55).toArray(colors, i * 3);
+            });
+        burst.drag = .97;
+        burst.gravity = -.45;
+        this.bursts.push(burst);
+    }
+
     spawnLandingSmoke(worldPos) {
         const y = sampleTerrainHeight(worldPos.x, worldPos.z) + 0.08;
         this._ground.set(worldPos.x, y, worldPos.z);

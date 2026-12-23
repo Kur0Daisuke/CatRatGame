@@ -3,11 +3,12 @@ import { interruptRatConversation } from './ratConversation.js';
 import { moveRatOnGround } from './ratMovement.js';
 import { cancelWhistle } from './ratScout.js';
 import { distance } from '../systems/harvester.js';
+import { pickDlg } from '../i18n/say.js';
 
 const lines = {
-    dumb: ['THE SKY IS EATING US!', "I DON'T WANT TO BE CHEESE!", 'MOM?!'],
-    scout: ['Incoming! Find cover!', 'Stay out of the light!'],
-    pouncer: ['Temporary truce, cat.', 'We have bigger problems.', 'Oh no. Not them again.', "I'll deal with you later."]
+    dumb: 3,
+    scout: 2,
+    pouncer: 4
 };
 
 function shelter(pos, bushes) {
@@ -55,8 +56,8 @@ export function panicRats(boss, rats, bushes, cat, dt) {
         r.worldTime += dt;
         r.syncChatVisibility();
         if (distance(cat,p) < 9 && boss.time >= (boss.nextVoice || 0) && !plan.spoke) {
-            const choices = lines[r.kind];
-            r.showChatBubble(choices[Math.floor(Math.random() * choices.length)]);
+            const count = lines[r.kind] ?? lines.dumb;
+            r.showChatBubble(pickDlg(`dlg.ufo.${lines[r.kind] ? r.kind : 'dumb'}`, count));
             plan.spoke = true;
             boss.nextVoice = boss.time + 2.8;
             if (r.kind === 'scout') {
@@ -90,7 +91,17 @@ export function panicRats(boss, rats, bushes, cat, dt) {
     }
 }
 
+function pickRefuge(dog, cat) {
+    const pos = dog.container.position;
+    const away = Math.atan2(pos.z - cat.z, pos.x - cat.x);
+    const a = (Number.isFinite(away) ? away : 0) + (Math.random() - 0.5) * 0.9;
+    dog.refuge = { x: Math.cos(a) * 34, z: Math.sin(a) * 34 };
+}
+
 export function fleeUfo(dog, cat, elapsed, dt) {
+    if (!dog?.container) return;
+    dog.container.visible = true;
+    dog.container.scale.setScalar(1);
     if (dog.state !== 'sheltering') {
         dog.stopBark();
         dog.clearHunt();
@@ -99,12 +110,28 @@ export function fleeUfo(dog, cat, elapsed, dt) {
         dog.resetPose();
         dog.cue('whine');
         dog.state = 'sheltering';
-        const pos = dog.container.position;
-        const a = Math.atan2(pos.z - cat.z, pos.x - cat.x);
-        dog.refuge = { x: Math.cos(a)*38, z: Math.sin(a)*38 };
+        pickRefuge(dog, cat);
     }
-    if (elapsed >= 3) { dog.container.visible = false; return; }
+    const pos = dog.container.position;
+    if (!dog.refuge || Math.hypot(dog.refuge.x - pos.x, dog.refuge.z - pos.z) < 0.8) {
+        pickRefuge(dog, cat);
+    }
     dog.moveToward(dog.refuge.x, dog.refuge.z, 7, dt);
     applyTerrainPose(dog.container, dog.headingYaw, 0, dt);
-    dog.container.scale.setScalar(Math.min(1, (3 - elapsed) * 2));
+    if (dog.model) {
+        dog.model.rotation.z = Math.sin(elapsed * 32) * 0.16;
+        dog.model.rotation.x = Math.sin(elapsed * 27) * 0.08;
+        dog.model.position.y = (dog.footY || 0) + Math.abs(Math.sin(elapsed * 24)) * 0.04;
+    }
+}
+
+export function resumeFromShelter(dog) {
+    if (!dog || dog.state !== 'sheltering') return;
+    dog.container.visible = true;
+    dog.container.scale.setScalar(1);
+    dog.resetPose();
+    dog.state = 'wander';
+    dog.idleLeft = 0.2;
+    dog.refuge = null;
+    dog.pickWander?.();
 }

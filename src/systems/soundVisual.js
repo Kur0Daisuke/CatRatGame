@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { dbToMeterFill, dbToVisualRadius } from './catSound.js';
 import { sampleTerrainHeight } from '../core/collision.js';
+import { onLanguageChange, t } from '../i18n/index.js';
 
 export class CatSoundVisual {
     constructor(scene) {
@@ -44,7 +45,7 @@ export class CatSoundVisual {
         this.meterEl = document.createElement('div');
         this.meterEl.className = 'noise-meter';
         this.meterEl.innerHTML = `
-          <div class="noise-meter-label">Sound</div>
+          <div class="noise-meter-label">${t('hud.sound')}</div>
           <div class="noise-meter-track">
             <div class="noise-meter-fill"></div>
           </div>
@@ -53,6 +54,10 @@ export class CatSoundVisual {
         document.body.appendChild(this.meterEl);
         this.meterFill = this.meterEl.querySelector('.noise-meter-fill');
         this.meterValue = this.meterEl.querySelector('.noise-meter-value');
+        this.meterLabel = this.meterEl.querySelector('.noise-meter-label');
+        onLanguageChange(() => {
+            this.meterLabel.textContent = t('hud.sound');
+        });
     }
 
     update(player, delta) {

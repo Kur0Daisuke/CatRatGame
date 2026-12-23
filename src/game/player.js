@@ -113,7 +113,7 @@ export class Player {
         this.leapDuration = 0.42;
         this.leapFrom = new THREE.Vector3();
         this.leapTo = new THREE.Vector3();
-        this.leapArcHeight = 0.95;
+        this.leapArcHeight = 0;
         this.headingYaw = 0;
 
         this.catVfx = null;
@@ -328,7 +328,8 @@ export class Player {
         this.confuseStrength = Math.max(this.confuseStrength, strength);
     }
 
-    beginLeap(targetPos, duration = 0.42) {
+    beginLeap(targetPos, duration = 0.42, height = 0) {
+        this.leapArcHeight = height;
         this.isLocked = true;
         this.leapActive = true;
         this.leapElapsed = 0;
@@ -412,10 +413,10 @@ export class Player {
 
         const x = THREE.MathUtils.lerp(this.leapFrom.x, this.leapTo.x, eased);
         const z = THREE.MathUtils.lerp(this.leapFrom.z, this.leapTo.z, eased);
-        const groundY = sampleTerrainHeight(x, z);
-        const arc = Math.sin(t * Math.PI) * this.leapArcHeight;
-        this.container.position.set(x, groundY + arc, z);
+        this.container.position.set(x, 0, z);
+        // Clamping samples ground height. Apply the burrow launch above it.
         clampPositionToArena(this.container.position);
+        this.container.position.y += 4*t*(1-t)*this.leapArcHeight;
 
         const dx = this.leapTo.x - this.leapFrom.x;
         const dz = this.leapTo.z - this.leapFrom.z;

@@ -3,8 +3,9 @@ import { isCatConcealed } from './ratDetection.js';
 import { moveRatOnGround } from './ratMovement.js';
 import { interruptRatConversation } from './ratConversation.js';
 import { clearanceFromArenaEdge } from '../core/collision.js';
+import { dlg, pickDlg } from '../i18n/say.js';
 
-const ESCORT_LINES = ['Stay with me.', 'Safe ground — this way.', 'I have the slow one.', 'Keep walking.'];
+const ESCORT_COUNT = 4;
 
 // Guards join a nearby fight independently. Perception still decides whether
 // to attack, and a distant guard can continue leading a dumb rat to safety.
@@ -114,13 +115,13 @@ export function updatePouncerEscort(rat, delta, catPos) {
     rat.pouncerEscortChat = (rat.pouncerEscortChat ?? 2.4) - delta;
     if (rat.pouncerEscortChat <= 0) {
         rat.pouncerEscortChat = 4.2 + Math.random() * 1.6;
-        rat.showChatBubble(ESCORT_LINES[Math.floor(Math.random() * ESCORT_LINES.length)]);
+        rat.showChatBubble(pickDlg('dlg.pounce.escort', ESCORT_COUNT));
     }
 }
 
-const FEINT_LINES = ['Psyche!', 'Wrong way!', 'Over here!', 'Too slow!'];
-const REENGAGE_LINES = ['Again!', 'Come get me!', 'Not done!'];
-const JUKE_LINES = ['Dodge this!', 'Ha!'];
+const FEINT_COUNT = 4;
+const REENGAGE_COUNT = 3;
+const JUKE_COUNT = 2;
 
 export function canPouncerEngage(senses, dist, cfg) {
     const range = cfg.engageRange ?? 4.5;
@@ -205,7 +206,7 @@ function repelPouncer(rat, playerEntity) {
     cancelPouncerEngage(rat);
     rat.pouncerCatchWindow = Math.max(rat.pouncerCatchWindow ?? 0, 2.6);
     rat.pouncerEngageCooldown = Math.max(rat.pouncerEngageCooldown || 0, rat.pouncerCatchWindow);
-    rat.showChatBubble('Bounced!');
+    rat.showChatBubble(dlg('dlg.pounce.bounced'));
 }
 
 function tryHitCatEffects(rat, playerEntity, cfg) {
@@ -225,7 +226,7 @@ function tryHitCatEffects(rat, playerEntity, cfg) {
     if (!rat._feintConfusedApplied) {
         rat._feintConfusedApplied = true;
         applyConfuseFromFeint(playerEntity, cfg, 1);
-        rat.showChatBubble(FEINT_LINES[Math.floor(Math.random() * FEINT_LINES.length)]);
+        rat.showChatBubble(pickDlg('dlg.pounce.feint', FEINT_COUNT));
         if (rat.pouncerJumpPhase === 'leap' || rat.pouncerJumpPhase === 'windup') {
             rat.pouncerJumpPhase = 'feint';
             rat.engageTimer = 0;
@@ -253,7 +254,7 @@ function loseCat(rat) {
         other !== rat && other.state === 'SEARCHING' &&
         other.ratContainer.position.distanceToSquared(pos) < 25);
     if (nearbySearch) rat.hideChat();
-    else rat.showChatBubble('Where did it go?');
+    else rat.showChatBubble(dlg('dlg.pounce.lost'));
 }
 
 export function updatePouncerSearch(rat, delta, catPos, senses) {
@@ -373,7 +374,7 @@ export function updatePouncerEngage(rat, delta, catPos, playerEntity, senses) {
             rat.pouncerJumpPhase = 'windup';
             rat.engageTimer = 0;
             rat.windupCommitted = leapBand(cfg, dist);
-            rat.showChatBubble(rat.pouncerTopic);
+            rat.showChatBubble(dlg(rat.pouncerTopic));
         }
         return;
     }
@@ -504,7 +505,7 @@ export function finishPouncerEngage(rat, catPos, senses, playerEntity) {
         rat.pouncerEngageCooldown = cfg.engageCooldown * 0.35;
         rat.threatMeter = 0;
         rat.state = 'ENGAGING';
-        rat.showChatBubble(REENGAGE_LINES[Math.floor(Math.random() * REENGAGE_LINES.length)]);
+        rat.showChatBubble(pickDlg('dlg.pounce.again', REENGAGE_COUNT));
         void playerEntity;
         return;
     }
@@ -546,5 +547,10 @@ export function finishPouncerEngage(rat, catPos, senses, playerEntity) {
 }
 
 export function getAllPouncerTauntPhrases() {
-    return [...FEINT_LINES, ...REENGAGE_LINES, ...JUKE_LINES, 'Fake-out!'];
+    return [
+        ...Array.from({ length: FEINT_COUNT }, (_, i) => dlg(`dlg.pounce.feint.${i}`)),
+        ...Array.from({ length: REENGAGE_COUNT }, (_, i) => dlg(`dlg.pounce.again.${i}`)),
+        ...Array.from({ length: JUKE_COUNT }, (_, i) => dlg(`dlg.pounce.juke.${i}`)),
+        dlg('dlg.pounce.fake')
+    ];
 }

@@ -1,26 +1,27 @@
 import * as THREE from 'three';
+import { t } from '../i18n/index.js';
 
 const LABELS = [
-    [/bush\.glb/i, 'Loading bushes'],
-    [/tree_/i, 'Loading trees'],
-    [/flower/i, 'Loading flowers'],
-    [/rat-dumb/i, 'Loading rats'],
-    [/rat-scout/i, 'Loading scouts'],
-    [/rat-pouncer/i, 'Loading pouncers'],
-    [/shiba/i, 'Loading the dog'],
-    [/cat-/i, 'Loading your cat'],
-    [/hat/i, 'Loading hats'],
-    [/pine_cone/i, 'Loading pine cones'],
-    [/flashbang/i, 'Loading tricks'],
-    [/ufo/i, 'Loading the night visitor']
+    [/bush\.glb/i, 'boot.loading.bushes'],
+    [/tree_/i, 'boot.loading.trees'],
+    [/flower/i, 'boot.loading.flowers'],
+    [/rat-dumb/i, 'boot.loading.rats'],
+    [/rat-scout/i, 'boot.loading.scouts'],
+    [/rat-pouncer/i, 'boot.loading.pouncers'],
+    [/shiba/i, 'boot.loading.dog'],
+    [/cat-/i, 'boot.loading.cat'],
+    [/hat/i, 'boot.loading.hats'],
+    [/pine_cone/i, 'boot.loading.cones'],
+    [/flashbang/i, 'boot.loading.tricks'],
+    [/ufo/i, 'boot.loading.ufo']
 ];
 
 function labelFor(url) {
     const file = decodeURIComponent(String(url).split('/').pop() || '');
     for (const [pattern, label] of LABELS) {
-        if (pattern.test(file)) return label;
+        if (pattern.test(file)) return t(label);
     }
-    return 'Loading models';
+    return t('boot.loading.models');
 }
 
 const root = document.getElementById('boot-loader');
@@ -41,7 +42,7 @@ let downloadsPending = false;
 const failedModels = new Set();
 const retry = document.createElement('button');
 retry.className = 'wood-btn';
-retry.textContent = 'Retry loading';
+retry.textContent = t('boot.retry');
 retry.hidden = true;
 retry.onclick = () => location.reload();
 pctEl?.after(retry);
@@ -49,11 +50,11 @@ pctEl?.after(retry);
 // The playable yard is ready at this point. Slow storage or a stalled
 // service-worker install should not trap the player behind the loader.
 export async function waitForOfflineSave(saving) {
-    setDetail('Saving music and game files for offline play…', true);
+    setDetail(t('boot.savingOffline'), true);
     retry.hidden = true;
     const play = document.createElement('button');
     play.className = 'wood-btn';
-    play.textContent = 'Play while saving';
+    play.textContent = t('boot.playWhileSaving');
     const timer = setTimeout(() => pctEl?.after(play), 15000);
     try {
         return await Promise.race([saving, new Promise(resolve => {
@@ -67,11 +68,10 @@ export async function waitForOfflineSave(saving) {
 
 export function offerRetry(failed = false) {
     if (failed) {
-        if (titleEl) titleEl.textContent = 'Could not load the yard';
+        if (titleEl) titleEl.textContent = t('boot.couldNotLoad');
         root?.setAttribute('aria-busy', 'false');
     }
-    setDetail(failed ? 'A game asset could not be prepared. Check your connection and retry.' :
-        'Still preparing the yard. Keep waiting or retry.', true);
+    setDetail(failed ? t('boot.assetFailed') : t('boot.stillPreparing'), true);
     retry.hidden = false;
 }
 /** @type {HTMLElement | null} */
@@ -149,7 +149,7 @@ manager.onLoad = () => {
 };
 
 manager.onError = (url) => {
-    if (/\.glb(?:[?#]|$)/i.test(url) && !root?.hidden) failedModels.add(url);
+    if (/(?:\.glb|texture\.jpg)(?:[?#]|$)/i.test(url) && !root?.hidden) failedModels.add(url);
     previousOnError?.(url);
 };
 
@@ -204,7 +204,7 @@ export function finish() {
     floor = 1;
     fileRatio = 1;
     hiding = true;
-    setDetail('Ready', true);
+    setDetail(t('boot.ready'), true);
     if (root) root.setAttribute('aria-busy', 'false');
     retry.hidden = true;
     kick();

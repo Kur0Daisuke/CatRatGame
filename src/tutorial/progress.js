@@ -31,6 +31,7 @@ export function trainingProgress(storage) {
     return {
         get done() { return done; },
         get unlocked() { return veteran || done === chapters.length; },
+        skip() { veteran = true; save(); },
         pass(i) {
             if (i !== done || done === chapters.length) return false;
             done++;

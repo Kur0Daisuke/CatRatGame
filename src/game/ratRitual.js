@@ -3,10 +3,11 @@ import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { moveRatOnGround } from './ratMovement.js';
 import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { interruptRatConversation } from './ratConversation.js';
+import { dlg } from '../i18n/say.js';
 
 const position = rat => rat.ratContainer.position;
-const invitations = ["It's time.", 'Tell the others.', 'The sky people are listening.', "Make sure the cat doesn't follow you."];
-const panic = ['THE CAT KNOWS!', 'WHO TOLD HIM?', 'ABORT THE CEREMONY!'];
+const invitations = ['dlg.ritual.invite.0', 'dlg.ritual.invite.1', 'dlg.ritual.invite.2', 'dlg.ritual.invite.3'];
+const panic = ['dlg.ritual.panic.0', 'dlg.ritual.panic.1', 'dlg.ritual.panic.2'];
 
 export function ritualTactics(catches) {
     return { interval: catches >= 30 ? 60 : 90, invite: catches >= 10 ? 0.42 : 0.85,
@@ -14,7 +15,7 @@ export function ritualTactics(catches) {
 }
 
 function available(r) {
-    return r.ratModel && !r.isConsumed && !r.isAbducted && !r.isPinned && !r.isEscaping &&
+    return r.ratModel && !r.golden && !r.isConsumed && !r.isAbducted && !r.isPinned && !r.isEscaping &&
         !r.isInvestigating && !r.isWarning && !r.isEscorting && !r.isBeingEscorted &&
         !(r.wizardHold > 0) && r.state !== 'WHISTLING';
 }
@@ -79,9 +80,9 @@ export function createRatRitual(random = Math.random) {
 
     function abort(cat, tactics, outcome) {
         const lines = {
-            cat: ['We summoned a CAT?!', 'Wrong whiskers!', 'RUN!'],
-            dog: ['Why is it barking?', 'We already have one!', 'Wrong spell!'],
-            misfire: ["We'll try again!", 'Next time, less smoke!', 'Who read it backwards?']
+            cat: ['dlg.ritual.cat.0', 'dlg.ritual.cat.1', 'dlg.ritual.cat.2'],
+            dog: ['dlg.ritual.dog.0', 'dlg.ritual.dog.1', 'dlg.ritual.dog.2'],
+            misfire: ['dlg.ritual.misfire.0', 'dlg.ritual.misfire.1', 'dlg.ritual.misfire.2']
         }[outcome] ?? panic;
         const members = event.members;
         reset(60 + random()*30);
@@ -90,7 +91,7 @@ export function createRatRitual(random = Math.random) {
         for (const r of members) {
             if (!available(r) || r.isEngaging) continue;
             r.beginFlee(cat,'panic');
-            if (spoken < lines.length) r.showChatBubble(lines[spoken++]);
+            if (spoken < lines.length) r.showChatBubble(dlg(lines[spoken++]));
             else if (outcome) r.hideChat();
         }
     }
@@ -120,7 +121,7 @@ export function createRatRitual(random = Math.random) {
             if (!center) { wait = 4; return null; }
             event = { id: ++serial, leader, center, members: [], elapsed: 0, next: 0, chant: 0, started: false };
             enlist(event,leader,'leader');
-            leader.showChatBubble(invitations[0]);
+            leader.showChatBubble(dlg(invitations[0]));
         }
         const e = event, { center, leader } = e;
         e.elapsed += dt;
@@ -149,8 +150,8 @@ export function createRatRitual(random = Math.random) {
             if (recruit) {
                 enlist(e,recruit,guard ? 'guard' : recruit.kind === 'scout' ? 'lookout' : 'circle');
                 if (guard) guards.push(recruit);
-                else if (e.members.length <= 5) recruit.showChatBubble(invitations[(e.members.length-1)%4]);
-                else if (caller !== leader && e.members.length % 3 === 0) caller.showChatBubble('This way!');
+                else if (e.members.length <= 5) recruit.showChatBubble(dlg(invitations[(e.members.length-1)%4]));
+                else if (caller !== leader && e.members.length % 3 === 0) caller.showChatBubble(dlg('dlg.ritual.thisWay'));
             }
         }
 
@@ -184,7 +185,7 @@ export function createRatRitual(random = Math.random) {
         if (!e.started) return null;
         if (count >= 11 && (e.chant -= dt) <= 0) {
             e.chant = 2.4;
-            circle[Math.floor(random()*circle.length)].showChatBubble('Ooooh... Ooooh...');
+            circle[Math.floor(random()*circle.length)].showChatBubble(dlg('dlg.ritual.chant'));
         }
         return { id:e.id, count, x:center.x, y:center.y, z:center.z };
     }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Entity } from '../core/entity.js';
 import { gameSfx } from '../systems/gameSfx.js';
-import { paintJaggedSpeech } from './jaggedSpeech.js';
+import { paintSpeechTexture, rememberSpeechTexture, speechCacheKey } from './speechCache.js';
 
 const _world = new THREE.Vector3();
 
@@ -84,15 +84,9 @@ export class SpeechBubble {
     }
 
     textureFor(text) {
-        const cached = this.textures.get(text);
+        const key = speechCacheKey(text, this.color);
+        const cached = this.textures.get(key);
         if (cached) return cached;
-        const canvas = document.createElement('canvas');
-        canvas.width = 512;
-        canvas.height = 256;
-        paintJaggedSpeech(canvas, text, this.color, { tail: 'bottom' });
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.needsUpdate = true;
-        this.textures.set(text, texture);
-        return texture;
+        return rememberSpeechTexture(this.textures, key, paintSpeechTexture(text, this.color));
     }
 }

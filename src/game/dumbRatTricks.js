@@ -4,16 +4,11 @@ import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../
 import { gameSfx } from '../systems/gameSfx.js';
 import { rollDumbTrick } from './dumbTrickChance.js';
 import { ratNight } from './ratNight.js';
+import { pickDlg } from '../i18n/say.js';
 
 const PINE_LIFE = 10;
 const VANISH_DELAY = 0.42;
 const FLASH_FUSE = 0.32;
-const PINE_LINES = ['You pinned a cone.', 'Blink.', 'Pine cone. Classic.'];
-const FLASH_LINES = ['Light!', 'Look away.', 'Wizard trick.'];
-
-function pick(pool) {
-    return pool[Math.floor(Math.random() * pool.length)];
-}
 
 function fitTemplate(root, height) {
     root.updateMatrixWorld(true);
@@ -157,7 +152,7 @@ export function createDumbRatTricks({ scene, player, catVfx, trees = [], music =
         smokeAt(x, z);
         gameSfx.playTeleport();
         dropCone(x, z);
-        const line = pick(PINE_LINES);
+        const line = pickDlg('dlg.trick.pine', 3);
         later(VANISH_DELAY, () => revealRat(rat, spotNearCat(), line));
     }
 
@@ -188,7 +183,7 @@ export function createDumbRatTricks({ scene, player, catVfx, trees = [], music =
             duration: 0.62,
             popped: false
         });
-        const line = pick(FLASH_LINES);
+        const line = pickDlg('dlg.trick.flash', 3);
         later(FLASH_FUSE, () => {
             if (!rat?.ratContainer || rat.isConsumed) return;
             held.delete(rat);

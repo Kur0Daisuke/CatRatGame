@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { chapters, progress } from './progress.js';
-import { keys, tasks, guideLines } from './lessons.js';
+import { keys, chapterTask, chapterTaskCount, chapterTasks, guideLine, GUIDE_LINES } from './lessons.js';
 import { crumple } from './paper.js';
 import { makeGarden, place } from './garden.js';
 import { POUNCE_ARM_DELAY, QTE_BY_KIND } from '../systems/pounce.js';
@@ -11,6 +11,7 @@ import { gameSfx } from '../systems/gameSfx.js';
 import { dbToMeterFill } from '../systems/catSound.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
 import { createHoldRepeat,navigateDialog,onInputDeviceChange,PAD_BINDS,usingGamepad } from '../core/gamepad.js';
+import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/index.js';
 
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const kinds=['dumb','scout','pouncer'];
@@ -22,16 +23,16 @@ function createMovementGuide(ui,player) {
     panel.hidden=true;
     panel.innerHTML='<div class="move-layout"></div><div class="dodge-sides"></div>';
     const [layout,sides]=panel.children;
-    const directions=['Forward','Left','Back','Right'];
+    const directions=['train.forward','train.left','train.back','train.right'];
     const entries=[];
     function add(parent,index,angle){
         const item=document.createElement('div');
         item.className='move-key';
         item.innerHTML=`<svg aria-hidden="true" viewBox="0 0 64 48" style="transform:rotate(${angle}deg)">
             <path d="M3 16H34V3L61 24L34 45V32H3Z" stroke-linejoin="round" stroke-width="4"/>
-            </svg><kbd></kbd><span>${directions[index]}</span>`;
+            </svg><kbd></kbd><span></span>`;
         parent.append(item);
-        entries.push({item,index,key:item.querySelector('kbd')});
+        entries.push({item,index,key:item.querySelector('kbd'),name:item.querySelector('span')});
     }
     [-90,180,90,0].forEach((angle,index)=>add(layout,index,angle));
     add(sides,1,180);
@@ -41,9 +42,14 @@ function createMovementGuide(ui,player) {
     action.innerHTML='<span></span><kbd></kbd><b>+</b><kbd></kbd><strong></strong>';
     const [verb,first,plus,second,title]=action.children;
     const label=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
+    function paintNames(){
+        for(const {index,name} of entries) label(name,t(directions[index]));
+    }
+    paintNames();
     ui.append(panel,action);
     return {
         hide(){panel.hidden=action.hidden=true;},
+        refresh:paintNames,
         cue(k,id,description,ready=false){
             action.hidden=!id;
             if(!id)return;
@@ -55,9 +61,9 @@ function createMovementGuide(ui,player) {
             const held=id==='run' ? player.shiftHeld||player.touchRun||player.padRun :
                 id==='sneak' ? player.sneakHeld||player.touchSneak||player.padSneak :
                 walk ? player.isMoving : player.heldHas(id);
-            const down=id==='climb' && player.isTreePerched && k.climb==='TREE';
-            label(verb,combo||walk?'Hold':ready?'Press':'Wait');
-            label(first,walk?move:down?'DOWN':k[id]);
+            const down=id==='climb' && player.isTreePerched && k.climb===t('touch.tree');
+            label(verb,combo||walk?t('train.hold'):ready?t('train.press'):t('train.wait'));
+            label(first,walk?move:down?t('touch.down'):k[id]);
             plus.hidden=second.hidden=!combo;
             if(combo)label(second,move);
             label(title,description);
@@ -76,10 +82,10 @@ function createMovementGuide(ui,player) {
             const pressed=[z<0,x<0,z>0,x>0];
             for(const {item,index,key} of entries){
                 if(item.parentElement.hidden)continue;
-                const label=showDirections?k.directions[index]:k.move;
-                if(key.textContent!==label){
-                    key.textContent=label;
-                    key.classList.toggle('wide-bind',label.length>2);
+                const bind=showDirections?k.directions[index]:k.move;
+                if(key.textContent!==bind){
+                    key.textContent=bind;
+                    key.classList.toggle('wide-bind',bind.length>2);
                 }
                 item.classList.toggle('pressed',pressed[index]);
             }
@@ -92,9 +98,9 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
     ui.className='training-ui';
     ui.hidden=true;
     ui.innerHTML=`<aside class="training-paper practice-card" hidden></aside>
-        <button class="practice-button" aria-label="Pause training">Pause</button>
+        <button class="practice-button" data-i18n-aria="train.pauseAria" aria-label="Pause training" data-i18n="train.pause">Pause</button>
         <div class="lesson-target" hidden></div><div class="lesson-hint" hidden></div>
-        <div class="zen-caption" hidden><p class="zen-caption__kicker">A cat from the door</p>
+        <div class="zen-caption" hidden><p class="zen-caption__kicker" data-i18n="zen.captionKicker">A cat from the door</p>
             <p class="zen-caption__line"></p><button type="button" class="zen-caption__skip">Press Space to skip</button></div>
         <div class="pounce-qte-overlay" hidden><div class="pounce-qte">
             <div class="pounce-qte-label"></div>
@@ -103,16 +109,19 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
             <kbd class="pounce-qte-key"></kbd></div></div>
         <div class="settings lesson-window" hidden>
         <section class="settings-panel wood-board" role="dialog" aria-modal="true" aria-labelledby="training-pause-title">
-            <p class="wood-kicker">Take a breather</p>
-            <h2 id="training-pause-title">Training paused</h2>
+            <p class="wood-kicker" data-i18n="menu.takeBreather">Take a breather</p>
+            <h2 id="training-pause-title" data-i18n="train.paused">Training paused</h2>
             <div class="settings-actions">
-                <button class="resume-game wood-btn" data-resume>Resume <span></span></button>
-                <button class="settings-secondary wood-btn wood-btn--ghost" data-again>Restart chapter</button>
-                <button class="settings-secondary wood-btn wood-btn--ghost" data-back>Chapter list</button>
+                <button class="resume-game wood-btn" data-resume><span data-i18n="train.resume">Resume</span> <span></span></button>
+                <button class="settings-secondary wood-btn wood-btn--ghost" data-again data-i18n="train.restart">Restart chapter</button>
+                <button class="settings-secondary wood-btn wood-btn--ghost" data-back data-i18n="train.chapterList">Chapter list</button>
             </div>
-            <p class="settings-help">Completed chapters are saved.</p>
+            <p class="settings-help" data-i18n="train.saved">Completed chapters are saved.</p>
         </section></div>`;
     document.body.append(ui);
+    mountLanguageSettings(ui.querySelector('.settings-panel'), {
+        after: ui.querySelector('#training-pause-title')
+    });
     const movement=createMovementGuide(ui,player);
     const find=s=>ui.querySelector(s);
     const card=find('.practice-card'), target=find('.lesson-target'), hint=find('.lesson-hint'), pause=find('.lesson-window');
@@ -134,22 +143,36 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(name!=='walk') treeClimb.hidePrompt();
         block();
     }
-    function tell(text,seconds=2) {
-        message=text;hold=seconds;
+    let hintKey, hintVars;
+    function tell(key,seconds=2,vars) {
+        hintKey=key;hintVars=vars;message=t(key,vars);hold=seconds;
+    }
+    function refreshHint() {
+        if(hold<=0 || !hintKey) return;
+        const k=keys();
+        const vars=hintKey==='train.holdSneakFirst'?{sneak:k.sneak}:
+            hintKey==='train.runHeld'?{run:k.run}:
+            hintKey==='train.pawPrints'?{move:k.move}:
+            hintKey==='train.missHeadStart'||hintKey==='train.missWatch'?{reason:t(hintVars.reasonKey)}:
+            hintVars;
+        message=t(hintKey,vars);
+        hint.textContent=message;
     }
     function list() {
         card.classList.add('live-notes');
-        card.innerHTML='<div class="practice-kicker">FIELD NOTES &nbsp; / &nbsp; 0'+(chapter+1)+' OF 08</div><h2>'+chapters[chapter][0]+'</h2>'+
-            tasks[chapter].map((t,i)=>'<div data-task="'+i+'">'+t+'</div>').join('')+
+        const paperText=paper?.textContent||'';
+        card.innerHTML='<div class="practice-kicker">'+t('train.kicker',{n:chapter+1})+'</div><h2>'+t('chapter.'+chapter+'.name')+'</h2>'+
+            chapterTasks(chapter).map((task,i)=>'<div data-task="'+i+'">'+task+'</div>').join('')+
             '<p></p><div class="lesson-meter practice-sound" hidden><i></i></div>';
         paper=card.querySelector('p');
+        paper.textContent=paperText;
         card.hidden=false;
         mark();
     }
     function mark() {
         card.querySelectorAll('[data-task]').forEach((b,i)=>{
             b.className=i<step?'complete':i===step?'current':'';
-            b.textContent=(i<step?'✓  ':i===step?'›  ':'□  ')+tasks[chapter][i];
+            b.textContent=(i<step?'✓  ':i===step?'›  ':'□  ')+chapterTask(chapter,i);
         });
     }
     function hideActors() {
@@ -178,7 +201,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         goal=actor.position;
     }
     function say() {
-        const text=guideLines[talk][line];
+        const text=guideLine(talk,line);
         find('.zen-caption__line').textContent=text;
         updateSkipPrompt();
         yard.speech.say(text,5,{meow:true});
@@ -198,7 +221,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
     }
     function updateSkipPrompt() {
         const controls=keys();
-        const label=usingGamepad()?'Press '+controls.skill+' to skip':controls.skill==='TAP'?'Tap to skip':'Press Space to skip';
+        const label=usingGamepad()?t('train.skipPad',{key:controls.skill}):controls.skill===t('touch.tap')?t('train.skipTap'):t('train.skipSpace');
         if(skipButton.textContent!==label)skipButton.textContent=label;
     }
     function skipDialogue() {
@@ -212,6 +235,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         chapter=i;step=0;misses=0;hold=0;idle=0;
         finishing=false;
         treeClimb.trees=[];
+        paper=null;
         list();
         if(i===4) intro('dumb');
         else if(i===6) intro('dog');
@@ -250,10 +274,10 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         finishing=true;
         mode('passed');
         player.endPounce();
-        step=tasks[chapter].length;mark();
+        step=chapterTaskCount(chapter);mark();
         progress.pass(chapter);
         card.classList.remove('live-notes');
-        paper.textContent='Chapter complete!';
+        paper.textContent=t('train.complete');
         gameSfx.tutorialSound('success');
         await new Promise(resolve=>setTimeout(resolve,650));
         await crumple(card,true);
@@ -262,7 +286,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
     }
     function advance() {
         step++;mark();idle=0;misses=0;
-        if(step>=tasks[chapter].length) void pass();
+        if(step>=chapterTaskCount(chapter)) void pass();
         else gameSfx.tutorialSound('success');
     }
     function leave(graduate=false) {
@@ -289,7 +313,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         active=true;chapter=i;replay=i<progress.done;gameTime=0;ui.hidden=false;
         pause.hidden=card.hidden=true;
         mode('loading');
-        hint.hidden=false;hint.textContent='Growing the training garden…';
+        hint.hidden=false;hint.textContent=t('train.growing');
         try {
             await prepare();
             yard.align();
@@ -333,14 +357,14 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
             qte.hinted=true;
             gameSfx.tutorialSound('hint');
         }
-        const count=chapter===3?'  ·  '+Math.round(qte.speed/QTE_BY_KIND[kind].speed*100)+'% speed':
+        const count=chapter===3?'  ·  '+t('train.speed',{n:Math.round(qte.speed/QTE_BY_KIND[kind].speed*100)}):
             qte.count>1?'  ·  '+qte.round+' / '+qte.count:'';
-        const text=(preview?'Watch the green zone':hit?(key==='TAP'?'Tap now':'Press now'):'Wait for green')+count;
+        const text=(preview?t('train.watchGreen'):hit?(key===t('touch.tap')?t('train.tapNow'):t('train.pressNow')):t('train.waitGreen'))+count;
         if(skillLabel.textContent!==text)skillLabel.textContent=text;
         if(skillKey.textContent!==key)skillKey.textContent=key;
         skillKey.classList.toggle('spacebar',key==='SPACE');
-        skillKey.hidden=key==='TAP';
-        paper.textContent=preview?'The striped area is your target.':key==='TAP'?'Tap once when the button lights up.':'Press once when the button lights up.';
+        skillKey.hidden=key===t('touch.tap');
+        paper.textContent=preview?t('train.striped'):key===t('touch.tap')?t('train.tapLight'):t('train.pressLight');
     }
     function checkTick(dt) {
         const frozen=chapter===3&&step===0&&time<2.1;
@@ -354,9 +378,9 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
             stepSkillQteMarker(qte,qte,dt);
             if(qte.demo && isSkillQteMarkerInZone(qte)) {
                 qte.demo=false; qte.hold=1; qte.wait=.35;
-                tell('Right there! Now try it yourself.',1.35);
+                tell('train.rightThere',1.35);
             }
-            if(skillQteTimedOut(qte)) return miss('Too late');
+            if(skillQteTimedOut(qte)) return miss('train.tooLate');
         }
         showCheck();
     }
@@ -369,7 +393,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         mode('miss');
         const escape=chapter===7||chapter===4||(chapter===3&&step===2);
         retry=escape?3:1.3;
-        tell(reason+(escape?'! The rat gets a 3-second head start.':'! Watch the moving marker.'),retry);
+        tell(escape?'train.missHeadStart':'train.missWatch',retry,{reasonKey:reason,reason:t(reason)});
         if(escape) motion={from:actor.position.clone(),x:actor.position.x+3,z:actor.position.z-3};
     }
     function skill() {
@@ -378,7 +402,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(state!=='qte'||qte.wait>0||qte.demo) return;
         if(!isSkillQteMarkerInZone(qte)) {
             const early=qte.qteDirection>0?qte.qteMarker<qte.qteZoneStart:qte.qteMarker>qte.qteZoneStart;
-            return miss(early?'Too early':'Too late');
+            return miss(early?'train.tooEarly':'train.tooLate');
         }
         if(qte.round<qte.count){
             gameSfx.tutorialSound('success');
@@ -395,7 +419,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
     function pounceNow() {
         if(state!=='walk'||!pause.hidden||![2,4,7].includes(chapter))return;
         if(!aim||charge<POUNCE_ARM_DELAY) {
-            tell(aim?'Wait for the bar to fill.':'Move closer and face the rat.');
+            tell(aim?'train.waitFill':'train.moveCloser');
             return;
         }
         player.beginLeap(pounce.landingSpot({ratContainer:actor}));
@@ -419,23 +443,23 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(isDog) gameSfx.dogCue('alarm',actor.position);
     }
     function dash(k) {
-        const t=time-motion.delay;
-        if(t<0) {
-            indicator(actor.position,'!',true,t>=-motion.shake);
-            const action=k.directions ? 'Hold '+k.directions[1]+' for left or '+k.directions[3]+' for right.' :
-                'Push the left stick left or right.';
-            paper.textContent=t < -motion.shake?'Get ready. Choose one side when the ! shakes.':'Dodge now! '+action;
+        const elapsed=time-motion.delay;
+        if(elapsed<0) {
+            indicator(actor.position,'!',true,elapsed>=-motion.shake);
+            const action=k.directions ? t('train.dodgeKeys',{left:k.directions[1],right:k.directions[3]}) :
+                t('train.dodgeStick');
+            paper.textContent=elapsed < -motion.shake?t('train.getReady'):t('train.dodgeNow',{action});
             return;
         }
         target.hidden=true;
-        const u=Math.min(1,t/motion.duration);
+        const u=Math.min(1,elapsed/motion.duration);
         actor.position.lerpVectors(motion.from,motion.to,u);
         applyTerrainPose(actor,motion.heading);
         actor.position.y+=Math.sin(u*Math.PI)*(kind==='dog' ? .16 : .55);
         if(u<1) return;
         if(dist(pos,motion.to)<1.1) {
             failedAttempt();
-            tell('Move left or right when the mark shakes.',2.6);
+            tell('train.shakeMove',2.6);
             resetPlayer();
             place(actor,0,kind==='dog'?-2:0);
             startDash(kind==='dog');
@@ -443,13 +467,13 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         }
         if(chapter===6) {
             advance();mode('grab');
-            paper.textContent='Practice grab. Use the timing bar to break free.';
-            tell('Good dodge! Now practice escaping a grab.',1.8);
+            paper.textContent=t('train.practiceGrab');
+            tell('train.goodDodgeGrab',1.8);
             motion=attackPath();
         } else {
             if(chapter===4) advance();
             warning='';motion=null;
-            tell('Good dodge! Turn towards the rat and pounce.',2);
+            tell('train.goodDodgePounce',2);
         }
     }
     const meter=document.createElement('div'), ink=document.createElement('i');
@@ -465,7 +489,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         const sx=screen.z>1?-Math.sign(screen.x||1):screen.x;
         target.style.left=T.MathUtils.clamp((sx+1)*50,14,86)+'%';
         target.style.top=T.MathUtils.clamp((1-screen.y)*50,30,80)+'%';
-        const label=off?(sx<0?'← Turn left':'Turn right →'):text;
+        const label=off?(sx<0?t('train.turnLeft'):t('train.turnRight')):text;
         if(targetText.data!==label)targetText.data=label;
         meter.hidden=off||fill===null;
         if(!meter.hidden)ink.style.width=100*fill+'%';
@@ -475,7 +499,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(warning==='windup') return dash(k);
         if(warning==='fake'&&d<3.8) {
             warning='sidestep';time=0;
-            tell('A fake-out! Follow the rat to its new spot.');
+            tell('train.fakeOut');
         }
         if(warning==='sidestep'){
             place(actor,2.35*T.MathUtils.smoothstep(time,0,.55),0,Math.PI/2);
@@ -497,16 +521,16 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
                 scoutAlarm=true;
                 failedAttempt();
                 resetPlayer();mode('walk');
-                tell('The scout called the dog. Face it before you get close.',2.8);
+                tell('train.scoutDog',2.8);
                 return;
             }
-            indicator(actor.position,ready?'Catch now':'Whistle! '+(limit-time).toFixed(1),false,true,charge/POUNCE_ARM_DELAY);
+            indicator(actor.position,ready?t('train.catchNow'):t('train.whistle',{s:(limit-time).toFixed(1)}),false,true,charge/POUNCE_ARM_DELAY);
             target.classList.add('whistle');
         } else {
-            indicator(actor.position,ready?'Ready':aim?'Hold aim':kind,false,false,aim?charge/POUNCE_ARM_DELAY:null);
+            indicator(actor.position,ready?t('train.ready'):aim?t('train.holdAim'):t('train.kind.'+kind),false,false,aim?charge/POUNCE_ARM_DELAY:null);
         }
-        paper.textContent=ready?'Pounce before the rat escapes.':aim?'Stay still. Let the bar fill.':
-            d<.1?'Take a step back.':d<2.85?'Turn the camera to face the rat.':'Hold '+k.sneak+' and move towards the rat.';
+        paper.textContent=ready?t('train.pounceEscape'):aim?t('train.stayStill'):
+            d<.1?t('train.stepBack'):d<2.85?t('train.faceRat'):t('train.sneakToward',{sneak:k.sneak});
     }
     function walk(dt,k) {
         player.update(dt,[yard.bush],yaw,[],[yard.tree],yard.rocks,[]);
@@ -524,30 +548,30 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         const sound=find('.practice-sound');
         sound.hidden=chapter!==1;
         if(chapter===0) {
-            const forward=k.directions?'Hold '+k.directions[0]+' to walk forward. Release it to stop.':'Push the left stick up to walk. Let go to stop.';
-            paper.textContent=[k.look+' to look around.',forward,'Turn to face the next ring. Walk into it.'][step];
+            const forward=k.directions?t('train.walkForward',{key:k.directions[0]}):t('train.walkStick');
+            paper.textContent=[t('train.lookAround',{look:k.look}),forward,t('train.nextRing')][step];
             if(step===0&&turned>.28)advance();
             if(step>0&&dist(pos,goal)<.95) {
                 advance();
                 if(!finishing) goal.set(3,0,-1);
             }
             // The paw trail and ring already mark the destination.
-            if(step>0)indicator(goal,'Ring');
+            if(step>0)indicator(goal,t('train.ring'));
         } else if(chapter===1) {
             const fill=dbToMeterFill(player.soundDecibel||0);
             sound.firstChild.style.width=(100*fill)+'%';
             sound.firstChild.style.background=fill>.48?'#b4482a':'#527448';
-            paper.textContent=step===0?'Hold both controls together. Watch the noise meter.':'Keep '+k.sneak+' held while you move toward the rat.';
+            paper.textContent=step===0?t('train.bothControls'):t('train.keepSneak',{sneak:k.sneak});
             const d=dist(pos,goal);
             if(!step&&player.isRunning&&d<3.9) {
                 mode('bolt');
-                tell('Too loud! The rat heard you. Now try sneaking.',3);
+                tell('train.tooLoud',3);
             } else if(step&&player.isSneaking&&d<2.7) advance();
             else if(d<3&&!player.isSneaking&&player.isMoving){
                 failedAttempt();resetPlayer();mode('walk');
-                tell(step?'Hold '+k.sneak+' before moving.':'Run with '+k.run+' held down.');
+                tell(step?'train.holdSneakFirst':'train.runHeld',2,step?{sneak:k.sneak}:{run:k.run});
             }
-            indicator(goal,step?'Quietly…':'Run here');
+            indicator(goal,step?t('train.quietly'):t('train.runHere'));
         } else if(chapter===5) {
             if(!step) {
                 const pursuer=actor.position;
@@ -555,14 +579,14 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
                 applyTerrainPose(actor,Math.atan2(pos.x-pursuer.x,pos.z-pursuer.z));
                 if(player.bushCoverActive){
                     advance();goal=yard.tree;treeClimb.trees=[yard.tree];
-                    tell('Lost him! Now try higher ground.');
+                    tell('train.lostHim');
                 }
             } else if(step===1){
                 actor.rotation.y+=dt*2;
                 if(player.isTreePerched) advance();
             } else if(!treeClimb.isActive()) return advance();
-            paper.textContent=['Hide in the bush to lose the rat.','Get close to the trunk to climb.','Climb back down to finish.'][step];
-            if(!treeClimb.isActive() && (!step||treeClimb.promptEl.hidden))indicator(goal,step?'Tree':'Bush');
+            paper.textContent=[t('train.hideBush'),t('train.climbTrunk'),t('train.climbDownFinish')][step];
+            if(!treeClimb.isActive() && (!step||treeClimb.promptEl.hidden))indicator(goal,step?t('train.tree'):t('train.bush'));
             else target.hidden=true;
         } else if(chapter===6) dash(k);
         else {
@@ -571,29 +595,29 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
                 const patrol=yard.actors.dog;
                 place(patrol,Math.sin(gameTime*.65)*6,-3+Math.cos(gameTime*.65)*.7,Math.cos(gameTime*.65)>0?1.57:-1.57);
                 if(dist(pos,patrol.position)<1.3&&state==='walk') {
-                    failedAttempt();exercise();tell('Stay clear of the patrol. Try again.',2);
+                    failedAttempt();exercise();tell('train.patrol',2);
                 }
             }
         }
         if(idle>8&&state==='walk'&&goal&&dist(pos,goal)>2.8){
             const angle=Math.atan2(pos.x-goal.x,pos.z-goal.z);
             yaw+=Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw))*Math.min(1,dt*2);
-            if(idle>10) {tell('Follow the paw prints with '+k.move+'.');idle=0;}
+            if(idle>10) {tell('train.pawPrints',2,{move:k.move});idle=0;}
         }
         if(state==='walk'){
             const dodging=warning==='windup';
             movement.update(k,chapter===0,dodging,dodging && time>=motion.delay-motion.shake);
             if(dodging)movement.cue(k,null);
-            else if(chapter===1)movement.cue(k,step?'sneak':'run',step?'Sneak':'Run');
+            else if(chapter===1)movement.cue(k,step?'sneak':'run',step?t('train.sneak'):t('train.run'));
             else if([2,4,7].includes(chapter)){
-                if(aim)movement.cue(k,'pounce','Pounce',charge>=POUNCE_ARM_DELAY);
+                if(aim)movement.cue(k,'pounce',t('train.pounce'),charge>=POUNCE_ARM_DELAY);
                 else if(dist(pos,actor.position)<2.85)movement.cue(k,null);
-                else movement.cue(k,'sneak','Sneak closer');
+                else movement.cue(k,'sneak',t('train.sneakCloser'));
             } else if(chapter===5){
                 const perched=treeClimb.state==='perched';
-                if(perched||!treeClimb.promptEl.hidden)movement.cue(k,'climb',perched?'Climb down':'Climb up',true);
+                if(perched||!treeClimb.promptEl.hidden)movement.cue(k,'climb',perched?t('train.climbDown'):t('train.climbUp'),true);
                 else if(treeClimb.isActive())movement.cue(k,null);
-                else movement.cue(k,'move',step?'Approach tree':'Hide in bush');
+                else movement.cue(k,'move',step?t('train.approachTree'):t('train.hideInBush'));
             } else movement.cue(k,null);
         }
         yard.mark(state==='walk'&&warning!=='windup'?goal:null,pos,chapter===0||chapter===5||idle>5);
@@ -651,7 +675,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(state==='talk') {
             updateSkipPrompt();
             if(time>5){
-                if(++line<guideLines[talk].length)say();
+                if(++line<GUIDE_LINES)say();
                 else skipDialogue();
             }
         } else if(state==='walk')walk(dt,keys());
@@ -673,7 +697,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
             if(retry===3) {
                 const u=T.MathUtils.smoothstep(time,0,.6);
                 place(actor,T.MathUtils.lerp(motion.from.x,motion.x,u),T.MathUtils.lerp(motion.from.z,motion.z,u),2);
-                paper.textContent='Escaped! '+Math.max(0,3-time).toFixed(1)+' s until you can retry.';
+                paper.textContent=t('train.escaped',{s:Math.max(0,3-time).toFixed(1)});
             }
             if(time>=retry) {
                 if(chapter===7||chapter===4) exercise();
@@ -723,12 +747,62 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(active && !document.pointerLockElement && pause.hidden && state==='walk')togglePause();
     });
     function refreshPauseLabels(){
+        applyI18n(ui);
+        movement.refresh();
         const touch=document.body.classList.contains('touch-ui');
         const key=usingGamepad()?PAD_BINDS.pause:touch?'':'Esc';
-        find('.practice-button').textContent=key?key+'  Ⅱ':'Pause';
-        find('[data-resume] span').textContent=usingGamepad()?PAD_BINDS.back:touch?'':'ESC ↗';
+        find('.practice-button').textContent=key?key+'  Ⅱ':t('train.pause');
+        find('[data-resume] span:last-child').textContent=usingGamepad()?PAD_BINDS.back:touch?'':'ESC ↗';
+        if(state==='talk') updateSkipPrompt();
+    }
+    function refreshLanguage(){
+        refreshPauseLabels();
+        if(!active) return;
+        if(state==='loading') hint.textContent=t('train.growing');
+        if(chapter!=null) {
+            const hidden=card.hidden;
+            list();
+            card.hidden=hidden;
+        }
+        if(state==='talk' && talk!=null) {
+            const text=guideLine(talk,line);
+            find('.zen-caption__line').textContent=text;
+            yard?.speech.say(text,5,{meow:true});
+        }
+        refreshPaper();
+        refreshHint();
+    }
+    function refreshPaper(){
+        if(!paper || card.hidden) return;
+        const k=keys();
+        if((state==='qte'||state==='miss') && qte) {
+            if(state==='miss' && retry===3) paper.textContent=t('train.escaped',{s:Math.max(0,3-time).toFixed(1)});
+            else showCheck();
+            return;
+        }
+        if(state==='grab') { paper.textContent=t('train.practiceGrab'); return; }
+        if(state==='passed') { paper.textContent=t('train.complete'); return; }
+        if(state!=='walk') return;
+        if(chapter===0){
+            const forward=k.directions?t('train.walkForward',{key:k.directions[0]}):t('train.walkStick');
+            paper.textContent=[t('train.lookAround',{look:k.look}),forward,t('train.nextRing')][step];
+        } else if(chapter===1){
+            paper.textContent=step===0?t('train.bothControls'):t('train.keepSneak',{sneak:k.sneak});
+        } else if(chapter===5){
+            paper.textContent=[t('train.hideBush'),t('train.climbTrunk'),t('train.climbDownFinish')][step];
+        } else if((chapter===6 || warning==='windup') && motion){
+            const elapsed=time-motion.delay;
+            const action=k.directions ? t('train.dodgeKeys',{left:k.directions[1],right:k.directions[3]}) : t('train.dodgeStick');
+            paper.textContent=elapsed < -motion.shake?t('train.getReady'):t('train.dodgeNow',{action});
+        } else if(actor){
+            const d=dist(pos,actor.position);
+            const ready=charge>=POUNCE_ARM_DELAY;
+            paper.textContent=ready?t('train.pounceEscape'):aim?t('train.stayStill'):
+                d<.1?t('train.stepBack'):d<2.85?t('train.faceRat'):t('train.sneakToward',{sneak:k.sneak});
+        }
     }
     onInputDeviceChange(refreshPauseLabels);
+    onLanguageChange(refreshLanguage);
     refreshPauseLabels();
     find('.practice-button').onclick=togglePause;
     find('[data-back]').onclick=()=>leave();

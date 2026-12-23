@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js';
+
 const STORAGE_KEY = 'catrat-keybinds';
 
 export const KEY_ACTIONS = [
@@ -104,12 +106,25 @@ export function bindLabel(code) {
 }
 
 export function actionLabel(actionId) {
-    return KEY_ACTIONS.find((action) => action.id === actionId)?.label || actionId;
+    return t('controls.' + actionId) || KEY_ACTIONS.find((action) => action.id === actionId)?.label || actionId;
+}
+
+export function groupLabel(group) {
+    if (group === 'Movement') return t('controls.movement');
+    if (group === 'Actions') return t('controls.actions');
+    return group;
 }
 
 export function controlsBlurb() {
     const key = (id) => bindLabel(getBind(id));
-    return `${key('moveForward')} ${key('moveLeft')} ${key('moveBack')} ${key('moveRight')} move · ${key('run')} run · ${key('sneak')} sneak · ${key('pounce')} pounce · ${key('climb')} tree · ${key('skill')} skill check · ESC pause`;
+    return t('controls.blurb', {
+        keys: `${key('moveForward')} ${key('moveLeft')} ${key('moveBack')} ${key('moveRight')}`,
+        run: key('run'),
+        sneak: key('sneak'),
+        pounce: key('pounce'),
+        climb: key('climb'),
+        skill: key('skill')
+    });
 }
 
 /**
@@ -124,8 +139,8 @@ export function assignBind(actionId, code) {
     if (owner) {
         binds[owner.id] = previous && previous !== code ? previous : '';
         note = previous && previous !== code
-            ? `Swapped with ${owner.label}.`
-            : `${owner.label} is unbound.`;
+            ? t('controls.swapped', { action: actionLabel(owner.id) })
+            : t('controls.ownerUnbound', { action: actionLabel(owner.id) });
     }
     save();
     notify();

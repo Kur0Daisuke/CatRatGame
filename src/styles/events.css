@@ -1,0 +1,21 @@
+.yard-event,.yard-marker {
+    position:fixed;left:50%;z-index:16;transform:translateX(-50%);
+    background:repeating-linear-gradient(90deg,#ffdcad0a 0 1px,transparent 1px 7px),
+        linear-gradient(155deg,#422b1b,#140e0b);
+    clip-path:polygon(4% 0,100% 0,97% 90%,74% 100%,51% 94%,0 100%);
+    padding:9px 22px 13px;color:#ffdb83;pointer-events:none;
+    font:600 clamp(13px,1.4vw,18px) Oswald,sans-serif;letter-spacing:.06em;
+    text-align:center;text-transform:uppercase;white-space:pre;
+}
+.yard-event {top:4%}
+.yard-marker {bottom:18%;color:#fff0cb}
+body.in-cellar .yard-marker {top:12%;bottom:auto;font-size:13px}
+body.in-cellar :is(.hunt-inputs,.hud-top,.hud-bars),
+body:not([data-phase="playing"]) :is(.yard-event,.yard-marker),
+body.settings-open :is(.yard-event,.yard-marker),
+body:has(.hunt-end-overlay:not([hidden])) :is(.yard-event,.yard-marker) {display:none}
+@media(max-width:840px),(max-height:520px){
+    .yard-event,.yard-marker {font-size:11px;padding:6px 13px 8px}
+    body:not(.in-cellar) .yard-event {top:17%}
+    body.in-cellar .yard-marker {top:14%;font-size:10px}
+}

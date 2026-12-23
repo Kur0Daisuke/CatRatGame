@@ -3,6 +3,7 @@ import { sampleTerrainHeight } from '../core/collision.js';
 import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import { createSoftPointsMaterial, getSoftParticleTexture } from './softParticleTexture.js';
+import { pickDlg } from '../i18n/say.js';
 
 const MAX_FLIES = 120;
 const MAX_LAMPS = 10;
@@ -11,14 +12,7 @@ const FAIRY_NEAR = 6.5;
 const TALK_CHANCE = 0.34;
 const TALK_COOLDOWN = 20;
 
-const FIREFLY_LINES = [
-    'Watch where u going cat',
-    'Why are you still awake.',
-    'Some of us are trying to glow in peace.',
-    'The dog is out there. Walk softer.',
-    'Rats are asleep. You could be too.',
-    'Hey. Tail. Watch the tail.'
-];
+const FIREFLY_COUNT = 6;
 
 function pushFly(flies, x, z, orbit, yLift) {
     if (flies.length >= MAX_FLIES) return;
@@ -84,10 +78,6 @@ function nearestRat(cat, rats) {
         }
     }
     return best ? { rat: best, dist: bestDist } : null;
-}
-
-function pick(pool) {
-    return pool[Math.floor(Math.random() * pool.length)];
 }
 
 export function createFireflies({ scene, puddles = [], trees = [] }) {
@@ -450,7 +440,7 @@ export function createFireflies({ scene, puddles = [], trees = [] }) {
                     talkingIndex = i;
                     talkCooldown = TALK_COOLDOWN;
                     speakerAnchor.position.set(fly.drawX, fly.drawY + 0.15, fly.drawZ);
-                    speech.say(pick(FIREFLY_LINES), 2.6, { meow: false });
+                    speech.say(pickDlg('dlg.firefly', FIREFLY_COUNT), 2.6, { meow: false });
                 } else {
                     talkCooldown = 4.5;
                 }

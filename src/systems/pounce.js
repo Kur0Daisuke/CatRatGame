@@ -16,6 +16,7 @@ import {
     stepSkillQteMarker
 } from './skillQteRound.js';
 import { qteSkill } from './qteDifficulty.js';
+import { t } from '../i18n/index.js';
 
 const POUNCE_RANGE = 2.85;
 export const POUNCE_ARM_DELAY = 0.78;
@@ -32,6 +33,7 @@ const BUSH_POUNCE_CHARGE_MAX_MUL = 1.9;
  * These are the Sharp values; qteSkill starts new players on Gentle and ranks up from there.
  */
 export const QTE_BY_KIND = {
+    golden: { speed: 1.04, zoneWidth: 0.16, rounds: 5, speedJitter: 0.1 },
     dumb: { speed: 0.72, zoneWidth: 0.2, rounds: 1, speedJitter: 0.06 },
     scout: { speed: 1.05, zoneWidth: 0.14, rounds: 2, speedJitter: 0.08 },
     pouncer: { speed: 0.9, zoneWidth: 0.15, rounds: 3, speedJitter: 0.08 }
@@ -112,7 +114,7 @@ export class PounceSystem {
         this.scoreEl = document.createElement('div');
         this.scoreEl.className = 'pounce-score hud-stat--goal';
         this.scoreEl.textContent = `0/${RATS_TO_WIN}`;
-        this.scoreEl.setAttribute('aria-label', `Rats 0 of ${RATS_TO_WIN}`);
+        this.scoreEl.setAttribute('aria-label', t('hud.rats', { caught: 0, n: RATS_TO_WIN }));
         document.body.appendChild(this.scoreEl);
 
         this.promptEl = document.createElement('div');
@@ -127,7 +129,7 @@ export class PounceSystem {
         const skillKey = this.skillKeyLabel();
         this.overlayEl.innerHTML = `
             <div class="pounce-qte">
-                <div class="pounce-qte-label">Press <kbd class="pounce-qte-key">${skillKey}</kbd> in the zone</div>
+                <div class="pounce-qte-label">${t('qte.press', { key: skillKey })}</div>
                 <div class="pounce-qte-track">
                     <div class="pounce-qte-zone"></div>
                     <div class="pounce-qte-marker"></div>
@@ -148,7 +150,7 @@ export class PounceSystem {
     }
 
     requestPounce() {
-        if (this.player.controlsBlocked || this.isActive()) return;
+        if (this.player.underground || this.player.controlsBlocked || this.isActive()) return;
         this.tryStart();
     }
 
@@ -176,7 +178,7 @@ export class PounceSystem {
     }
 
     buildQteConfig(rat) {
-        const base = QTE_BY_KIND[rat?.kind] || QTE_BY_KIND.dumb;
+        const base = QTE_BY_KIND[rat?.golden ? 'golden' : rat?.kind] || QTE_BY_KIND.dumb;
         const speedMul = 1 + (Math.random() * 2 - 1) * base.speedJitter;
         return qteSkill.scale({
             speed: base.speed * speedMul,
@@ -321,9 +323,10 @@ export class PounceSystem {
         if (this.state === 'consuming') {
             rat.stayPinned?.();
             if (!rat.updateConsume(delta)) return;
+            const golden = rat.golden;
             this.finishConsume(rat);
             if (this.state !== 'consuming') return; // Final catch already opened results.
-            this.showToast('Caught! +1', 'success');
+            this.showToast(golden ? 'Gold! 2× speed + shield' : 'Caught! +1', 'success');
             this.returnToIdle(true);
         }
     }
@@ -353,8 +356,9 @@ export class PounceSystem {
             centerZone: this.qteRound === 1
         });
         if (this.qteLabelEl) {
-            this.qteLabelEl.innerHTML =
-                `press <kbd class="pounce-qte-key">${this.skillKeyLabel()}</kbd> in the zone`;
+            this.qteLabelEl.innerHTML = this.targetRat?.golden
+                ? t('qte.gold', { round: this.qteRound, key: this.skillKeyLabel() })
+                : t('qte.press', { key: this.skillKeyLabel() });
         }
         this.applyQteVisuals();
     }
@@ -397,7 +401,7 @@ export class PounceSystem {
                 return;
             }
             qteSkill.record(true);
-            if (rat.kind === 'dumb') {
+            if (rat.kind === 'dumb' && !rat.golden) {
                 const trick = this.dumbTricks?.tryCounter(rat, this.catches);
                 if (trick) {
                     this.resolved = true;
@@ -450,6 +454,7 @@ export class PounceSystem {
         rat.dispose();
         this.onRatCaught?.({
             kind,
+            golden: !!rat.golden,
             bush: strike.bush === true,
             speed: strike.speed === true || (this.player.speedBoostMul || 1) > 1.01,
             warning: strike.warning === true,
@@ -473,11 +478,11 @@ export class PounceSystem {
     syncScoreLabel() {
         if (this.scoreMode === 'zen') {
             this.scoreEl.textContent = String(this.score);
-            this.scoreEl.setAttribute('aria-label', `Marks ${this.score}`);
+            this.scoreEl.setAttribute('aria-label', t('board.marks', { n: this.score }));
             return;
         }
         this.scoreEl.textContent = `${this.score}/${RATS_TO_WIN}`;
-        this.scoreEl.setAttribute('aria-label', `Rats ${this.score} of ${RATS_TO_WIN}`);
+        this.scoreEl.setAttribute('aria-label', t('hud.rats', { caught: this.score, n: RATS_TO_WIN }));
     }
 
     updatePounceCamera(delta, rat) {

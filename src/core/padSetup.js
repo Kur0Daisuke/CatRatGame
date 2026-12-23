@@ -1,4 +1,5 @@
 import { buttonDown, controllerLabels, detectIcons, iconFamilies } from './controllerInput.js';
+import { onLanguageChange, t } from '../i18n/index.js';
 
 // Icon preferences are independent of the gameplay bindings.
 const iconSelectors = new Set();
@@ -15,9 +16,14 @@ function refreshIcons() {
     const icons = controllerLabels(family,null);
     for (const el of iconSelectors) {
         el.disabled = !device;
-        el.querySelector('strong').textContent = !device ? 'Connect a controller' :
-            choice === 'auto' ? 'Auto · ' + iconFamilies[family] : iconFamilies[choice];
-        el.querySelector('b').textContent = device ? [icons.skill,icons.back,icons.pounce,icons.climb].join(' ') : '';
+        const label = el.querySelector('span');
+        const status = el.querySelector('strong');
+        const keys = el.querySelector('b');
+        if (!label || !status || !keys) continue;
+        label.textContent = t('pad.icons');
+        status.textContent = !device ? t('pad.connect') :
+            choice === 'auto' ? t('pad.auto', { name: iconFamilies[family] }) : iconFamilies[choice];
+        keys.textContent = device ? [icons.skill,icons.back,icons.pounce,icons.climb].join(' ') : '';
     }
 }
 
@@ -45,7 +51,7 @@ function addIconSelector(parent) {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'pad-icons';
-    el.innerHTML = '<span>Button icons</span><strong aria-live="polite"></strong><b aria-hidden="true"></b>';
+    el.innerHTML = '<span>' + t('pad.icons') + '</span><strong aria-live="polite"></strong><b aria-hidden="true"></b>';
     el.onclick = () => cycleIcons(1);
     el.onkeydown = e => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -58,9 +64,9 @@ function addIconSelector(parent) {
 }
 
 const steps = [
-    ['up', 'Press Up'], ['down', 'Press Down'], ['left', 'Press Left'], ['right', 'Press Right'],
-    ['a', 'Confirm / skill check'], ['b', 'Back'], ['start', 'Pause / resume'],
-    ['x', 'Pounce'], ['y', 'Climb'], ['rt', 'Run'], ['lt', 'Sneak']
+    ['up', 'pad.up'], ['down', 'pad.down'], ['left', 'pad.left'], ['right', 'pad.right'],
+    ['a', 'pad.confirm'], ['b', 'pad.back'], ['start', 'pad.pause'],
+    ['x', 'pad.pounce'], ['y', 'pad.climb'], ['rt', 'pad.run'], ['lt', 'pad.sneak']
 ];
 const profiles = new Map();
 const key = id => 'catrat-pad-v1-' + id;
@@ -122,8 +128,8 @@ export function captureSetup(pad) {
     const prompt = s.dialog.querySelector('h2');
     const note = s.dialog.querySelector('p');
     if (!pad) {
-        prompt.textContent = 'Connect a controller';
-        note.textContent = 'Press a button to wake it up.';
+        prompt.textContent = t('pad.connect');
+        note.textContent = t('pad.wake');
         return true;
     }
     if (s.id !== pad.id) {
@@ -142,11 +148,10 @@ export function captureSetup(pad) {
         return true;
     }
     const [name, label] = steps[s.step];
-    const title = (s.step+1) + ' / ' + steps.length + '   ' + label;
+    const title = (s.step+1) + ' / ' + steps.length + '   ' + t(label);
     if (prompt.textContent !== title) {
         prompt.textContent = title;
-        note.textContent = s.step < 4 ? 'Use the D-pad or left stick. Release between directions.' :
-            'Press the button you want to use for this action.';
+        note.textContent = s.step < 4 ? t('pad.useStick') : t('pad.pressButton');
     }
     const button = pad.buttons.findIndex((_,i)=>buttonDown(pad,i));
     const axis = pad.axes.findIndex((v,i)=>Math.abs(v-s.rest[i])>.55);
@@ -158,7 +163,7 @@ export function captureSetup(pad) {
     s.waiting = true;
     const binding = button >= 0 ? {button} : {axis,value:pad.axes[axis],rest:s.rest[axis]};
     if (Object.values(s.profile).some(b=>matchesControl(pad,b))) {
-        note.textContent = 'Already assigned. Choose a different control.';
+        note.textContent = t('pad.assigned');
         return true;
     }
     s.profile[name] = binding;
@@ -172,13 +177,13 @@ export function captureSetup(pad) {
 export function mountControllerSetup(pane) {
     const host = document.createElement('div');
     host.className = 'pad-setup';
-    host.innerHTML = `<button type="button" class="wood-btn">Set up controller</button>
-        <button type="button" class="wood-btn wood-btn--ghost">Reset controller</button>`;
+    host.innerHTML = `<button type="button" class="wood-btn">${t('pad.setup')}</button>
+        <button type="button" class="wood-btn wood-btn--ghost">${t('pad.reset')}</button>`;
     pane.prepend(host);
     addIconSelector(pane);
     const dialog = document.createElement('dialog');
     dialog.className = 'wood-board controller-wizard';
-    dialog.innerHTML = '<div class="wood-kicker">Controller setup</div><h2 aria-live="polite">Release all controls</h2><p></p><button type="button" class="wood-btn">Cancel</button>';
+    dialog.innerHTML = '<div class="wood-kicker">' + t('pad.kicker') + '</div><h2 aria-live="polite">' + t('pad.release') + '</h2><p></p><button type="button" class="wood-btn">' + t('pad.cancel') + '</button>';
     document.body.append(dialog);
     host.firstElementChild.onclick = () => startSetup(dialog);
     host.lastElementChild.onclick = () => startSetup(dialog,true);
@@ -186,4 +191,11 @@ export function mountControllerSetup(pane) {
     addIconSelector(dialog);
     dialog.addEventListener('cancel', e => {e.preventDefault();finish();});
     dialog.addEventListener('keydown', e => e.stopPropagation());
+    onLanguageChange(() => {
+        host.firstElementChild.textContent = t('pad.setup');
+        host.lastElementChild.textContent = t('pad.reset');
+        dialog.querySelector('.wood-kicker').textContent = t('pad.kicker');
+        dialog.querySelector('.wood-btn').textContent = t('pad.cancel');
+        refreshIcons();
+    });
 }

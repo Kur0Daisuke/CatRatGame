@@ -5,6 +5,7 @@ import {
     isCouncilThreatenedByCat,
     scatterCouncilMembers
 } from './ratCouncilResponse.js';
+import { dlg, pickDlg } from '../i18n/say.js';
 export const RAT_KIND_DEBUG_COLOR = {
     dumb: 0x44dd88,
     scout: 0x5599ff,
@@ -21,45 +22,9 @@ const LINE_INTERVAL_MIN = 2.2;
 const LINE_INTERVAL_MAX = 3.8;
 
 const CHAT = {
-    dumb: {
-        general: [
-            'Found a crumb!',
-            'Is that rain?',
-            'My whiskers are tingling…',
-            'Nice patch of dirt.',
-            'Did you see the big dog?',
-            'Anyone seen the cat? …anyone?'
-        ],
-        pair_dumb: ['Share the crumb?', 'You smell like cheese.', 'Let us nap here.'],
-        pair_scout: ['You always paranoid.', 'Is the cat real?', 'Tell me again about the fence.'],
-        pair_pouncer: ['Stop flexing.', 'You jump too much.', 'Guard me? …please?'],
-        group: ['Circle up!', 'Safety in numbers.', 'Did someone say food?']
-    },
-    scout: {
-        general: [
-            'Perimeter clear… I think.',
-            'Wind shifted — cat smell?',
-            'I will check the bushes.',
-            'Must find the dog and report.',
-            'The dog is hunting. I will guide it.'
-        ],
-        pair_dumb: ['Stay alert, cousin.', 'Cat tracks that way.', 'Do not wander off.'],
-        pair_scout: ['Swap patrol routes?', 'Heard something by the gate.', 'Eyes up, sister.'],
-        pair_pouncer: ['You jump, I watch.', 'Cover me while I scout.', 'Do not stun the dumb ones.'],
-        group: ['Gather round — briefing!', 'Cat was spotted earlier.', 'Spread the word!']
-    },
-    pouncer: {
-        general: [
-            'Leg day.',
-            'I could take the cat.',
-            'This dumb rat owes me.',
-            'Stretching… then pounce.'
-        ],
-        pair_dumb: ['Stay close. I got you.', 'Stop squeaking so loud.', 'Eat faster.'],
-        pair_scout: ['Your intel better be good.', 'Point me at the cat.', 'Less chat, more jump.'],
-        pair_pouncer: ['Race you to the fence.', 'Bet I stun it first.', 'Sync leap on three?'],
-        group: ['Form up!', 'Who wants a demo jump?', 'Nobody panic — unless cat.']
-    }
+    dumb: { general: 6, pair_dumb: 3, pair_scout: 3, pair_pouncer: 3, group: 3 },
+    scout: { general: 5, pair_dumb: 3, pair_scout: 3, pair_pouncer: 3, group: 3 },
+    pouncer: { general: 4, pair_dumb: 3, pair_scout: 3, pair_pouncer: 3, group: 3 }
 };
 
 export function getAllConversationPhrases() {
@@ -67,7 +32,7 @@ export function getAllConversationPhrases() {
     for (const kind of Object.keys(CHAT)) {
         const block = CHAT[kind];
         for (const key of Object.keys(block)) {
-            for (const line of block[key]) set.add(line);
+            for (let i = 0; i < block[key]; i++) set.add(dlg(`dlg.chat.${kind}.${key}.${i}`));
         }
     }
     return [...set];
@@ -79,13 +44,13 @@ const conversations = [];
 let nextConversationId = 1;
 
 const PANIC_ON_EAT = {
-    dumb: ['NOOO!', 'Run! RUN!', 'We are dead!', 'Cat got one!'],
-    scout: ['Abort! Cat!', 'Scatter — now!', 'It is eating!'],
-    pouncer: ['Not on my watch!', 'Back off, cat!', 'Everyone flee!']
+    dumb: 4,
+    scout: 3,
+    pouncer: 3
 };
 
 function canSocialize(rat) {
-    if (!rat?.ratModel || rat.ritualRole || rat.isSleeping || rat.sleepBush || rat.worldTime < rat.nextChatAt) return false;
+    if (!rat?.ratModel || rat.golden || rat.ritualRole || rat.isSleeping || rat.sleepBush || rat.worldTime < rat.nextChatAt) return false;
     if (rat.wizardHold > 0 || rat.isConsumed || rat.isPinned || rat.isAbducted) return false;
     if (rat.isEscorting || rat.isBeingEscorted) return false;
     if (rat.isEscaping || rat.isEngaging || rat.isWarning || rat.isInvestigating) return false;
@@ -97,14 +62,9 @@ function canSocialize(rat) {
 function pickLine(speaker, members) {
     const block = CHAT[speaker.kind] ?? CHAT.dumb;
     const others = members.filter((m) => m !== speaker);
-    if (members.length >= 3) {
-        const pool = block.group;
-        return pool[Math.floor(Math.random() * pool.length)];
-    }
-    if (others.length === 0) {
-        const pool = block.general;
-        return pool[Math.floor(Math.random() * pool.length)];
-    }
+    const kind = CHAT[speaker.kind] ? speaker.kind : 'dumb';
+    if (members.length >= 3) return pickDlg(`dlg.chat.${kind}.group`, block.group);
+    if (others.length === 0) return pickDlg(`dlg.chat.${kind}.general`, block.general);
     const other = others[0];
     const key =
         other.kind === 'dumb'
@@ -112,8 +72,7 @@ function pickLine(speaker, members) {
             : other.kind === 'scout'
               ? 'pair_scout'
               : 'pair_pouncer';
-    const pool = block[key] ?? block.general;
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pickDlg(`dlg.chat.${kind}.${key}`, block[key] ?? block.general);
 }
 
 function computeCenter(members) {
@@ -321,8 +280,8 @@ export function dissolveConversationForVictim(victim) {
 
 export function getAllEatPanicPhrases() {
     const set = new Set();
-    for (const lines of Object.values(PANIC_ON_EAT)) {
-        for (const line of lines) set.add(line);
+    for (const [kind, count] of Object.entries(PANIC_ON_EAT)) {
+        for (let i = 0; i < count; i++) set.add(dlg(`dlg.eat.${kind}.${i}`));
     }
     return [...set];
 }

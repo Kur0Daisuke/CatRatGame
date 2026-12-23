@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { textured, applyWoodGrain } from '../systems/surfaces.js';
 import { getSoftParticleTexture } from '../systems/softParticleTexture.js';
 import { ModelLoader } from '../core/modelLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -24,7 +25,9 @@ export function makeGarden(environment, rats, dog, player, terrain) {
     scene.add(terrain.mesh.clone());
     const anchored=[];
     const post = new T.BoxGeometry(.35,1.55,.12);
-    const fence=new T.InstancedMesh(post,new T.MeshStandardMaterial({color:0xb58b58}),224);
+    const wood = textured('wood', 0xfff3df, .012);
+    const fence = new T.InstancedMesh(post, wood, 224);
+    applyWoodGrain(fence,.23);
     const m=new T.Object3D();
     function align(){
         for(const obj of anchored) obj.position.y=ground(obj.position.x,obj.position.z);
@@ -98,9 +101,10 @@ export function makeGarden(environment, rats, dog, player, terrain) {
     const bush=shrub(-2,0);
     for(let i=0;i<14;i++)shrub(11.6*Math.sin(i*2.4),11.6*Math.cos(i*2.4));
     const rocks=[];
+    const rockMaterial=textured('rock',0xcdbda7,.03);
     for(let i=0;i<35;i++){
         const x=9.8*Math.sin(i*3.17),z=9.8*Math.cos(i*3.17);
-        const rock=mesh(new T.DodecahedronGeometry(0.22+(i%5)*.09),0x898477);
+        const rock=new T.Mesh(new T.DodecahedronGeometry(0.22+(i%5)*.09),rockMaterial);
         place(rock,x,z);rock.scale.y=0.68;scene.add(rock);anchored.push(rock);
         rocks.push({x,z,radius:0.35,height:0.33});
     }

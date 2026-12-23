@@ -4,11 +4,13 @@ import {
     assignBind,
     bindLabel,
     getBind,
+    groupLabel,
     normalizeKeyCode,
     onKeybindsChange,
     resetKeybinds
 } from '../core/keybinds.js';
 import { PAD_BINDS, gamepadConnected, onInputDeviceChange } from '../core/gamepad.js';
+import { onLanguageChange, t } from '../i18n/index.js';
 
 /**
  * Click-a-key rebinding, laid out like the controls pages in Apex, Valorant, and Overwatch:
@@ -19,7 +21,7 @@ export function mountKeybindSettings(host) {
     let listeningId = null;
     let note = '';
 
-    const defaultNote = 'Click a key, then press a new one. Esc cancels. Backspace clears it.';
+    const defaultNote = () => t('controls.note');
 
     function render() {
         const groups = [];
@@ -33,10 +35,10 @@ export function mountKeybindSettings(host) {
         host.innerHTML = `
             <div class="kb-list">
                 ${groups.map((group) => `
-                    <p class="kb-group">${group.name}</p>
+                    <p class="kb-group">${groupLabel(group.name)}</p>
                     ${group.actions.map((action) => `
                         <div class="kb-row" data-bind-row="${action.id}">
-                            <span class="kb-action">${action.label}</span>
+                            <span class="kb-action">${actionLabel(action.id)}</span>
                             <span class="kb-binds">
                                 <button type="button" class="kb-key" data-bind="${action.id}"></button>
                                 <span class="kb-key kb-key--pad" data-pad="${action.id}" hidden>${PAD_BINDS[action.id]}</span>
@@ -45,19 +47,19 @@ export function mountKeybindSettings(host) {
                     `).join('')}
                 `).join('')}
                 <div class="kb-row kb-row--locked" data-pad-only>
-                    <span class="kb-action">Back</span>
+                    <span class="kb-action">${t('controls.back')}</span>
                     <span class="kb-key kb-key--pad" data-pad="back" hidden></span>
                 </div>
                 <div class="kb-row kb-row--locked">
-                    <span class="kb-action">Pause</span>
+                    <span class="kb-action">${t('controls.pause')}</span>
                     <span class="kb-binds">
-                        <span class="kb-key kb-key--locked" aria-label="Pause is Escape">ESC</span>
+                        <span class="kb-key kb-key--locked" aria-label="${t('controls.pauseEsc')}">ESC</span>
                         <span class="kb-key kb-key--pad" data-pad="pause" hidden>${PAD_BINDS.pause}</span>
                     </span>
                 </div>
             </div>
             <p class="kb-note"></p>
-            <button type="button" class="kb-reset" data-bind-reset>Reset to default</button>
+            <button type="button" class="kb-reset" data-bind-reset>${t('controls.resetDefault')}</button>
         `;
         sync();
     }
@@ -73,7 +75,7 @@ export function mountKeybindSettings(host) {
         host.querySelectorAll('[data-bind]').forEach((button) => {
             const id = button.dataset.bind;
             const listening = listeningId === id;
-            const label = listening ? 'PRESS' : bindLabel(getBind(id));
+            const label = listening ? t('controls.press') : bindLabel(getBind(id));
             const pad = padOn ? PAD_BINDS[id] : '';
             button.textContent = label;
             button.classList.toggle('is-listening', listening);
@@ -81,14 +83,14 @@ export function mountKeybindSettings(host) {
             button.setAttribute(
                 'aria-label',
                 listening
-                    ? `Press a key for ${actionLabel(id)}`
+                    ? t('controls.pressFor', { action: actionLabel(id) })
                     : pad
-                        ? `${actionLabel(id)}, ${label} on keyboard, ${pad} on controller. Click to rebind the key.`
-                        : `${actionLabel(id)}, ${label}. Click to rebind.`
+                        ? t('controls.rebindPad', { action: actionLabel(id), key: label, pad })
+                        : t('controls.rebind', { action: actionLabel(id), key: label })
             );
         });
         const noteEl = host.querySelector('.kb-note');
-        if (noteEl) noteEl.textContent = note || defaultNote;
+        if (noteEl) noteEl.textContent = note || defaultNote();
     }
 
     function stopListen() {
@@ -104,19 +106,19 @@ export function mountKeybindSettings(host) {
         event.stopImmediatePropagation();
         if (event.repeat) return;
         if (event.code === 'Escape') {
-            note = 'Rebind cancelled.';
+            note = t('controls.cancelled');
             stopListen();
             return;
         }
         if (event.code === 'Backspace' || event.code === 'Delete') {
-            note = `${actionLabel(listeningId)} is unbound.`;
+            note = t('controls.unbound', { action: actionLabel(listeningId) });
             assignBind(listeningId, '');
             stopListen();
             return;
         }
         const code = normalizeKeyCode(event.code);
         const id = listeningId;
-        note = assignBind(id, code) || `${actionLabel(id)} set to ${bindLabel(code)}.`;
+        note = assignBind(id, code) || t('controls.setTo', { action: actionLabel(id), key: bindLabel(code) });
         stopListen();
     }
 
@@ -125,7 +127,7 @@ export function mountKeybindSettings(host) {
         if (reset) {
             if (listeningId) stopListen();
             resetKeybinds();
-            note = 'Controls restored.';
+            note = t('controls.restored');
             sync();
             return;
         }
@@ -140,7 +142,7 @@ export function mountKeybindSettings(host) {
         }
         if (listeningId) window.removeEventListener('keydown', onListenKey, true);
         listeningId = id;
-        note = `Press a key for ${actionLabel(id)}.`;
+        note = t('controls.pressFor', { action: actionLabel(id) });
         window.addEventListener('keydown', onListenKey, true);
         sync();
     });
@@ -153,6 +155,7 @@ export function mountKeybindSettings(host) {
         if (!listeningId) sync();
     });
     onInputDeviceChange(() => sync());
+    onLanguageChange(() => render());
     render();
 }
 

@@ -1,28 +1,11 @@
-const ROAST_LINES = {
-    dumb: [
-        'Ha! Missed!',
-        'Clumsy cat!',
-        'You need nine lives for that aim.',
-        'Too slow, whiskers!'
-    ],
-    scout: [
-        'Skill issue.',
-        'My grandma pounces better.',
-        'Logged: cat = bad.',
-        'Try again — you will miss again.'
-    ],
-    pouncer: [
-        'Weak leap.',
-        'You call that a pounce?',
-        'I have seen fleas jump higher.',
-        'Embarrassing.'
-    ]
-};
+import { dlg, pickDlg } from '../i18n/say.js';
+
+const ROAST_COUNTS = { dumb: 4, scout: 4, pouncer: 4 };
 
 export function getAllRoastPhrases() {
     const set = new Set();
-    for (const lines of Object.values(ROAST_LINES)) {
-        for (const line of lines) set.add(line);
+    for (const [kind, count] of Object.entries(ROAST_COUNTS)) {
+        for (let i = 0; i < count; i++) set.add(dlg(`dlg.roast.${kind}.${i}`));
     }
     return [...set];
 }
@@ -54,8 +37,8 @@ export function releaseAfterMiss(rat, catPos) {
     rat.escapeDuration = ESCAPE_PROTECTION;
     rat.fleeBolt = rat.fleeJuke = false;
     rat.markAlerted(4);
-    const pool = ROAST_LINES[rat.kind] ?? ROAST_LINES.dumb;
-    rat.showChatBubble(pool[Math.floor(Math.random() * pool.length)]);
+    const kind = ROAST_COUNTS[rat.kind] ? rat.kind : 'dumb';
+    rat.showChatBubble(pickDlg(`dlg.roast.${kind}`, ROAST_COUNTS[kind]));
 }
 
 export function breakawaySpeed(seconds) {

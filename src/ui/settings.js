@@ -4,50 +4,52 @@ import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 import { mountControllerSetup } from '../core/padSetup.js';
-import { CONTROLLER_HELP, createHoldRepeat, navigateDialog, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
+import { createHoldRepeat, navigateDialog, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
+import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/index.js';
 
 export function createSettings({ onChange, onRestart, onMenu }) {
     const touch = document.body.classList.contains('touch-ui');
     const controls = touch
-        ? '<p>Left stick moves. Drag the garden to look.</p><p>Hold <kbd>RUN</kbd> to sprint, <kbd>SNEAK</kbd> for quiet steps</p><p><kbd>POUNCE</kbd> attacks. <kbd>TREE</kbd> climbs or hops down</p><p><kbd>TAP</kbd> in the zone for skill checks. Puddles restore stamina.</p>'
+        ? '<p data-i18n="settings.touch1">Left stick moves. Drag the garden to look.</p><p data-i18n-html="settings.touchPause1">Hold <kbd>RUN</kbd> to sprint, <kbd>SNEAK</kbd> for quiet steps</p><p data-i18n-html="settings.touchPause2"><kbd>POUNCE</kbd> attacks. <kbd>TREE</kbd> climbs or hops down</p><p data-i18n-html="settings.touchPause3"><kbd>TAP</kbd> in the zone for skill checks. Puddles restore stamina.</p>'
         : '';
-    const help = touch
-        ? 'The pause button opens this menu. Start pauses with a controller, B resumes.'
-        : 'Click the garden after resuming to capture the mouse. Start pauses with a controller, B resumes.';
+    const help = touch ? t('settings.helpTouch') : t('settings.helpDesktop');
     const root = document.createElement('div');
     root.className = 'settings';
     root.hidden = true;
     root.innerHTML = `<section class="settings-panel wood-board" id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <p class="wood-kicker">Take a breather</p>
-        <h2 id="settings-title">Paused</h2>
+        <p class="wood-kicker" data-i18n="menu.takeBreather">Take a breather</p>
+        <h2 id="settings-title" data-i18n="settings.paused">Paused</h2>
         <div class="settings-tabs" role="tablist" aria-label="Settings sections">
-            <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
-            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls">Controls</button>
-            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="achievements">Achievements</button>
+            <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general" data-i18n="menu.general">General</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls" data-i18n="menu.controls">Controls</button>
+            <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="achievements" data-i18n="menu.achievements">Achievements</button>
         </div>
         <div class="settings-pane" data-settings-pane="general">
-            <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> Game sound</label>
-            <label class="wood-slider"><span>Music</span><input type="range" id="music-volume" min="0" max="100" step="1"></label>
-            <label class="wood-slider"><span>Effects</span><input type="range" id="sfx-volume" min="0" max="100" step="1"></label>
-            <label class="wood-toggle"><input type="checkbox" id="tutorial-toggle"> Tutorial tips <span class="about-hint">(once each)</span></label>
-            <label class="wood-toggle"><input type="checkbox" id="chatter-toggle"> Random cat lines</label>
+            <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> <span data-i18n="menu.gameSound">Game sound</span></label>
+            <label class="wood-slider"><span data-i18n="menu.music">Music</span><input type="range" id="music-volume" min="0" max="100" step="1"></label>
+            <label class="wood-slider"><span data-i18n="menu.effects">Effects</span><input type="range" id="sfx-volume" min="0" max="100" step="1"></label>
+            <label class="wood-toggle"><input type="checkbox" id="tutorial-toggle"> <span data-i18n="menu.tutorialTips">Tutorial tips</span> <span class="about-hint" data-i18n="menu.onceEach">(once each)</span></label>
+            <label class="wood-toggle"><input type="checkbox" id="chatter-toggle"> <span data-i18n="menu.catLines">Random cat lines</span></label>
         </div>
         <div class="settings-pane" data-settings-pane="controls" hidden>
             <div class="settings-controls">${controls}</div>
-            <p class="about-hint controller-help">${CONTROLLER_HELP}</p>
+            <p class="about-hint controller-help" data-i18n="settings.controllerHelp">Use the right stick to scroll or move through the list one row at a time.</p>
         </div>
         <div class="settings-pane" data-settings-pane="achievements" hidden>
             <div class="achievements-mount wood-body"></div>
         </div>
         <div class="settings-actions">
-            <button class="resume-game wood-btn" type="button">RESUME <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
-            <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="restart">RESTART HUNT</button>
-            <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="menu">MAIN MENU</button>
+            <button class="resume-game wood-btn" type="button"><span data-i18n="settings.resume">RESUME</span> <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
+            <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="restart" data-i18n="settings.restart">RESTART HUNT</button>
+            <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="menu" data-i18n="settings.menu">MAIN MENU</button>
         </div>
         <p class="settings-help">${help}</p>
     </section>`;
     document.body.appendChild(root);
     const controlsPane = root.querySelector('[data-settings-pane="controls"]');
+    mountLanguageSettings(root.querySelector('[data-settings-pane="general"]'), {
+        after: root.querySelector('#chatter-toggle')?.closest('label')
+    });
     mountAimAssistControls(controlsPane, { before: controlsPane.firstChild });
     mountControllerSetup(controlsPane);
     const controlsHost = root.querySelector('.settings-controls');
@@ -116,11 +118,17 @@ export function createSettings({ onChange, onRestart, onMenu }) {
     const repeatX = createHoldRepeat();
     const panel = root.querySelector('.settings-panel');
     function updateHelp() {
-        resume.querySelector('span').textContent = usingGamepad() ? PAD_BINDS.back : touch ? 'PAUSE ↗' : 'ESC ↗';
+        resume.querySelectorAll('span')[1].textContent = usingGamepad() ? PAD_BINDS.back : touch ? 'PAUSE ↗' : 'ESC ↗';
         panel.querySelector('.settings-help').textContent = usingGamepad() ?
-            `↑ ↓ Move   ·   ← → Adjust / Tabs   ·   ${PAD_BINDS.skill} Select   ·   ${PAD_BINDS.back} Resume` : help;
+            t('settings.helpPad', { skill: PAD_BINDS.skill, back: PAD_BINDS.back }) : (touch ? t('settings.helpTouch') : t('settings.helpDesktop'));
     }
     onInputDeviceChange(updateHelp);
+    onLanguageChange(() => {
+        applyI18n(root);
+        refreshAchievements();
+        updateHelp();
+    });
+    applyI18n(root);
     updateHelp();
     settings.applyGamepad = (pad, delta) => {
         if (!pad?.connected || root.hidden) return;

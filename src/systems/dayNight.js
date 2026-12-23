@@ -2,6 +2,14 @@ import * as THREE from 'three';
 
 /** Dawn through midnight and back to sunrise. Ten minutes for the whole arc. */
 const CYCLE_SECONDS = 10 * 60;
+const CAT_LIGHT_NIGHT = 1.25;
+const CAT_LIGHT_BUSH_DIM = 0.35;
+
+/** Night pool around the cat. Bush cover lowers it so the hide reads darker. */
+export function catNightLightIntensity(dark, bushBlend = 0) {
+    const cover = Math.min(1, Math.max(0, bushBlend));
+    return dark * CAT_LIGHT_NIGHT * (1 - cover * CAT_LIGHT_BUSH_DIM);
+}
 
 const DAY_BG = new THREE.Color(0x9fd4ff);
 const DAY_FOG = new THREE.Color(0xb8dcff);
@@ -222,7 +230,11 @@ export function createDayNight({ scene, sky, player }) {
         for (const cloud of cloudMaterials) cloud.material.color.copy(sample.cloud);
         stars.material.opacity = nightMix * 0.95;
         stars.visible = stars.material.opacity > 0.02;
-        catLight.intensity = sample.dark * 1.25;
+        syncCatLight();
+    }
+
+    function syncCatLight() {
+        catLight.intensity = active ? catNightLightIntensity(nightMix, player?.bushBlend ?? 0) : 0;
         catLight.visible = catLight.intensity > 0.05;
     }
 
@@ -266,6 +278,7 @@ export function createDayNight({ scene, sky, player }) {
         nightAmount() {
             return active ? nightMix : 0;
         },
+        syncCatLight,
         update(delta) {
             if (!active) return;
             elapsed += delta;

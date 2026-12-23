@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { dissolveConversationForVictim, interruptRatConversation } from './ratConversation.js';
 import { beginPouncerEngage } from './ratPouncer.js';
 import { moveRatOnGround } from './ratMovement.js';
+import { dlg, pickDlg } from '../i18n/say.js';
 
 const CAT_COUNCIL_DIST = 7.5;
 const CAT_MEMBER_DIST = 5.2;
@@ -9,55 +10,11 @@ const ESCORT_LEASH = 2.35;
 const ESCORT_MIN_CAT_DIST = 11;
 const ESCORT_DURATION = 9;
 
-const SCOUT_ESCORT_LINES = [
-    'Move — I have you!',
-    'Stay on my tail!',
-    'Cat incoming — follow me!',
-    'This way, cousin — hurry!'
-];
-
-const DUMB_ESCORT_LINES = [
-    'Wait for me!',
-    'Scout — slow down!',
-    'Is the cat behind us?!',
-    'I am scared!'
-];
-
-const POUNCER_STALL_LINES = [
-    'Cat stays here.',
-    'Not one step closer.',
-    'I will hold the line.',
-    'You want a jump? Come get it.'
-];
-
-const ABDUCT_VICTIM_LINES = [
-    'The light has me!',
-    'I am lifting! Help!',
-    'Put me down! Put me down!',
-    'My feet are gone!',
-    'Not up! Not up!'
-];
-
-const ABDUCT_PANIC = {
-    dumb: [
-        'They took one of us!',
-        'The sky is hungry!',
-        'Run! Do not stand still!',
-        'I do not want to float!'
-    ],
-    scout: [
-        'Beam on the council — scatter!',
-        'Out of the light, now!',
-        'Sky threat! Move!',
-        'Do not look up — run!'
-    ],
-    pouncer: [
-        'It took them! Go!',
-        'Clear the open ground!',
-        'I cannot jump a sky!',
-        'Everyone, away from the light!'
-    ]
-};
+const SCOUT_ESCORT_COUNT = 4;
+const DUMB_ESCORT_COUNT = 4;
+const POUNCER_STALL_COUNT = 4;
+const ABDUCT_VICTIM_COUNT = 5;
+const ABDUCT_PANIC = { dumb: 4, scout: 4, pouncer: 4 };
 
 function findNearestFreeDumb(fromRat, allRats, taken, maxDist) {
     const from = fromRat.ratContainer.position;
@@ -76,19 +33,15 @@ function findNearestFreeDumb(fromRat, allRats, taken, maxDist) {
 }
 
 export function getAllCouncilResponsePhrases() {
-    return [
-        ...SCOUT_ESCORT_LINES,
-        ...DUMB_ESCORT_LINES,
-        ...POUNCER_STALL_LINES,
-        ...ABDUCT_VICTIM_LINES,
-        ...ABDUCT_PANIC.dumb,
-        ...ABDUCT_PANIC.scout,
-        ...ABDUCT_PANIC.pouncer
-    ];
-}
-
-function pick(lines) {
-    return lines[Math.floor(Math.random() * lines.length)];
+    const lines = [];
+    for (let i = 0; i < SCOUT_ESCORT_COUNT; i++) lines.push(dlg(`dlg.escort.scout.${i}`));
+    for (let i = 0; i < DUMB_ESCORT_COUNT; i++) lines.push(dlg(`dlg.escort.dumb.${i}`));
+    for (let i = 0; i < POUNCER_STALL_COUNT; i++) lines.push(dlg(`dlg.escort.pouncer.${i}`));
+    for (let i = 0; i < ABDUCT_VICTIM_COUNT; i++) lines.push(dlg(`dlg.abduct.${i}`));
+    for (const kind of Object.keys(ABDUCT_PANIC)) {
+        for (let i = 0; i < ABDUCT_PANIC[kind]; i++) lines.push(dlg(`dlg.abduct.${kind}.${i}`));
+    }
+    return lines;
 }
 
 function fleeFromBeam(rat, beamPos, line) {
@@ -105,13 +58,13 @@ function fleeFromBeam(rat, beamPos, line) {
 /** The caught rat yells. Anyone still in that council drops the chat and runs from the beam. */
 export function panicCouncilFromAbduction(victim, beamPos) {
     if (!victim) return;
-    victim.abductLine = pick(ABDUCT_VICTIM_LINES);
+    victim.abductLine = pickDlg('dlg.abduct', ABDUCT_VICTIM_COUNT);
     victim.showChatBubble?.(victim.abductLine);
     const members = dissolveConversationForVictim(victim);
     for (const ally of members) {
         if (ally === victim || !ally.ratContainer || ally.isConsumed || ally.isPinned || ally.isAbducted) continue;
-        const lines = ABDUCT_PANIC[ally.kind] ?? ABDUCT_PANIC.dumb;
-        fleeFromBeam(ally, beamPos, pick(lines));
+        const kind = ABDUCT_PANIC[ally.kind] ? ally.kind : 'dumb';
+        fleeFromBeam(ally, beamPos, pickDlg(`dlg.abduct.${kind}`, ABDUCT_PANIC[kind]));
     }
 }
 
@@ -151,8 +104,8 @@ export function startScoutEscort(scout, dumb, catPos) {
     dumb.isEscaping = false;
     dumb.threatMeter = 1;
 
-    scout.showChatBubble(SCOUT_ESCORT_LINES[Math.floor(Math.random() * SCOUT_ESCORT_LINES.length)]);
-    dumb.showChatBubble(DUMB_ESCORT_LINES[Math.floor(Math.random() * DUMB_ESCORT_LINES.length)]);
+    scout.showChatBubble(pickDlg('dlg.escort.scout', SCOUT_ESCORT_COUNT));
+    dumb.showChatBubble(pickDlg('dlg.escort.dumb', DUMB_ESCORT_COUNT));
 
     const scoutPos = scout.ratContainer.position;
     const away = scoutPos.clone().sub(catPos);
@@ -170,7 +123,7 @@ export function startPouncerStall(pouncer, catPos) {
     pouncer.isEscaping = false;
     pouncer.threatMeter = 0;
     pouncer.pouncerEngageCooldown = 0;
-    pouncer.showChatBubble(POUNCER_STALL_LINES[Math.floor(Math.random() * POUNCER_STALL_LINES.length)]);
+    pouncer.showChatBubble(pickDlg('dlg.escort.pouncer', POUNCER_STALL_COUNT));
     beginPouncerEngage(pouncer, catPos);
 }
 
@@ -250,7 +203,7 @@ export function updateScoutEscort(scout, delta, catPos) {
     dumb.rotateTowards(scoutPos, dumb.kindConfig.turnSpeed * 1.4, delta);
 
     if (scout.escortTimer > 2.8 && Math.random() < 0.004) {
-        scout.showChatBubble(SCOUT_ESCORT_LINES[Math.floor(Math.random() * SCOUT_ESCORT_LINES.length)]);
+        scout.showChatBubble(pickDlg('dlg.escort.scout', SCOUT_ESCORT_COUNT));
     }
 
     const catDist = scoutPos.distanceTo(catPos);

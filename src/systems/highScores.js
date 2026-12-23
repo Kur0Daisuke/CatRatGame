@@ -1,4 +1,5 @@
 import { compareScores, compareZenScores } from '../../netlify/functions/_shared/leaderboard.ts';
+import { t } from '../i18n/index.js';
 
 const LEADERBOARD_URL = '/api/leaderboard';
 const MAX_ENTRIES = 8;
@@ -156,7 +157,9 @@ function pendingRuns() {
     return runs;
 }
 
-const queuedMessage = 'Saved on this device. Uploads automatically when connected.';
+function queuedMessage() {
+    return t('board.queued');
+}
 
 async function sendRun(entry, stored) {
     const key = prefix + entry.runId;
@@ -165,15 +168,15 @@ async function sendRun(entry, stored) {
     try {
         const { rank } = await (entry.mode === 'zen' ? submitZenScore(entry) : submitScore(entry));
         remove = true;
-        return { ok: true, message: rank ? 'Saved · Rank #' + rank : 'Saved outside the top eight.' };
+        return { ok: true, message: rank ? t('board.savedRank', { rank }) : t('board.savedOutside') };
     } catch (error) {
         if (error.status === 400) {
             remove = true;
-            return { ok: false, message: 'Score rejected by the leaderboard.' };
+            return { ok: false, message: t('board.rejected') };
         }
         return { ok: false, message: stored
-            ? queuedMessage
-            : 'Score could not be saved online or on this device.' };
+            ? queuedMessage()
+            : t('board.couldNotSave') };
     } finally {
         sending.delete(key);
         if (remove && stored) {
@@ -193,7 +196,7 @@ export function saveRun(result) {
     } catch { /* try the network even when storage is disabled */ }
     if (stored && isOffline()) {
         pendingChanged();
-        return Promise.resolve({ ok: false, message: queuedMessage });
+        return Promise.resolve({ ok: false, message: queuedMessage() });
     }
     return sendRun(entry, stored).finally(() => pendingChanged());
 }
@@ -269,38 +272,38 @@ function scoreList(rows, empty, line) {
 export function renderHighScoresHtml(board = 'hunt') {
     const pending = pendingRuns().filter(run => run.mode === board);
     const rows = pending.map(run => board === 'zen'
-        ? run.marks + ' marks · ' + formatHuntTime(run.timeSeconds)
-        : formatHuntTime(run.timeSeconds) + ' · ' + run.livesLeft + ' lives');
-    const local = rows.length ? '<div class="pending-scores"><strong>Saved on this device · ' +
-        rows.length + ' pending</strong><p>' + rows.join('</p><p>') +
-        '</p><small>Uploads automatically when connected.</small></div>' : '';
+        ? t('board.pendingZen', { marks: run.marks, time: formatHuntTime(run.timeSeconds) })
+        : t('board.pendingHunt', { time: formatHuntTime(run.timeSeconds), lives: run.livesLeft }));
+    const local = rows.length ? '<div class="pending-scores"><strong>' + t('board.pending', { n: rows.length }) +
+        '</strong><p>' + rows.join('</p><p>') +
+        '</p><small>' + t('board.uploads') + '</small></div>' : '';
     return local + renderRankings(board);
 }
 
 function renderRankings(board) {
     if (loadState === 'loading') {
-        return '<p class="high-scores-empty">Loading the board…</p>';
+        return '<p class="high-scores-empty">' + t('board.loading') + '</p>';
     }
     if (loadState === 'error') {
-        return '<p class="high-scores-empty">Live rankings are unavailable right now.</p>';
+        return '<p class="high-scores-empty">' + t('board.unavailable') + '</p>';
     }
     if (board === 'zen') {
         return scoreList(
             getZenScores(),
-            'No Zen marks yet. Leave a Zen run from the menu after you have caught something.',
+            t('board.noZen'),
             (row, i) =>
                 `<li><span class="high-scores-rank">${String(i + 1).padStart(2, '0')}</span>` +
-                `<span class="high-scores-time">${row.marks} marks</span>` +
-                `<span class="high-scores-meta">${formatHuntTime(row.timeSeconds)} · ${escapeHtml(row.catLabel || 'Cat')}</span></li>`
+                `<span class="high-scores-time">${t('board.marks', { n: row.marks })}</span>` +
+                `<span class="high-scores-meta">${formatHuntTime(row.timeSeconds)} · ${escapeHtml(row.catLabel || t('board.cat'))}</span></li>`
         );
     }
     return scoreList(
         getHighScores(),
-        'No clears yet. Catch 25 rats before the dog costs you all nine lives.',
+        t('board.noHunt'),
         (row, i) =>
             `<li><span class="high-scores-rank">${String(i + 1).padStart(2, '0')}</span>` +
             `<span class="high-scores-time">${formatHuntTime(row.timeSeconds)}</span>` +
-            `<span class="high-scores-meta">${row.livesLeft} lives · ${escapeHtml(row.catLabel || 'Cat')}</span></li>`
+            `<span class="high-scores-meta">${t('board.lives', { n: row.livesLeft })} · ${escapeHtml(row.catLabel || t('board.cat'))}</span></li>`
     );
 }
 

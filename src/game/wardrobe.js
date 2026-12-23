@@ -1,5 +1,6 @@
 import { onAchievementsChange, unlockedAchievementCount } from '../systems/achievements.js';
 import { isZenUnlocked } from './zenRules.js';
+import { t } from '../i18n/index.js';
 
 const STORAGE_KEY = 'catrat-wardrobe';
 
@@ -90,10 +91,10 @@ export function coatMilestone(id) {
 
 export function coatLockedCopy(id) {
     const milestone = coatMilestone(id);
-    if (milestone) return `${milestone.label} coat unlocks at ${milestone.need} achievements.`;
+    if (milestone) return t('coat.lockedMilestone', { coat: t('coat.' + id), n: milestone.need });
     const special = SPECIAL_COATS.find((coat) => coat.id === id);
-    if (special) return special.how;
-    return 'That coat is still locked.';
+    if (special) return t('coat.' + id + '.how');
+    return t('coat.locked');
 }
 
 /**
@@ -108,7 +109,7 @@ export function unlockCoat(id, { silent = false } = {}) {
     if (!milestone && !special) return false;
     state.coats[id] = true;
     persist();
-    if (!silent) announce(`${(special || milestone).label} coat unlocked`);
+    if (!silent) announce(t('coat.unlocked', { coat: t('coat.' + id) }));
     return true;
 }
 
@@ -156,7 +157,7 @@ export function unlockHat(id, { equip = false, silent = false } = {}) {
     state.hats[id] = true;
     if (equip) state.equippedHat = id;
     persist();
-    if (!silent) announce(`${def.label} unlocked`);
+    if (!silent) announce(t('hat.unlocked', { hat: t('hat.' + id) }));
     return true;
 }
 
@@ -170,7 +171,7 @@ function syncCoats(toast) {
     }
     if (!fresh.length) return;
     persist();
-    if (toast) fresh.forEach((coat) => announce(`${coat.label} coat unlocked`));
+    if (toast) fresh.forEach((coat) => announce(t('coat.unlocked', { coat: t('coat.' + coat.id) })));
 }
 
 syncCoats(false);

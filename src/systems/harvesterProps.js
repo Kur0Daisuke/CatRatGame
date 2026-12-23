@@ -1,6 +1,7 @@
 import { sampleTerrainHeight } from '../core/collision.js';
 import { setPropBounds } from '../game/gardenContact.js';
 import { scatterProps } from './harvester.js';
+import { textured } from './surfaces.js';
 import * as T from 'three';
 import { ModelLoader } from '../core/modelLoader.js';
 
@@ -113,10 +114,14 @@ export async function prepareProps(props, player, catLength) {
         parent.add(model);
         return model;
     });
+    const rock = textured('rock',0xcdbda7,.03);
     planter(models[1]);
     await Promise.all([
-        new ModelLoader().loadAsync('/models/stone.glb').then(({scene}) => models[0].add(scene))
-            .catch(() => models[0].add(new T.Mesh(new T.DodecahedronGeometry(1,1), patina(0x898375,true)))),
+        new ModelLoader().loadAsync('/models/stone.glb').then(({scene}) => {
+            scene.traverse(part => { if (part.isMesh) part.material = rock; });
+            models[0].add(scene);
+        })
+            .catch(() => models[0].add(new T.Mesh(new T.DodecahedronGeometry(1,1), rock))),
         player.ready.then(() => stoneCat(models[2], player.catModel)).catch(error => {
             console.warn('Could not cast the garden cat', error);
             planter(models[2]);

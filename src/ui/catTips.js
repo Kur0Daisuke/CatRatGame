@@ -2,44 +2,15 @@ import { createGardenRemarks } from '../game/gardenContact.js';
 import * as THREE from 'three';
 import { bindLabel, getBind } from '../core/keybinds.js';
 import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
+import { dlg, pickDlg } from '../i18n/say.js';
 
 const STORAGE_TUTORIALS = 'catrat-tutorial-tips';
 const STORAGE_CHATTER = 'catrat-cat-chatter';
 const STORAGE_SEEN = 'catrat-tip-seen';
 
-const STUN_LINES = ['Stopppppp', 'Why man why?', "U're dead", "You're next", "Ouch","Nooo","Chig"];
-
-const MISS_LINES = [
-    'It slipped out. Rude.',
-    'That one got away. I am choosing to be furious.',
-    'Missed. That rat is telling its friends.',
-    'So close I could taste the excuse.',
-    'Gone. I will pretend that was a feint.',
-    'The skill check betrayed me. Personally.',
-    'It ran. My dignity stayed. Mostly.',
-    'Next time I do not blink.',
-    'Lost it. The garden is mocking me.',
-    'That rat owes me a rematch.',
-    'I had it. Then I did not. Awful.',
-    'There it goes. Laugh it up, puddle.'
-];
-
-const CHATTER = [
-    "Weather's nice to pounce on a rat, innit.",
-    'My human Sakuta makes other projects too. Go peek, then come back. I am hungry.',
-    'If I miss, it was the wind. The wind is very rude.',
-    'These rats think they are the main character.',
-    'I would share, but I do not share rats.',
-    'Sneaking is just walking, but quieter and smug.',
-    'That puddle looks like a spa. The rats are not invited.',
-    'One more rat and I open a restaurant.',
-    'The dog wants to talk. I want to eat.',
-    'Hold still. I am doing the math. It is mostly teeth.',
-    'Bushes are a look. Also a plan.',
-    'A leaf moved. This is personal now.',
-    'I hunt because the garden asked nicely.',
-    'Quiet paws. Loud opinions.'
-];
+const STUN_COUNT = 7;
+const MISS_COUNT = 12;
+const CHATTER_COUNT = 14;
 
 function readFlag(key, fallback) {
     try {
@@ -112,25 +83,25 @@ function keyLabels() {
 function tutorialLine(id) {
     const keys = keyLabels();
     if (id === 'catch') {
-        return `Hold ${keys.sneak} and sneak in. Wait till the bar fills, then ${keys.pounce}. Hit ${keys.skill} in the green zone.`;
+        return dlg('dlg.cat.tip.catch', keys);
     }
     if (id === 'tree') {
-        return `Press ${keys.climb} at a trunk to climb. Up there, the dog loses your scent.`;
+        return dlg('dlg.cat.tip.tree', keys);
     }
     if (id === 'dumb') {
-        return 'Dumb rats sometimes play clueless. Track the sideways dodge or sneak up from behind.';
+        return dlg('dlg.cat.tip.dumb');
     }
     if (id === 'scout') {
-        return 'Red whistle? Pin the scout or hide before it calls the dog!';
+        return dlg('dlg.cat.tip.scout');
     }
     if (id === 'pouncer') {
-        return 'Dodge the pouncer, then aim where it sidesteps. You can catch it before it circles again.';
+        return dlg('dlg.cat.tip.pouncer');
     }
     if (id === 'pouncer-hide') {
-        return 'Pouncers can flank you. After a stun you have 1.5 seconds to slip away.';
+        return dlg('dlg.cat.tip.pouncerHide');
     }
     if (id === 'pond') {
-        return 'Walk into water to refill stamina and wash away your scent.';
+        return dlg('dlg.cat.tip.pond');
     }
     return '';
 }
@@ -166,7 +137,7 @@ export function createCatTips({ speech, player, getRats, getProps, camera, treeC
 
     function refillBag() {
         bag.length = 0;
-        const pool = CHATTER.filter((line) => line !== lastChatter);
+        const pool = Array.from({ length: CHATTER_COUNT }, (_, i) => dlg(`dlg.cat.chatter.${i}`)).filter((line) => line !== lastChatter);
         for (let i = pool.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             const swap = pool[i];
@@ -178,7 +149,7 @@ export function createCatTips({ speech, player, getRats, getProps, camera, treeC
 
     function nextChatter() {
         if (!bag.length) refillBag();
-        return bag.pop() || CHATTER[0];
+        return bag.pop() || dlg('dlg.cat.chatter.0');
     }
 
     function speak(text, seconds, options) {
@@ -188,8 +159,8 @@ export function createCatTips({ speech, player, getRats, getProps, camera, treeC
     }
 
     function nextMissLine() {
-        const pool = MISS_LINES.filter((line) => line !== lastMiss);
-        const line = pool[Math.floor(Math.random() * pool.length)] || MISS_LINES[0];
+        const pool = Array.from({ length: MISS_COUNT }, (_, i) => dlg(`dlg.cat.miss.${i}`)).filter((line) => line !== lastMiss);
+        const line = pool[Math.floor(Math.random() * pool.length)] || dlg('dlg.cat.miss.0');
         lastMiss = line;
         return line;
     }
@@ -238,7 +209,7 @@ export function createCatTips({ speech, player, getRats, getProps, camera, treeC
     return {
         noteStun() {
             if (!voiceAllowed()) return;
-            const line = STUN_LINES[Math.floor(Math.random() * STUN_LINES.length)];
+            const line = pickDlg('dlg.cat.stun', STUN_COUNT);
             speech.say(line, 2.2);
             cooldown = 2.8;
         },

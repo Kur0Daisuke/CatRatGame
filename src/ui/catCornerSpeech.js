@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintJaggedSpeech } from './jaggedSpeech.js';
+import { getLanguage } from '../i18n/index.js';
 import { gameSfx } from '../systems/gameSfx.js';
 
 function createPortrait(host) {
@@ -72,6 +73,8 @@ export function createCatCornerSpeech(player) {
     let timer = null;
     let paintedId = null;
     let showing = false;
+    let lastText = '';
+    let lastLang = '';
 
     function syncPortrait() {
         if (!player.catModel) return;
@@ -86,7 +89,12 @@ export function createCatCornerSpeech(player) {
         say(text, seconds = 3.4, { meow = true } = {}) {
             if (!text) return;
             syncPortrait();
-            paintJaggedSpeech(bubble, text, '#f7f1e4', { tail: 'right' });
+            const lang = getLanguage();
+            if (text !== lastText || lang !== lastLang) {
+                paintJaggedSpeech(bubble, text, '#f7f1e4', { tail: 'right' });
+                lastText = text;
+                lastLang = lang;
+            }
             root.hidden = false;
             showing = true;
             root.classList.remove('is-in');

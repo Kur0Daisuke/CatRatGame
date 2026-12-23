@@ -1,3 +1,4 @@
+import { textured, applyWoodGrain } from '../systems/surfaces.js';
 import * as THREE from 'three';
 import { FENCE_RADIUS } from '../core/worldBounds.js';
 import { applyTerrainPose } from '../core/collision.js';
@@ -6,14 +7,17 @@ export function buildBorderFences(scene, terrain) {
     const group = new THREE.Group();
     group.name = 'border-fences';
 
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x9a7344, roughness: 0.92, metalness: 0 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xc4a574, roughness: 0.88, metalness: 0 });
+    const postMat = textured('wood', 0xf1dbbf, .012);
+    const railMat = textured('wood', 0xffefd8, .012);
     const segments = 72;
     const postGeo = new THREE.BoxGeometry(0.14, 1.05, 0.14);
     const railGeo = new THREE.BoxGeometry(0.08, 0.08, 1);
 
     const posts = new THREE.InstancedMesh(postGeo, postMat, segments);
     const rails = new THREE.InstancedMesh(railGeo, railMat, segments * 2);
+    applyWoodGrain(posts, .14);
+    applyWoodGrain(rails, .08, 2 * Math.PI * FENCE_RADIUS / segments, true);
+    rails.receiveShadow = true;
     posts.castShadow = posts.receiveShadow = rails.castShadow = true;
     group.add(posts, rails);
     const post = new THREE.Object3D();

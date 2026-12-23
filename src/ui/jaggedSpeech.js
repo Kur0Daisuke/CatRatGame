@@ -1,3 +1,5 @@
+import { getLanguage } from '../i18n/index.js';
+
 function hashString(text) {
     let h = 2166136261;
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
@@ -77,11 +79,54 @@ export function traceJaggedBubble(ctx, { x, y, w, h, tail = 'none', seed = 1, am
     ctx.closePath();
 }
 
+function speechFont(weight, fontPx) {
+    const lang = getLanguage();
+    if (lang === 'my') return `${weight} ${fontPx}px "Noto Sans Myanmar", sans-serif`;
+    if (lang === 'ja') return `${weight} ${fontPx}px "Noto Sans JP", sans-serif`;
+    return `${weight} ${fontPx}px "Special Elite", Georgia, serif`;
+}
+
+function graphemes(text) {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+        return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(String(text))].map((part) => part.segment);
+    }
+    return [...String(text)];
+}
+
+function wrapChars(ctx, text, maxWidth) {
+    const chars = graphemes(text);
+    const lines = [];
+    let line = '';
+    for (const ch of chars) {
+        const next = line + ch;
+        if (line && ctx.measureText(next).width > maxWidth) {
+            lines.push(line);
+            line = ch;
+        } else {
+            line = next;
+        }
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [''];
+}
+
 function wrapLines(ctx, text, maxWidth) {
-    const words = String(text).trim().split(/\s+/);
+    const source = String(text).trim();
+    if (!source) return [''];
+    const lang = getLanguage();
+    if (lang === 'ja' || !/\s/.test(source)) return wrapChars(ctx, source, maxWidth);
+
+    const words = source.split(/\s+/);
     const lines = [];
     let line = '';
     for (const word of words) {
+        if (ctx.measureText(word).width > maxWidth) {
+            if (line) lines.push(line);
+            const broken = wrapChars(ctx, word, maxWidth);
+            lines.push(...broken.slice(0, -1));
+            line = broken.at(-1) || '';
+            continue;
+        }
         const next = line ? `${line} ${word}` : word;
         if (line && ctx.measureText(next).width > maxWidth) {
             lines.push(line);
@@ -129,9 +174,10 @@ export function paintJaggedSpeech(canvas, text, fill, { tail = 'bottom' } = {}) 
     ctx.lineWidth = Math.max(3, Math.round(h * 0.016));
     ctx.stroke();
 
-    const fontPx = Math.max(18, Math.round(h * (text.length > 34 ? 0.105 : 0.125)));
+    const long = graphemes(text).length > 34;
+    const fontPx = Math.max(18, Math.round(h * (long ? 0.105 : 0.125)));
     ctx.fillStyle = '#1a120c';
-    ctx.font = `700 ${fontPx}px "Special Elite", Georgia, serif`;
+    ctx.font = speechFont(700, fontPx);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const lines = wrapLines(ctx, text, box.w - fontPx * 1.4);

@@ -4,6 +4,7 @@ import { findNearestClimbableTree, getTreeTrunkPoint } from '../world/trees.js';
 import { gameSfx } from './gameSfx.js';
 import { bindLabel, getBind, matchesBind } from '../core/keybinds.js';
 import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
+import { t } from '../i18n/index.js';
 
 const CLIMB_DURATION = 1.35;
 const DESCEND_DURATION = 0.65;
@@ -51,7 +52,7 @@ export class TreeClimbSystem {
 
     promptKeyLabel() {
         if (usingGamepad()) return PAD_BINDS.climb;
-        return document.body.classList.contains('touch-ui') ? 'UP' : bindLabel(getBind('climb'));
+        return document.body.classList.contains('touch-ui') ? t('touch.up') : bindLabel(getBind('climb'));
     }
 
     requestUse() {

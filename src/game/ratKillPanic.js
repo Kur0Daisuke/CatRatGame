@@ -3,22 +3,19 @@ import { interruptRatConversation, dissolveConversationForVictim } from './ratCo
 import { scatterCouncilMembers } from './ratCouncilResponse.js';
 import { cancelPouncerEngage } from './ratPouncer.js';
 import { addCatAvoidSpot } from './ratIntel.js';
+import { dlg, pickDlg } from '../i18n/say.js';
 
 const PANIC_RADIUS = 11;
 const GROUP_CLUSTER_DIST = 4.25;
 
-const NEARBY_KILL = {
-    dumb: ['They got one!', 'Run! RUN!', 'The cat killed!', 'Scatter!'],
-    scout: ['Fall back — now!', 'Death nearby — move!', 'We are exposed!'],
-    pouncer: ['Regroup later — go!', 'Not staying here!', 'Cat fed — flee!']
-};
-
-const GROUP_KILL = ['Together — run!', 'Stay close!', 'Do not stop!'];
+const NEARBY_KILL = { dumb: 4, scout: 3, pouncer: 3 };
+const GROUP_KILL = 3;
 
 export function getAllKillPanicPhrases() {
-    const set = new Set(GROUP_KILL);
-    for (const lines of Object.values(NEARBY_KILL)) {
-        for (const line of lines) set.add(line);
+    const set = new Set();
+    for (let i = 0; i < GROUP_KILL; i++) set.add(dlg(`dlg.kill.group.${i}`));
+    for (const [kind, count] of Object.entries(NEARBY_KILL)) {
+        for (let i = 0; i < count; i++) set.add(dlg(`dlg.kill.${kind}.${i}`));
     }
     return [...set];
 }
@@ -50,8 +47,8 @@ function clusterNearbyRats(rats, maxDist) {
 }
 
 function panicLine(rat) {
-    const pool = NEARBY_KILL[rat.kind] ?? NEARBY_KILL.dumb;
-    return pool[Math.floor(Math.random() * pool.length)];
+    const kind = NEARBY_KILL[rat.kind] ? rat.kind : 'dumb';
+    return pickDlg(`dlg.kill.${kind}`, NEARBY_KILL[kind]);
 }
 
 function prepRatForPanic(rat, catPos) {
@@ -96,7 +93,7 @@ function fleeGroup(cluster, catPos, allRats) {
         prepRatForPanic(rat, catPos);
         rat.showChatBubble(
             i === 0
-                ? GROUP_KILL[Math.floor(Math.random() * GROUP_KILL.length)]
+                ? pickDlg('dlg.kill.group', GROUP_KILL)
                 : panicLine(rat)
         );
         rat.beginFlee(catPos, 'panic');

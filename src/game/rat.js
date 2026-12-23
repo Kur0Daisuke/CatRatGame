@@ -20,7 +20,8 @@ import {
 import { updateScoutEscort } from './ratCouncilResponse.js';
 import { debugSettings } from '../core/debugSettings.js';
 import { gameSfx } from '../systems/gameSfx.js';
-import { paintJaggedSpeech } from '../ui/jaggedSpeech.js';
+import { dlg } from '../i18n/say.js';
+import { paintSpeechTexture, rememberSpeechTexture, speechCacheKey } from '../ui/speechCache.js';
 import { speakerNearCat, SPEECH_RENDER_ORDER } from '../ui/speechBubble.js';
 import {
     createFleeBolts,
@@ -122,17 +123,10 @@ function ratTemplate(kind) {
 }
 
 function speechTexture(text, color) {
-    const key = `${color}\n${text}`;
+    const key = speechCacheKey(text, color);
     const cached = speechTextureCache.get(key);
     if (cached) return cached;
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 256;
-    paintJaggedSpeech(canvas, text, color, { tail: 'bottom' });
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.needsUpdate = true;
-    speechTextureCache.set(key, texture);
-    return texture;
+    return rememberSpeechTexture(speechTextureCache, key, paintSpeechTexture(text, color));
 }
 
 function scheduleModelAttach(attach) {
@@ -272,15 +266,11 @@ export class Rat {
         const bubbleColors = ['#ff5733', '#33ff57', '#3357ff', '#f3ff33', '#ff33f3', '#33fff3', '#ff9133'];
         this.chatColor = bubbleColors[Math.floor(Math.random() * bubbleColors.length)];
 
-        this.conversationTopics = [
-            'Squeak squeak!',
-            'Nibble nibble...',
-            'Too bright out here...'
-        ];
-        this.alertTopic = "Quiet! Someone's moving.";
-        this.panicTopic = 'OH MY GODD';
-        this.scoutTopic = 'Cat that way!';
-        this.pouncerTopic = 'Your move, cat.';
+        this.conversationTopics = ['dlg.rat.squeak.0', 'dlg.rat.squeak.1', 'dlg.rat.squeak.2'];
+        this.alertTopic = 'dlg.rat.alert';
+        this.panicTopic = 'dlg.rat.panic';
+        this.scoutTopic = 'dlg.rat.scoutSpot';
+        this.pouncerTopic = 'dlg.rat.pouncerDare';
 
         this.modelRequest = 0;
 
@@ -484,7 +474,7 @@ export class Rat {
         this.lookAtHeardSound(ratPos, turn);
         this.sweepWhileListening(ratPos, delta, cfg);
 
-        if (Math.random() < 0.0025) this.showChatBubble(this.alertTopic);
+        if (Math.random() < 0.0025) this.showChatBubble(dlg(this.alertTopic));
         return this.isCheckingSurroundings(senses);
     }
 
@@ -602,16 +592,16 @@ export class Rat {
                 (Math.random() < 0.35 ? Math.PI * 0.5 : 0);
             this.currentEscapeDir.copy(baseDirAway).applyAxisAngle(new THREE.Vector3(0, 1, 0), wrong);
             this.escapeDelay = cfg.fleeDelay + Math.random() * 0.35;
-            this.showChatBubble(this.panicTopic);
+            this.showChatBubble(this.panicTopic.startsWith?.('dlg.') ? dlg(this.panicTopic) : this.panicTopic);
         } else if (this.kind === 'scout') {
             const jitter = (Math.random() - 0.5) * 0.45;
             this.currentEscapeDir.copy(baseDirAway).applyAxisAngle(new THREE.Vector3(0, 1, 0), jitter);
             this.escapeDelay = cfg.fleeDelay;
-            this.showChatBubble(reason === 'sight' ? this.scoutTopic : this.panicTopic);
+            this.showChatBubble(reason === 'sight' ? dlg(this.scoutTopic) : (this.panicTopic.startsWith?.('dlg.') ? dlg(this.panicTopic) : this.panicTopic));
         } else {
             this.currentEscapeDir.copy(baseDirAway);
             this.escapeDelay = cfg.fleeDelay;
-            this.showChatBubble(reason === 'panic' ? 'Fine — backing off.' : this.pouncerTopic);
+            this.showChatBubble(reason === 'panic' ? dlg('dlg.rat.backOff') : dlg(this.pouncerTopic));
         }
 
         this.escapeDuration =
@@ -801,7 +791,7 @@ export class Rat {
     }
 
     updateNightSleep(delta, senses, catCenter, directCollision) {
-        if (!this.sleepsAtNight) return false;
+        if (this.golden || !this.sleepsAtNight) return false;
         const night = ratNight();
         if (night < 0.35) {
             if (this.isSleeping || this.sleepBush) this.wakeFromSleep();
@@ -1015,7 +1005,7 @@ export class Rat {
             if (breakingAway) escapeSpeed = breakawaySpeed(this.escapeTimer);
             else if (this.worldTime < this.fakeDashUntil) escapeSpeed = cfg.fakeDashSpeed;
             else if (this.fleeBolt) escapeSpeed *= DUMB_BOLT_MUL;
-            moveRatOnGround(this, this.currentEscapeDir.x, this.currentEscapeDir.z, escapeSpeed, delta);
+            moveRatOnGround(this, this.currentEscapeDir.x, this.currentEscapeDir.z, escapeSpeed * (this.golden ? 1.26 : 1), delta);
             this.ratModel.position.y = 0.1;
             if (this.fleeBolt) {
                 const pos = this.ratContainer.position;
@@ -1173,7 +1163,7 @@ export class Rat {
         if (shouldPouncerBreakCatAim(this, playerEntity, senses)) {
             interruptRatConversation(this);
             cancelPouncerEngage(this);
-            this.showChatBubble('Not today!');
+            this.showChatBubble(dlg('dlg.rat.notToday'));
             this.beginFlee(catCenter, 'panic');
         }
 

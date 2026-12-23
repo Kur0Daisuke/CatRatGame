@@ -9,6 +9,7 @@ import { SpeechBubble } from '../ui/speechBubble.js';
 import { gameSfx } from './gameSfx.js';
 import { isZenUnlocked, shouldOfferPortal, unlockZen } from '../game/zenRules.js';
 import { unlockHat } from '../game/wardrobe.js';
+import { t } from '../i18n/index.js';
 
 const ENTER_RANGE = 1.7;
 
@@ -20,15 +21,15 @@ const VISITOR_COATS = {
 const SHOTS = [
     { id: 'establish', duration: 1.05 },
     { id: 'emerge', duration: 3.15 },
-    { id: 'talk', duration: 2.7, line: 'You found the quiet door.' },
-    { id: 'talk', duration: 3.35, line: 'In there, the rats never run out. Catch them until your lives do.' },
-    { id: 'talk', duration: 2.7, line: 'That hunt is called Zen. It waits on the menu.' },
-    { id: 'talk', duration: 3.2, line: 'Every ten catches earn back a heart. Make them count.' },
-    { id: 'talk', duration: 3.5, line: 'If eleven rats gather in a circle, interrupt them. Trust me.' },
-    { id: 'dog', duration: 2.45, line: 'Watch out for the dog.', warn: true },
-    { id: 'talk', duration: 2.55, line: 'It still takes lives. That part never changed.', warn: true },
-    { id: 'mystery', duration: 3.05, line: 'And watch out for the other thing.', warn: true },
-    { id: 'mystery', duration: 2.7, line: 'I will not name it. You will know.', warn: true },
+    { id: 'talk', duration: 2.7, lineKey: 'dlg.zen.0' },
+    { id: 'talk', duration: 3.35, lineKey: 'dlg.zen.1' },
+    { id: 'talk', duration: 2.7, lineKey: 'dlg.zen.2' },
+    { id: 'talk', duration: 3.2, lineKey: 'dlg.zen.3' },
+    { id: 'talk', duration: 3.5, lineKey: 'dlg.zen.4' },
+    { id: 'dog', duration: 2.45, lineKey: 'dlg.zen.5', warn: true },
+    { id: 'talk', duration: 2.55, lineKey: 'dlg.zen.6', warn: true },
+    { id: 'mystery', duration: 3.05, lineKey: 'dlg.zen.7', warn: true },
+    { id: 'mystery', duration: 2.7, lineKey: 'dlg.zen.8', warn: true },
     { id: 'leave', duration: 1.75 },
     { id: 'close', duration: 1.05 }
 ];
@@ -142,9 +143,9 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
     captionEl.className = 'zen-caption';
     captionEl.hidden = true;
     captionEl.innerHTML = `
-        <p class="zen-caption__kicker">A cat from the door</p>
+        <p class="zen-caption__kicker">${t('zen.captionKicker')}</p>
         <p class="zen-caption__line"></p>
-        <button type="button" class="zen-caption__skip" hidden>Skip</button>
+        <button type="button" class="zen-caption__skip" hidden>${t('zen.skip')}</button>
     `;
     document.body.appendChild(captionEl);
     const captionLine = captionEl.querySelector('.zen-caption__line');
@@ -249,7 +250,7 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
         const sx = (screen.x * 0.5 + 0.5) * window.innerWidth;
         const sy = (-screen.y * 0.5 + 0.5) * window.innerHeight;
         promptEl.hidden = false;
-        promptEl.innerHTML = `<span class="pounce-prompt-key">${promptKeyLabel()}</span><span class="portal-prompt-label">Door</span>`;
+        promptEl.innerHTML = `<span class="pounce-prompt-key">${promptKeyLabel()}</span><span class="portal-prompt-label">${t('zen.door')}</span>`;
         promptEl.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -130%)`;
     }
 
@@ -284,9 +285,10 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
     }
 
     function enterShot(spec) {
-        if (spec.line) {
-            setCaption(spec.line, spec.warn === true);
-            speech.say(spec.line, Math.max(1.4, spec.duration - 0.2), { meow: spec.id !== 'dog' });
+        if (spec.lineKey) {
+            const line = t(spec.lineKey);
+            setCaption(line, spec.warn === true);
+            speech.say(line, Math.max(1.4, spec.duration - 0.2), { meow: spec.id !== 'dog' });
             if (spec.id === 'dog') gameSfx.playMeow();
         } else if (spec.id === 'leave' || spec.id === 'close') {
             speech.hide();
@@ -481,7 +483,7 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
         if (running) {
             skipArmed += delta;
             captionSkip.hidden = skipArmed < 0.75;
-            const skipText = usingGamepad() ? PAD_BINDS.back + '  Skip' : 'Skip';
+            const skipText = usingGamepad() ? PAD_BINDS.back + '  ' + t('zen.skip') : t('zen.skip');
             if (captionSkip.textContent !== skipText) captionSkip.textContent = skipText;
             const spec = SHOTS[shot];
             shotTime += delta;

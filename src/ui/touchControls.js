@@ -1,3 +1,5 @@
+import { onLanguageChange, t } from '../i18n/index.js';
+
 export function prefersTouchControls() {
     return window.matchMedia('(pointer: coarse)').matches
         || window.matchMedia('(hover: none)').matches;
@@ -8,16 +10,16 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
     root.className = 'touch-controls';
     root.hidden = true;
     root.innerHTML = `
-        <button type="button" class="touch-pause" aria-label="Pause">Pause</button>
-        <p class="touch-look-hint">Drag to look</p>
-        <div class="touch-stick" role="application" aria-label="Move">
+        <button type="button" class="touch-pause" data-i18n-aria="touch.pause" aria-label="Pause" data-i18n="touch.pause">Pause</button>
+        <p class="touch-look-hint" data-i18n="touch.look">Drag to look</p>
+        <div class="touch-stick" role="application" data-i18n-aria="touch.move" aria-label="Move">
             <div class="touch-stick-knob"></div>
         </div>
         <div class="touch-actions">
             <button type="button" class="touch-btn" data-action="climb">TREE</button>
-            <button type="button" class="touch-btn touch-hold" data-action="sneak">SNEAK</button>
-            <button type="button" class="touch-btn touch-hold" data-action="run">RUN</button>
-            <button type="button" class="touch-btn" data-action="pounce">POUNCE</button>
+            <button type="button" class="touch-btn touch-hold" data-action="sneak" data-i18n="touch.sneak">SNEAK</button>
+            <button type="button" class="touch-btn touch-hold" data-action="run" data-i18n="touch.run">RUN</button>
+            <button type="button" class="touch-btn" data-action="pounce" data-i18n="touch.pounce">POUNCE</button>
         </div>
         <button type="button" class="touch-skill" hidden>TAP</button>
     `;
@@ -33,6 +35,18 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
     const pounceBtn = root.querySelector('[data-action="pounce"]');
     const runBtn = root.querySelector('[data-action="run"]');
     const skillBtn = root.querySelector('.touch-skill');
+
+    function applyTouchI18n() {
+        pauseBtn.textContent = t('touch.pause');
+        pauseBtn.setAttribute('aria-label', t('touch.pause'));
+        hint.textContent = t('touch.look');
+        stick.setAttribute('aria-label', t('touch.move'));
+        sneakBtn.textContent = t('touch.sneak');
+        runBtn.textContent = t('touch.run');
+        pounceBtn.textContent = t('touch.pounce');
+    }
+    onLanguageChange(applyTouchI18n);
+    applyTouchI18n();
 
     let stickId = null;
     let stickActive = false;
@@ -63,7 +77,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
     }
 
     function relabelSkillKeys() {
-        const label = enabled() ? 'TAP' : 'SPACE';
+        const label = enabled() ? t('touch.tap') : 'SPACE';
         document.querySelectorAll('.pounce-qte-key').forEach((el) => {
             el.textContent = label;
         });
@@ -312,11 +326,11 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             actions.hidden = !state.showActions;
             hint.hidden = !state.showLook || hint.classList.contains('is-gone');
             skillBtn.hidden = !state.showSkill;
-            const label = state.hop ? 'JUMP' : 'TAP';
+            const label = state.hop ? t('touch.jump') : t('touch.tap');
             if (skillBtn.textContent !== label) skillBtn.textContent = label;
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
             climbBtn.classList.toggle('is-ready', state.climbReady);
-            climbBtn.textContent = state.perched ? 'DOWN' : 'TREE';
+            climbBtn.textContent = state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
         }
     };
 }

@@ -5,6 +5,7 @@ import { committed } from './dogPursuit.js';
 import { applyTerrainPose, clampPositionToArena, resolveSphereOverlapXZ } from '../core/collision.js';
 import { resolveGardenContact } from './gardenContact.js';
 import { distance } from '../systems/harvester.js';
+import { dlg } from '../i18n/say.js';
 
 const canMeet = d => !committed(d.state) && !['stunned','recover','caught','sheltering'].includes(d.state);
 const MEET_RANGE = 2.3;
@@ -96,8 +97,8 @@ export function createRitualVisitors(scene, player, dog, dogCatch, catVfx) {
                 mesh.morphTargetInfluences[2] = lift;
             }
         }
-        if (t < 0.55 && t+dt >= 0.55) a.speech.say('YOU?!', 1.8);
-        if (t < 1 && t+dt >= 1) b.speech.say('ME?!', 1.8);
+        if (t < 0.55 && t+dt >= 0.55) a.speech.say(dlg('dlg.visit.you'), 1.8);
+        if (t < 1 && t+dt >= 1) b.speech.say(dlg('dlg.visit.me'), 1.8);
         // The camera is with the dogs even when the player is across the yard.
         for (const d of pair) if (d.speech.sprite) d.speech.sprite.visible = true;
         meeting += dt;

@@ -1,3 +1,5 @@
+import { PuddleWaveSystem } from '../src/systems/puddleWaves.js';
+import { Vector4 } from 'three';
 import { detectIcons, controllerLabels, readDpad, createPadSelector } from '../src/core/controllerInput.js';
 import { matchesControl } from '../src/core/padSetup.js';
 import { createMenuHighlights } from '../src/ui/menuHighlights.js';
@@ -7,6 +9,7 @@ import { updateRatConversations, resetConversations } from '../src/game/ratConve
 import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src/game/gardenContact.js';
 import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territorialBark } from '../src/game/dogPursuit.js';
 import assert from 'node:assert/strict';
+import { canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { describe, it } from 'node:test';
 
@@ -86,6 +89,8 @@ import {
 import { RAT_TOTAL, rollRatRoster } from '../src/game/ratRoster.js';
 import { DOG_ARRIVAL_CATCHES, DOG_ARRIVAL_RANGE_MIN, farPatrolStart } from '../src/game/dogArrival.js';
 import { dogHasArrived, dogIsPresent } from '../src/game/huntDog.js';
+import { fleeUfo, resumeFromShelter } from '../src/game/harvesterPanic.js';
+import { catNightLightIntensity } from '../src/systems/dayNight.js';
 
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
 import { advanceZenRecovery, PORTAL_CHANCE, huntEndsOnCatchCount, shouldOfferPortal, zenMarkForKind } from '../src/game/zenRules.js';
@@ -787,6 +792,85 @@ describe('dog arrival', () => {
     });
 });
 
+describe('UFO dog scare', () => {
+    function scaredDog(x = 4, z = 2) {
+        const container = new THREE.Group();
+        container.position.set(x, 0, z);
+        const model = new THREE.Group();
+        container.add(model);
+        return {
+            container,
+            model,
+            footY: 0.1,
+            headingYaw: 0,
+            state: 'hunt',
+            refuge: null,
+            idleLeft: 0,
+            cues: [],
+            stopBark() {},
+            clearHunt() {},
+            feedback: { hide() {} },
+            speech: { hide() {} },
+            resetPose() {
+                this.model.rotation.x = 0;
+                this.model.rotation.z = 0;
+                this.model.position.y = this.footY;
+            },
+            cue(name) { this.cues.push(name); },
+            moveToward(tx, tz, speed, dt) {
+                const dx = tx - this.container.position.x;
+                const dz = tz - this.container.position.z;
+                const len = Math.hypot(dx, dz);
+                if (len < 0.08) return len;
+                const step = Math.min(len, speed * dt);
+                this.container.position.x += (dx / len) * step;
+                this.container.position.z += (dz / len) * step;
+                return len;
+            },
+            pickWander() { this.wandered = true; }
+        };
+    }
+
+    it('keeps dogs visible while they run away and shake', () => {
+        const dog = scaredDog();
+        const start = dog.container.position.clone();
+        fleeUfo(dog, { x: 0, z: 0 }, 4.2, 0.2);
+        assert.equal(dog.container.visible, true);
+        assert.equal(dog.container.scale.x, 1);
+        assert.equal(dog.state, 'sheltering');
+        assert.ok(dog.container.position.distanceTo(start) > 0.2);
+        assert.notEqual(dog.model.rotation.z, 0);
+        fleeUfo(dog, { x: 0, z: 0 }, 8, 0.2);
+        assert.equal(dog.container.visible, true);
+    });
+
+    it('lets a scared dog keep moving from the same spot after the UFO leaves', () => {
+        const dog = scaredDog(6, -3);
+        fleeUfo(dog, { x: 0, z: 0 }, 5, 0.25);
+        const fled = dog.container.position.clone();
+        resumeFromShelter(dog);
+        assert.equal(dog.state, 'wander');
+        assert.equal(dog.container.visible, true);
+        assert.equal(dog.container.position.x, fled.x);
+        assert.equal(dog.container.position.z, fled.z);
+        assert.equal(dog.model.rotation.z, 0);
+        assert.equal(dog.wandered, true);
+    });
+});
+
+describe('Zen cat night light', () => {
+    it('dims the cat glow while the cat is in a bush', () => {
+        const open = catNightLightIntensity(1, 0);
+        const hidden = catNightLightIntensity(1, 1);
+        assert.equal(open, 1.25);
+        assert.ok(hidden < open);
+        assert.ok(hidden > open * 0.5);
+        assert.equal(catNightLightIntensity(0, 1), 0);
+        assert.ok(catNightLightIntensity(1, 0.5) < open);
+        assert.ok(catNightLightIntensity(1, 0.5) > hidden);
+    });
+});
+
 describe('Shiba pursuit', () => {
     function setup(z = 4) {
         const cat = { isDeployed: true, container: { position: new THREE.Vector3(0, 0, z) } };
@@ -1392,6 +1476,19 @@ describe('Hunter’s Handbook', () => {
         };
     }
 
+    it('lets veterans skip and resume after reloading without granting chapters', () => {
+        const db = storage();
+        const book = trainingProgress(db);
+        book.pass(0);
+        book.skip();
+        const resumed = trainingProgress(db);
+        assert.equal(resumed.unlocked, true);
+        assert.equal(resumed.done, 1);
+        assert.equal(resumed.pass(7), false);
+        assert.equal(resumed.pass(1), true);
+        assert.equal(trainingProgress(db).unlocked, true);
+    });
+
     it('requires all eight chapters in order and preserves progress on replay and reload', () => {
         const db = storage();
         let book = trainingProgress(db);
@@ -1428,5 +1525,106 @@ describe('Hunter’s Handbook', () => {
             assert.equal(book.pass(0), true);
             assert.equal(book.done, 1);
         }
+    });
+});
+
+describe('Puddle waves', () => {
+    it('accumulates slow steps, ignores standing still and reuses four slots', () => {
+        const slots = Array.from({length:4},()=>new Vector4(0,0,-10,0));
+        const water = {ripples:{value:slots}};
+        const puddle = {x:0,z:0,radius:2,mesh:{material:{userData:{water}}}};
+        const waves = new PuddleWaveSystem(null,[puddle],null,[]);
+        const cat = {};
+        for(let frame=0;frame<=90;frame++){
+            waves.time=frame/60;
+            waves.trackEntity(cat,{x:frame*.01,z:0},true,1);
+        }
+        assert.equal(slots.length,4);
+        assert.ok(slots.every(s=>s.z>0));
+        const times = slots.map(s=>s.z);
+        waves.time=3;
+        waves.trackEntity(cat,{x:.9,z:0},false,1);
+        assert.deepEqual(slots.map(s=>s.z),times);
+        waves.trackEntity(cat,{x:3,z:0},true,1);
+        assert.equal(waves.tracked.has(cat),false);
+    });
+});
+
+describe('Backyard events', () => {
+    it('reserves a free dumb rat for gold without interrupting encounters', () => {
+        const rat = { kind:'dumb', ratModel:{} };
+        assert.ok(canTurnGold(rat));
+        for (const field of ['isPinned','isConsumed','isAbducted','ritualRole','wizardHold','isBeingEscorted']) {
+            assert.equal(canTurnGold({...rat,[field]:true}),false);
+        }
+        assert.equal(canTurnGold({...rat,kind:'scout'}),false);
+    });
+    it('allows quiet steps near the sleeping dog but wakes it on contact or loud movement', () => {
+        assert.equal(wakesDog(24,2),false);
+        assert.equal(wakesDog(8,1),true);
+        assert.equal(wakesDog(48,4),true);
+        assert.equal(wakesDog(48,6),false);
+        assert.equal(wakesDog(96,11),true);
+        assert.equal(wakesDog(96,13),false);
+    });
+    it('aligns guard detection with beam heading, aperture and range', () => {
+        assert.ok(inBeam(0,4,0));
+        assert.ok(inBeam(4,0,Math.PI/2));
+        assert.ok(!inBeam(0,-4,0));
+        assert.ok(!inBeam(2,3,0));
+        assert.ok(!inBeam(0,5,0));
+    });
+});
+
+describe('Cave music and language', () => {
+    it('picks one of the two cave tracks from a random roll', async () => {
+        const { pickCaveTrack } = await import('../src/systems/caveTrack.js');
+        assert.equal(pickCaveTrack(() => 0.1), 0);
+        assert.equal(pickCaveTrack(() => 0.9), 1);
+    });
+    it('translates the main menu into English, Myanmar, and Japanese', async () => {
+        const { setLanguage, t } = await import('../src/i18n/index.js');
+        setLanguage('en');
+        assert.equal(t('menu.hunt'), 'Hunt');
+        setLanguage('my');
+        assert.equal(t('menu.hunt'), 'အမဲလိုက်');
+        setLanguage('ja');
+        assert.equal(t('menu.hunt'), 'ハント');
+        setLanguage('en');
+    });
+    it('keeps English, Myanmar, and Japanese dictionaries in sync', async () => {
+        const en = { ...(await import('../src/i18n/en.js')).default, ...(await import('../src/i18n/dialog-en.js')).default };
+        const my = { ...(await import('../src/i18n/my.js')).default, ...(await import('../src/i18n/dialog-my.js')).default };
+        const ja = { ...(await import('../src/i18n/ja.js')).default, ...(await import('../src/i18n/dialog-ja.js')).default };
+        assert.deepEqual(Object.keys(my).sort(), Object.keys(en).sort());
+        assert.deepEqual(Object.keys(ja).sort(), Object.keys(en).sort());
+    });
+    it('translates spoken dialogs into Myanmar and Japanese', async () => {
+        const { setLanguage, t } = await import('../src/i18n/index.js');
+        setLanguage('en');
+        assert.equal(t('dlg.cat.dogComing'), 'The dog is coming down!');
+        assert.equal(t('dlg.zen.0'), 'You found the quiet door.');
+        setLanguage('my');
+        assert.equal(t('dlg.cat.dogComing'), 'ခွေး ဆင်းလာပြီ!');
+        assert.equal(t('dlg.zen.0'), 'တိတ်ဆိတ်တဲ့ တံခါးကို မင်း တွေ့ပြီ။');
+        setLanguage('ja');
+        assert.equal(t('dlg.cat.dogComing'), '犬が降りてくる！');
+        assert.equal(t('dlg.zen.0'), '静かな扉を見つけたね。');
+        setLanguage('en');
+    });
+    it('translates tutorial lessons into Myanmar and Japanese', async () => {
+        const { setLanguage, t } = await import('../src/i18n/index.js');
+        setLanguage('en');
+        assert.equal(t('train.complete'), 'Chapter complete!');
+        assert.equal(t('train.task.0.0'), 'Turn the camera');
+        setLanguage('my');
+        assert.equal(t('train.complete'), 'အခန်း ပြီးမြောက်ပြီ။');
+        assert.equal(t('train.task.0.0'), 'ကင်မရာ လှည့်ပါ');
+        assert.equal(t('train.guide.dumb.0'), 'အပြစ်မဲ့ဟန်ဆောင်နေသော ကြွက်ကို မြင်လား။ ငါ တစ်ခါ လိမ်ခံခဲ့ရတယ်။');
+        setLanguage('ja');
+        assert.equal(t('train.complete'), '章クリア！');
+        assert.equal(t('train.task.0.0'), 'カメラを回す');
+        assert.equal(t('train.guide.timing.2'), '外すとネズミは逃げる。三秒は捕まえられない。');
+        setLanguage('en');
     });
 });

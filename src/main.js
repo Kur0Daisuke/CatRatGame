@@ -4,7 +4,11 @@ import { initMobileDisplay } from './ui/mobileDisplay.js';
 import { registerSW } from 'virtual:pwa-register';
 import { bindVisualViewportLayout } from './ui/visualViewport.js';
 import { startSession } from './game/session.js';
+import { applyI18n, initI18n } from './i18n/index.js';
+import './styles/i18n.css';
 
+initI18n();
+applyI18n(document);
 bindVisualViewportLayout();
 
 if (prefersTouchControls()) {

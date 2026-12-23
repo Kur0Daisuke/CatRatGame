@@ -1,6 +1,51 @@
 import * as THREE from 'three';
 import { FENCE_RADIUS } from '../core/worldBounds.js';
 
+// Bake overlapping blades and their shadows once. Terrain, underfill and hills
+// share the source and keep their usual single mipmapped texture lookup.
+function grassDetail(texture) {
+    const tile=document.createElement('canvas');
+    const size=1024;
+    tile.width=tile.height=size;
+    const ctx=tile.getContext('2d',{alpha:false});
+    if(!ctx)return;
+    ctx.drawImage(texture.image,0,0,size,size);
+    let seed=877;
+    const rand=()=> (seed=seed*16807%2147483647)/2147483647;
+    const colors=['#374323','#586136','#82934a','#a6ae59','#c5bd77'];
+    // Batch by shade, wrapping edge strokes to keep the tile seamless.
+    for(let layer=0;layer<colors.length;layer++){
+        ctx.fillStyle=colors[layer];
+        ctx.globalAlpha=[.47,.47,.54,.52,.53][layer];
+        for(let batch=0;batch<12;batch++){
+            ctx.beginPath();
+            for(let i=0;i<300;i++){
+                const x=rand()*size,z=rand()*size;
+                const lean=Math.sin(x*.025+Math.cos(z*.031)*2)*1.6+rand()*3;
+                for(let j=0;j<3;j++){
+                    const a=lean+j*.68, len=5+rand()*15;
+                    const dx=Math.cos(a),dz=Math.sin(a);
+                    const w=layer===0?2.8:.5+rand()*1.5;
+                    const stroke=(u,v)=>{
+                        ctx.moveTo(u-w*dz,v+w*dx);
+                        ctx.lineTo(u+dx*len,v+dz*len);
+                        ctx.lineTo(u+w*dz,v-w*dx);
+                    };
+                    stroke(x,z);
+                    const sx=x<20?size:x>size-20?-size:0;
+                    const sz=z<20?size:z>size-20?-size:0;
+                    if(sx)stroke(x+sx,z);
+                    if(sz)stroke(x,z+sz);
+                    if(sx && sz)stroke(x+sx,z+sz);
+                }
+            }
+            ctx.fill();
+        }
+    }
+    texture.image=tile;
+    texture.needsUpdate=true;
+}
+
 export class Terrain {
     constructor(options = {}) {
         this.size = options.size ?? 112;
@@ -55,6 +100,13 @@ export class Terrain {
         return new THREE.Vector3(-dhdx, 1, -dhdz).normalize();
     }
 
+    tintGrass(color,x,z) {
+        const patch = this.noise2(x*4.3,z*4.3);
+        color.multiplyScalar(.97+.19*patch);
+        color.r*=1.12-.13*patch;
+        color.g*=.93;
+    }
+
     build(scene, renderer, grassTexture) {
         const geometry = new THREE.PlaneGeometry(this.size, this.size, this.segments, this.segments);
         geometry.rotateX(-Math.PI / 2);
@@ -77,6 +129,7 @@ export class Terrain {
             if (hNorm < 0.22) {
                 tmp.lerp(dirtColor, 0.28 * (1 - hNorm / 0.22));
             }
+            this.tintGrass(tmp,x,z);
             colors.push(tmp.r, tmp.g, tmp.b);
         }
 
@@ -87,7 +140,7 @@ export class Terrain {
             grassTexture.colorSpace = THREE.SRGBColorSpace;
             grassTexture.wrapS = THREE.RepeatWrapping;
             grassTexture.wrapT = THREE.RepeatWrapping;
-            grassTexture.repeat.set(28, 28);
+            grassTexture.repeat.set(38, 38);
             if (renderer) {
                 grassTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
             }
@@ -149,6 +202,7 @@ export class Terrain {
             const hNorm = THREE.MathUtils.clamp(y / this.maxHeight, 0, 1);
             tmp.copy(lowColor).lerp(highColor, hNorm);
             if (hNorm < 0.22) tmp.lerp(dirtColor, 0.28 * (1 - hNorm / 0.22));
+            this.tintGrass(tmp,x,z);
             colors[i * 3] = tmp.r;
             colors[i * 3 + 1] = tmp.g;
             colors[i * 3 + 2] = tmp.b;
@@ -167,7 +221,7 @@ function terrainRimHeight(x, z, dist) {
 
 export function createTerrain(scene, renderer, options = {}) {
     const loader = new THREE.TextureLoader();
-    const grassTexture = loader.load('/grass.jpg');
+    const grassTexture = loader.load('/grass.jpg',grassDetail);
     const terrain = new Terrain(options);
     terrain.build(scene, renderer, grassTexture);
     return terrain;

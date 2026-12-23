@@ -1,3 +1,5 @@
+import { dlg } from '../i18n/say.js';
+
 // A pot's solid rim is smaller than its foliage. Use the scaled model bounds
 // of the clay and stone only. A partially buried rock has less exposed height.
 export function setPropBounds(p, bounds) {
@@ -36,19 +38,8 @@ export function resolveGardenContact(pos, radius, props, clearance = 0, oldX = p
     return changed;
 }
 
-const POT_LINES = [
-    'Why is there a flowerpot out here in the open?',
-    'No windowsill? How am I supposed to knock this off?',
-    'A perfectly good pot. Wasted on a plant.',
-    'I could fit in there. The plant would have to go.',
-    'Who left their salad outside?'
-];
-const STONE_LINES = [
-    'I stalked that rock for ten minutes yesterday.',
-    'Warm on top. Excellent rock.',
-    'For a second there, I thought you were a rat.',
-    'You saw nothing, rock.'
-];
+const POT_COUNT = 5;
+const STONE_COUNT = 4;
 
 export function createGardenRemarks(random = Math.random) {
     let nearby = null, lastLine = '', cooldown = 0;
@@ -62,7 +53,9 @@ export function createGardenRemarks(random = Math.random) {
             if (dx*dx + dz*dz > 1.6*1.6) continue;
             nearby = p;
             if (cooldown || random() >= (p.kind === 1 ? 0.35 : 0.10)) return;
-            const lines = (p.kind === 1 ? POT_LINES : STONE_LINES).filter(line => line !== lastLine);
+            const prefix = p.kind === 1 ? 'dlg.garden.pot' : 'dlg.garden.stone';
+            const count = p.kind === 1 ? POT_COUNT : STONE_COUNT;
+            const lines = Array.from({ length: count }, (_, i) => dlg(`${prefix}.${i}`)).filter(line => line !== lastLine);
             lastLine = lines[Math.floor(random()*lines.length)];
             cooldown = 30;
             return lastLine;

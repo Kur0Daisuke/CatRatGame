@@ -3,6 +3,7 @@ import { moveRatOnGround } from './ratMovement.js';
 import { interruptRatConversation } from './ratConversation.js';
 import { dogIsPresent, getHuntDog } from './huntDog.js';
 import { SCOUT_REPORT_DOG, SCOUT_SEEK_DOG, pickLine } from './dogLines.js';
+import { dlg } from '../i18n/say.js';
 
 export function cancelWhistle(scout) {
     if (scout.state !== 'WHISTLING') return;
@@ -22,7 +23,7 @@ export function startWhistle(scout, now, dog = getHuntDog()) {
     scout.isWarning = true;
     scout.warningTimer = 0;
     scout.whistleReadyAt = now + scout.kindConfig.whistleCooldown;
-    scout.showChatBubble('! WHISTLE !', { warning: true });
+    scout.showChatBubble(dlg('dlg.rat.whistle'), { warning: true });
     return true;
 }
 
@@ -97,7 +98,7 @@ export function startScoutWarning(scout, catCenter, allRats, now) {
     scout.ratSpeed = scout.warnsDog ? 2.7 : (cfg.scoutWarnRunSpeed ?? 1.35);
     scoutShareCatIntel(scout, catCenter, allRats, cfg.avoidSpotTtl, now, cfg.scoutTellRadius ?? 8);
     scout.scoutBroadcastTimer = cfg.sightBroadcastInterval;
-    scout.showChatBubble(scout.warnsDog ? pickLine(SCOUT_SEEK_DOG) : scout.scoutTopic);
+    scout.showChatBubble(scout.warnsDog ? pickLine(SCOUT_SEEK_DOG) : dlg(scout.scoutTopic));
 }
 
 export function updateScoutWarning(scout, delta, catCenter, allRats, now, senses) {
@@ -131,7 +132,7 @@ export function updateScoutWarning(scout, delta, catCenter, allRats, now, senses
 
     if (scout.warningBroadcastTimer <= 0) {
         scout.warningBroadcastTimer = 0.7;
-        scout.showChatBubble(scout.warnsDog ? pickLine(SCOUT_SEEK_DOG) : scout.scoutTopic);
+        scout.showChatBubble(scout.warnsDog ? pickLine(SCOUT_SEEK_DOG) : dlg(scout.scoutTopic));
     }
 
     const fleeDist = cfg.scoutFleeDist ?? 3.15;
@@ -187,7 +188,7 @@ export function updateScoutWarning(scout, delta, catCenter, allRats, now, senses
             now,
             cfg.scoutWarnTellRadius ?? 4.5
         );
-        if (reachedAlly) scout.showChatBubble(scout.scoutTopic);
+        if (reachedAlly) scout.showChatBubble(dlg(scout.scoutTopic));
         scout.isWarning = false;
         scout.warnTargetRat = null;
         return 'flee';

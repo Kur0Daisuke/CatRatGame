@@ -3,6 +3,7 @@ import { CATCHES_PER_HEART, advanceZenRecovery, huntEndsOnCatchCount, zenMarkFor
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { createHoldRepeat, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { createWinConfetti } from '../ui/winConfetti.js';
+import { onLanguageChange, t } from '../i18n/index.js';
 
 export const START_LIVES = 9;
 export const RATS_TO_WIN = 25;
@@ -37,12 +38,12 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = `
         <div class="hunt-end-card wood-board" role="dialog" aria-labelledby="hunt-end-title">
-            <p class="eyebrow" id="hunt-end-eyebrow">HUNT OVER</p>
+            <p class="eyebrow" id="hunt-end-eyebrow" data-i18n="end.huntOver">HUNT OVER</p>
             <h2 id="hunt-end-title">Title</h2>
             <p class="hunt-end-detail"></p>
-            <div class="hunt-end-actions" role="listbox" aria-label="After the hunt">
-                <button type="button" class="hunt-end-retry" role="option">Try again</button>
-                <button type="button" class="hunt-end-menu" role="option">Main menu</button>
+            <div class="hunt-end-actions" role="listbox" data-i18n-aria="end.afterHunt" aria-label="After the hunt">
+                <button type="button" class="hunt-end-retry" role="option" data-i18n="end.tryAgain">Try again</button>
+                <button type="button" class="hunt-end-menu" role="option" data-i18n="end.mainMenu">Main menu</button>
             </div>
             <p class="hunt-end-keys"></p>
         </div>
@@ -70,13 +71,13 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         }
         keysEl.hidden = false;
         if (usingGamepad()) {
-            keysEl.textContent = `Move to choose · ${PAD_BINDS.skill} to confirm`;
+            keysEl.textContent = t('end.padHint', { skill: PAD_BINDS.skill });
             return;
         }
         const move = ['moveForward', 'moveLeft', 'moveBack', 'moveRight']
             .map((id) => bindLabel(getBind(id)))
             .join(' ');
-        keysEl.textContent = `${move} to move · Enter to confirm`;
+        keysEl.textContent = t('end.keyHint', { move });
     }
 
     function syncChoice() {
@@ -176,9 +177,9 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     livesEl.appendChild(recovery);
     function syncRecovery() {
         recovery.hidden = mode !== 'zen';
-        recovery.textContent = 'Rats ' + progress + '/' + CATCHES_PER_HEART;
-        livesEl.setAttribute('aria-label', 'Lives ' + lives + (recovery.hidden ? '' :
-            ', rats caught toward next heart ' + progress + ' of ' + CATCHES_PER_HEART));
+        recovery.textContent = t('zen.recovery', { progress, need: CATCHES_PER_HEART });
+        livesEl.setAttribute('aria-label', t('hud.lives', { n: lives }) + (recovery.hidden ? '' :
+            ', ' + t('zen.recovery', { progress, need: CATCHES_PER_HEART })));
     }
     let shownLives = -1;
     let shownTenths = -1;
@@ -275,30 +276,30 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         const caught = ratsCaught();
 
         if (reason === 'win') {
-            eyebrowEl.textContent = 'YARD CLEARED';
-            titleEl.textContent = `${RATS_TO_WIN} rats — hunt complete.`;
-            detailEl.textContent = caught + ' caught in ' + formatHuntTime(elapsed) + ' · ' + lives + ' lives left.';
+            eyebrowEl.textContent = t('end.yardCleared');
+            titleEl.textContent = t('end.winTitle', { n: RATS_TO_WIN });
+            detailEl.textContent = t('end.winDetail', { caught, time: formatHuntTime(elapsed), lives });
             openOverlay();
             confetti.start();
         } else if (reason === 'ufo') {
-            eyebrowEl.textContent = 'TAKEN';
-            titleEl.textContent = 'The light took you.';
+            eyebrowEl.textContent = t('end.taken');
+            titleEl.textContent = t('end.lightTook');
             detailEl.textContent = mode === 'zen'
-                ? `${zenMarks} marks in ${formatHuntTime(elapsed)}. The Harvester caught you.`
-                : `The beam held. You caught ${caught} of ${RATS_TO_WIN}.`;
+                ? t('end.ufoZen', { marks: zenMarks, time: formatHuntTime(elapsed) })
+                : t('end.ufoHunt', { caught, n: RATS_TO_WIN });
             openOverlay();
         } else if (mode === 'zen') {
-            eyebrowEl.textContent = 'QUIET DOOR';
-            titleEl.textContent = 'That thing took the last life.';
-            detailEl.textContent = `${zenMarks} marks in ${formatHuntTime(elapsed)}. Dumb rats are 100, scouts 200, pouncers 300.`;
+            eyebrowEl.textContent = t('end.quietDoor');
+            titleEl.textContent = t('end.lastLifeZen');
+            detailEl.textContent = t('end.zenDetail', { marks: zenMarks, time: formatHuntTime(elapsed) });
             openOverlay();
         } else {
-            eyebrowEl.textContent = 'HUNT OVER';
-            titleEl.textContent = reason === 'lives' ? 'The dog got the last of your lives.' : 'Time is up.';
+            eyebrowEl.textContent = t('end.huntOver');
+            titleEl.textContent = reason === 'lives' ? t('end.dogLastLife') : t('end.timeUp');
             detailEl.textContent =
                 reason === 'lives'
-                    ? `You caught ${caught} of ${RATS_TO_WIN} needed (${totalRats} on the map) in ${formatHuntTime(elapsed)}.`
-                    : `You caught ${caught} of ${RATS_TO_WIN} needed.`;
+                    ? t('end.livesDetail', { caught, n: RATS_TO_WIN, total: totalRats, time: formatHuntTime(elapsed) })
+                    : t('end.timeDetail', { caught, n: RATS_TO_WIN });
             openOverlay();
         }
 
@@ -306,7 +307,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         onEnd?.(result);
         if (reason !== 'win') return;
         const summary = detailEl.textContent;
-        appendDetail('Saving…');
+        appendDetail(t('end.saving'));
         const saved = await saveRun({ timeSeconds: result.elapsed, livesLeft: result.lives, catLabel: label });
         if (generation !== current || overlayEl.hidden) return;
         detailEl.textContent = summary;
@@ -317,6 +318,13 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         if (!text) return;
         detailEl.textContent = `${detailEl.textContent} ${text}`;
     }
+
+    onLanguageChange(() => {
+        retryBtn.textContent = t('end.tryAgain');
+        menuBtn.textContent = t('end.mainMenu');
+        syncKeyHint();
+        syncRecovery();
+    });
 
     syncHud();
     syncRecovery();

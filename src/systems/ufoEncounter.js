@@ -7,6 +7,7 @@ import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { panicCouncilFromAbduction } from '../game/ratCouncilResponse.js';
 import { gameSfx } from './gameSfx.js';
 import { getSoftParticleTexture } from './softParticleTexture.js';
+import { dlg } from '../i18n/say.js';
 
 const MODEL_URL = '/models/ufov2.glb';
 const EXPORT_SCALE = 100;
@@ -316,7 +317,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         state = 'boss';
         player.harvesterActive = true;
         onArrival();
-        say?.("Lure the yellow circle onto a rock. Then run!");
+        say?.(dlg('dlg.ufo.lure'));
         showCraft();
         gameSfx.playUfoEnter();
         drawFight();
@@ -657,7 +658,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
                 if (dawn) view.garden.reset();
                 if (result === 'taken') takeCat();
                 else {
-                    if (result === 'giveup') say?.('Lost the cat. Leaving.');
+                    if (result === 'giveup') say?.(dlg('dlg.ufo.giveup'));
                     beginLeave();
                 }
             }
@@ -693,7 +694,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
             if (u >= 1) {
                 if (canTalk) {
                     canTalk = false;
-                    say?.('What is that light?');
+                    say?.(dlg('dlg.ufo.light'));
                 }
                 beginWander();
             }

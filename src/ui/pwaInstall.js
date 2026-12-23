@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js';
+
 export function isStandalonePwa() {
     return (
         window.matchMedia('(display-mode: standalone)').matches ||
@@ -28,13 +30,13 @@ export function createPwaInstallPrompt(options = {}) {
     if (showIosHint) root.classList.add('is-ios');
     root.innerHTML = showIosHint
         ? `
-        <p class="pwa-install__label">Play as an app</p>
-        <p class="pwa-install__copy">Share, then <strong>Add to Home Screen</strong>.</p>
+        <p class="pwa-install__label">${t('pwa.label')}</p>
+        <p class="pwa-install__copy">${t('pwa.ios')}</p>
     `
         : `
-        <p class="pwa-install__label">Play as an app</p>
-        <p class="pwa-install__copy">Fullscreen, no browser bars.</p>
-        <button type="button" class="pwa-install__btn">Install</button>
+        <p class="pwa-install__label">${t('pwa.label')}</p>
+        <p class="pwa-install__copy">${t('pwa.copy')}</p>
+        <button type="button" class="pwa-install__btn">${t('pwa.install')}</button>
     `;
 
     if (showIosHint) {

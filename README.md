@@ -46,7 +46,7 @@ For a generic USB controller with a different layout, open Settings → Controls
 
 ## The Hunter’s Handbook
 
-Open Tutorial on the main menu. New players unlock Hunt by completing eight chapters in the practice garden. Existing browsers with a catch, bite, win or Zen progress keep Hunt access. Completing the final chapter awards Certified Rat Hunter and equips the graduation cap. Zen keeps its usual unlock condition.
+Open Tutorial on the main menu. Complete eight chapters in the practice garden or choose “Skip tutorial & unlock Hunt” in the handbook. Skipping preserves chapter progress so you can resume later. Existing browsers with a catch, bite, win or Zen progress keep Hunt access. Completing the final chapter awards Certified Rat Hunter and equips the graduation cap. Zen keeps its usual unlock condition.
 
 The handbook saves each completed chapter in `catrat-training-v1` in local storage. Replay any checked chapter or continue at the next unchecked one. Practice uses scripted encounters and the game's skill checks, with no leaderboard submissions. Prompts follow key bindings, touch controls or a controller.
 
@@ -100,3 +100,11 @@ The garden generates stones, terracotta pots and cat statues across the playable
 - Surviving to sunrise in Zen ends the fight without rewards. If the Harvester cannot find the cat for 3 minutes, it gives up and leaves. Breaking all three cores restores stamina, grants 30 seconds of low gravity and keeps the dog away for that time. After the UFO leaves, the dog returns if it had already arrived. Zen also awards 2,000 marks. Victories unlock Alien Green, Nebula and Comet in order. Existing Green owners keep their unlock.
 
 For a quick test on the Vite development server, open the game with `?ufo=boss` and start Zen. This forces a fight about 2.4 seconds after deployment and disables the sunrise exit. Use `?ufo=fly` for a harmless visit. Encounter tuning lives in `src/systems/harvester.js`.
+
+## Backyard events
+
+A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Follow its direction and distance indicator. Pin it within 30 seconds and land five timing checks for 18 seconds of double speed and faster pounce charging, plus a one-hit shield. Missing lets it bolt as usual. Later appearances are spaced farther apart.
+
+In Zen, a deployed dog can sleep once per night for up to 32 seconds when it is free to rest. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
+
+After two Zen catches, watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits cycle through a cheese vault, a UFO lab and a fight club. Collect three wheels, hold sneak beside three power cells or survive six lunges. Three alarms or a 55-second timeout ends the visit. Return to the blue ring and use the climb control to leave. A successful run draws out a Golden Rat. The yard simulation pauses below ground, while Zen elapsed time continues.

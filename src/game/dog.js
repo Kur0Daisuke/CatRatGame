@@ -10,6 +10,7 @@ import {
 import { PLAY_RADIUS } from '../core/worldBounds.js';
 import { farPatrolStart } from './dogArrival.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
+import { wakesDog } from './backyardRules.js';
 import { aggression, committed, hear, pursue, pursuing, resetPursuit } from './dogPursuit.js';
 import { createDogFeedback, prepareDogExpressions, poseDog } from './dogFeedback.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
@@ -22,6 +23,7 @@ import {
     pickLine
 } from './dogLines.js';
 import { gameSfx } from '../systems/gameSfx.js';
+import { dlg } from '../i18n/say.js';
 
 const MODEL_URL = '/models/shiba_inu.glb';
 const TARGET_HEIGHT = 0.95;
@@ -183,6 +185,7 @@ export class Dog {
 
     receiveCatReport(catPos) {
         if (!catPos || committed(this.state) || this.seeingCat) return;
+        if (this.state === 'sleep') this.resetPose();
         this.inspectTarget = false;
         this.giveUpAt = this.worldTime + 22;
         this.huntPoint.set(catPos.x, 0, catPos.z);
@@ -228,7 +231,38 @@ export class Dog {
         this.trail.clear();
     }
 
+    updateNap(delta, night, player, say) {
+        if (night < .35) this.napped = false;
+        if (!this.napped && night >= .75 && ['wander','greet','search'].includes(this.state)) {
+            this.clearHunt();
+            this.stopBark();
+            this.greetRat = null;
+            this.napped = true;
+            this.napLeft = 32;
+            this.state = 'sleep';
+            this.feedback.hide();
+            this.speech.say(dlg('dlg.dog.zzz'), 4, {voice:false});
+            say(dlg('dlg.cat.dogAsleep'), 5);
+        }
+        if (this.state !== 'sleep') return;
+        this.napLeft -= delta;
+        if (this.noise?.expires < this.worldTime) this.noise = null;
+        const p = player.container.position, d = this.container.position;
+        if (this.napLeft < 30 && (this.noise || wakesDog(player.soundDecibel, Math.hypot(p.x-d.x,p.z-d.z)))) {
+            this.resetPose();
+            this.speech.hide();
+            this.cue('growl');
+            this.forceHunt(p);
+            this.onHuntStart?.();
+        } else if (this.napLeft <= 0 || night < .35) {
+            this.resetPose();
+            this.state = 'wander';
+            this.pickWander();
+        }
+    }
+
     hideOffstage() {
+        this.napped = false;
         this.deployed = false;
         this.dropping = false;
         this.dropTime = 0;
@@ -397,6 +431,15 @@ export class Dog {
         }
 
         let moving = false;
+
+        if (this.state === 'sleep') {
+            const t = Math.min(1, (32 - this.napLeft) * 2);
+            this.model.scale.y = this.modelBaseScale * (1 - t * (.53 + .035 * Math.sin(this.worldTime * 3)));
+            this.model.position.y = this.footY * this.model.scale.y / this.modelBaseScale;
+            this.model.rotation.x = t * .08;
+            this.model.rotation.z = 0;
+            return;
+        }
 
         if (this.state === 'caught') {
             if (player?.container) {

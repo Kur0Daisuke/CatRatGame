@@ -4,6 +4,7 @@ import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../
 import { createSoftPointsMaterial, getSoftParticleTexture } from './softParticleTexture.js';
 import { gameSfx } from './gameSfx.js';
 import { getHuntDog } from '../game/huntDog.js';
+import { dlg, pickDlg } from '../i18n/say.js';
 
 const BUBBLE_COUNT = 6;
 const BUBBLE_RADIUS = 0.26;
@@ -11,6 +12,7 @@ const HIT_RADIUS = 0.7;
 const RESPAWN_MIN = 9;
 const RESPAWN_MAX = 15;
 const SPEED_SECONDS = 8;
+const GOLD_SECONDS = 18;
 const SPEED_MUL = 1.62;
 const INVULN_SECONDS = 6;
 const SLOW_SECONDS = 6;
@@ -23,43 +25,7 @@ const EXPIRE_RESPAWN_MAX = 4;
 const BOUNCE_PERIOD = 2.35;
 const KINDS = ['stamina', 'speed', 'shield', 'invuln', 'slow', 'teleport', 'stun'];
 
-const LINES = {
-    stamina: [
-        'Full stamina. The puddles can wait.',
-        'Pep restored. I could sprint a lap.',
-        'Tank is full. Time to be a problem.'
-    ],
-    speed: [
-        'Zoom zoom. The rats will not see this.',
-        'Paws are lightning. Briefly.',
-        'Speed bubble. I am the wind now.'
-    ],
-    shield: [
-        'One free save. Do not waste it, me.',
-        'A bubble shield. The dog gets one bounce.',
-        'Saved a bubble for the next bite.'
-    ],
-    invuln: [
-        'They cannot see me. For a moment.',
-        'Gone. The yard is looking through me.',
-        'Invisible. I should do something bold.'
-    ],
-    slow: [
-        'My paws are stuck in honey.',
-        'Why is the grass so heavy?',
-        'Slow. This is rude.'
-    ],
-    teleport: [
-        'Where did the garden go?',
-        'I did not agree to this trip.',
-        'Put me back. No, wait. Maybe not.'
-    ],
-    stun: [
-        'The bubble hit back.',
-        'Stars. I see stars.',
-        'Down I go. Embarrassing.'
-    ]
-};
+const LINE_COUNT = 3;
 
 const POP_COLORS = [0xfff6d8, 0xb7f3ff, 0xffc6ea, 0xd7ffb0, 0xffffff];
 const SOAP_TINTS = [0xe7f7ff, 0xfff4fb, 0xf3fff0, 0xfff9e8, 0xf4f4ff, 0xfff1ea];
@@ -179,6 +145,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
 
     const state = {
         speedLeft: 0,
+        goldLeft: 0,
         shield: false,
         invulnLeft: 0,
         slowLeft: 0
@@ -382,7 +349,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             player.stamina = player.staminaMax;
             spawnWaterSplash(pos.x, pos.y, pos.z);
         } else if (kind === 'speed') {
-            state.speedLeft = SPEED_SECONDS;
+            state.speedLeft = Math.max(state.speedLeft, SPEED_SECONDS);
         } else if (kind === 'shield') {
             state.shield = true;
             gameSfx.playShield();
@@ -400,7 +367,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             if (!player.stun(STUN_SECONDS)) return;
             hooks.onBubbleStun?.();
         }
-        say?.(pick(LINES[kind]), 2.6, { meow: false });
+        say?.(pickDlg(`dlg.power.${kind}`, LINE_COUNT), 2.6, { meow: false });
     }
 
     function teleportCat() {
@@ -466,7 +433,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         dog.recover = 0;
         dog.greetRat = null;
         dog.catchImmunity = 1.15;
-        dog.say('Bounced off!');
+        dog.say(dlg('dlg.dog.bouncedOff'));
         gameSfx.playDogStun(dog.container.position);
     }
 
@@ -500,7 +467,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         shieldPie.hidden = !shieldOn;
         invulnPie.hidden = !invulnOn;
         slowPie.hidden = !slowOn;
-        if (speedOn) speedPie.style.setProperty('--p', String(state.speedLeft / SPEED_SECONDS));
+        if (speedOn) speedPie.style.setProperty('--p', String(state.goldLeft > 0 ? state.goldLeft / GOLD_SECONDS : state.speedLeft / SPEED_SECONDS));
         if (invulnOn) invulnPie.style.setProperty('--p', String(state.invulnLeft / INVULN_SECONDS));
         if (slowOn) slowPie.style.setProperty('--p', String(state.slowLeft / SLOW_SECONDS));
         shieldPie.style.setProperty('--p', '1');
@@ -669,7 +636,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         if (!player?.isDeployed || !state.shield) return false;
         state.shield = false;
         gameSfx.playShieldBreak();
-        say?.('The bubble took that pounce.', 2.4, { meow: false });
+        say?.(dlg('dlg.power.pounceSave'), 2.4, { meow: false });
         return true;
     };
 
@@ -677,7 +644,17 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
         chipsEl: pies,
         state,
 
+        goldenCatch() {
+            state.goldLeft = state.speedLeft = GOLD_SECONDS;
+            state.slowLeft = 0;
+            player.speedBoostMul = 2;
+            grant('shield');
+            syncPies();
+            syncSparks();
+        },
+
         reset() {
+            state.goldLeft = 0;
             state.speedLeft = 0;
             state.shield = false;
             state.invulnLeft = 0;
@@ -699,7 +676,7 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             state.shield = false;
             repelDog(dog);
             gameSfx.playShieldBreak();
-            say?.('The bubble took that bite.', 2.4, { meow: false });
+            say?.(dlg('dlg.power.biteSave'), 2.4, { meow: false });
             hooks.onShieldSave?.();
             return true;
         },
@@ -711,7 +688,8 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             if (state.speedLeft > 0) state.speedLeft = Math.max(0, state.speedLeft - delta);
             if (state.invulnLeft > 0) state.invulnLeft = Math.max(0, state.invulnLeft - delta);
             if (state.slowLeft > 0) state.slowLeft = Math.max(0, state.slowLeft - delta);
-            player.speedBoostMul = state.speedLeft > 0 ? SPEED_MUL : 1;
+            state.goldLeft = Math.max(0, state.goldLeft - delta);
+            player.speedBoostMul = state.goldLeft > 0 ? 2 : state.speedLeft > 0 ? SPEED_MUL : 1;
             player.slowMul = state.slowLeft > 0 ? SLOW_MUL : 1;
             player.invisible = state.invulnLeft > 0;
             const ghostPulse = state.invulnLeft > 0 ? 0.5 + 0.5 * Math.sin(time * 5.5) : 0;

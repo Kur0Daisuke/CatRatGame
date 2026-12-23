@@ -18,7 +18,7 @@ function dropGroup(group) {
         for (const material of [node.material].flat()) {
             resources.add(material);
             for (const value of Object.values(material)) {
-                if (value?.isTexture) resources.add(value);
+                if (value?.isTexture && !value.userData.sharedSurface) resources.add(value);
             }
         }
     });

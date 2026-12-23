@@ -2,6 +2,7 @@ import { isPointInVisionConeFromYaw } from './ratVision.js';
 import { clampPositionToArena } from '../core/collision.js';
 import { scoutShareCatIntel } from './ratIntel.js';
 import { interruptRatConversation } from './ratConversation.js';
+import { dlg } from '../i18n/say.js';
 
 export const DOG = {
     speed: 4.4, vision: 11, windup: 0.55, dashSpeed: 6.5, dashTime: 0.8,
@@ -43,7 +44,7 @@ export function territorialBark(origin, sighting, rats) {
             rat.escapeDelay = 0;
         } else if (rat.kind === 'scout') {
             scoutShareCatIntel(rat, sighting, rats, 10, rat.worldTime, 9);
-            rat.showChatBubble('Cat spotted!');
+            rat.showChatBubble(dlg('dlg.rat.spotted'));
         } else if (rat.kind === 'pouncer' && !rat.pouncerCatchWindow) {
             rat.rallyPoint = { x: sighting.x, z: sighting.z, until: rat.worldTime + 4 };
         }

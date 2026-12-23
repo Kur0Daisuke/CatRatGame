@@ -6,7 +6,12 @@ import bgUrl from '../music/Bg.mp3';
 import nightUrl from '../music/Bg_Night.mp3';
 import chaseUrl from '../music/Chase.mp3';
 import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
+import caveUrl from '../music/Cave.mp3';
+import cave2Url from '../music/Cave2.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
+import { pickCaveTrack } from './caveTrack.js';
+
+export { pickCaveTrack };
 
 const BG_VOLUME = 0.5;
 const TUTORIAL_VOLUME = BG_VOLUME * 0.4;
@@ -15,6 +20,8 @@ const BG_SLOW_RATE = 0.82;
 const BG_BUSH_VOLUME = 0.3;
 const MENU_VOLUME = 0.55;
 const CHASE_VOLUME = 0.65;
+const CAVE_VOLUME = 0.52;
+
 const BG_DUCK_DURING_CHASE = 0.12;
 const CHASE_TAIL_SECONDS = 3;
 
@@ -50,6 +57,7 @@ export function createGameMusic() {
     const nightEl = makeLoopingAudio(nightUrl);
     const chaseEl = makeLoopingAudio(chaseUrl);
     const sugarEl = makeLoopingAudio(sugarUrl);
+    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url)];
 
     let ctx = null;
     let unlocked = false;
@@ -59,6 +67,7 @@ export function createGameMusic() {
     let menuGain = null;
     let chaseGain = null;
     let sugarGain = null;
+    let caveGains = [null, null];
     let masterGain = null;
     let earFilter = null;
 
@@ -68,6 +77,8 @@ export function createGameMusic() {
     let nightBed = false;
     let wasHunting = false;
     let dogCatchWasActive = false;
+    let caveOn = false;
+    let caveIndex = 0;
 
     function wireGraph() {
         if (ctx) return;
@@ -100,6 +111,7 @@ export function createGameMusic() {
         const nightSrc = ctx.createMediaElementSource(nightEl);
         const chaseSrc = ctx.createMediaElementSource(chaseEl);
         const sugarSrc = ctx.createMediaElementSource(sugarEl);
+        caveGains = caveEls.map(() => ctx.createGain());
 
         menuSrc.connect(menuGain).connect(masterGain);
         bgSrc.connect(bgGain).connect(bushFilter);
@@ -107,6 +119,10 @@ export function createGameMusic() {
         bushFilter.connect(masterGain);
         chaseSrc.connect(chaseGain).connect(masterGain);
         sugarSrc.connect(sugarGain).connect(masterGain);
+        caveEls.forEach((el, i) => {
+            ctx.createMediaElementSource(el).connect(caveGains[i]).connect(masterGain);
+            caveGains[i].gain.value = 0;
+        });
         earFilter = ctx.createBiquadFilter();
         earFilter.type = 'lowpass';
         earFilter.frequency.value = 18000;
@@ -181,6 +197,22 @@ export function createGameMusic() {
         if (!el.paused) el.pause();
     }
 
+    function stopCaves() {
+        caveEls.forEach((el, i) => stopBed(el, caveGains[i]));
+        caveOn = false;
+    }
+
+    function mixCaves(delta, paused) {
+        const target = paused ? CAVE_VOLUME * 0.35 : CAVE_VOLUME;
+        caveEls.forEach((el, i) => {
+            if (i === caveIndex) playBed(el, caveGains[i], target, delta);
+            else {
+                rampGain(caveGains[i], 0, delta, 8);
+                if (caveGains[i] && caveGains[i].gain.value < 0.02 && !el.paused) el.pause();
+            }
+        });
+    }
+
     function playBed(el, gain, target, delta) {
         playIfPaused(el);
         rampGain(gain, target, delta, 2.4);
@@ -211,6 +243,7 @@ export function createGameMusic() {
         nightEl.playbackRate = 1;
         stopBed(bgEl, bgGain);
         stopBed(nightEl, nightGain);
+        stopCaves();
     }
 
     function stopSugar() {
@@ -310,7 +343,7 @@ export function createGameMusic() {
         return { volMul, sneak };
     }
 
-    async function update(delta, { phase, player, dog, dogCatch, boss, night = 0, ritualProgress = 0, paused = false }) {
+    async function update(delta, { phase, player, dog, dogCatch, boss, night = 0, ritualProgress = 0, paused = false, cave = false }) {
         if (!unlocked) return;
         await ensureRunning();
 
@@ -366,6 +399,7 @@ export function createGameMusic() {
             if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
             if (nightGain && nightGain.gain.value < 0.02 && !nightEl.paused) nightEl.pause();
             if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
+            stopCaves();
             return;
         }
 
@@ -380,6 +414,21 @@ export function createGameMusic() {
                 sugarEl.currentTime = 0;
             }
         }
+
+        if (inGame && cave) {
+            if (!caveOn) {
+                caveIndex = pickCaveTrack();
+                caveEls[caveIndex].currentTime = 0;
+                caveOn = true;
+            }
+            stopBed(bgEl, bgGain);
+            stopBed(nightEl, nightGain);
+            rampGain(chaseGain, 0, delta, 10);
+            if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
+            mixCaves(delta, paused);
+            return;
+        }
+        if (caveOn) stopCaves();
 
         if (inGame) {
             const nightMix = Math.min(1, Math.max(0, night));

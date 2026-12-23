@@ -17,6 +17,8 @@
 .book-list .chosen:after{content:'';position:absolute;inset:0 -7px;border:2px solid #ae452e;transform:rotate(-1deg);border-radius:37% 27% 40% 22%/59% 48% 56% 37%;pointer-events:none}
 .book-note{font:italic 16px/1.35 Georgia;margin:14px 0;min-height:42px}
 .book-go,.practice-button{background:#50301f;border:1px solid #392619;border-radius:6px;padding:12px 21px;color:#ffedc8;font:bold 14px system-ui;cursor:pointer}
+.book-skip{background:none;border:0;color:#673d22;text-decoration:underline;text-underline-offset:3px;font:italic bold 15px Georgia;cursor:pointer;padding:10px}
+.book-skip:hover,.book-skip:focus-visible{outline:2px dashed #865331;outline-offset:-3px;border-radius:6px;background:#b6752d18}
 .book-go:hover{background:#79472c}
 .book-award{animation:stamp .55s ease-out;transform:rotate(-5deg);margin:17px auto 0;color:#983924;border:4px double currentColor;padding:6px;font:bold 21px Georgia;text-transform:uppercase}
 @keyframes stamp{from{opacity:0;transform:scale(2.4) rotate(5deg)}to{opacity:1}}

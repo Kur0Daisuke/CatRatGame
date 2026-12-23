@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dlg, pickDlg } from '../i18n/say.js';
 
 /** Share of flees that cut left and right instead of holding a straight line. */
 export const FLEE_JUKE_CHANCE = 0.42;
@@ -8,7 +9,7 @@ export const DUMB_BOLT_CHANCE = 0.08;
 export const DUMB_BOLT_MUL = 2.5;
 export const DUMB_BOLT_SECONDS = 1.65;
 
-const BOLT_LINES = ['Lightning!', 'Too fast!', 'Zip!'];
+const BOLT_COUNT = 3;
 
 /**
  * @param {string} kind
@@ -22,7 +23,7 @@ export function rollFleeStyle(kind, rng = Math.random) {
 }
 
 export function fleeBoltLine(rng = Math.random) {
-    return BOLT_LINES[Math.floor(rng() * BOLT_LINES.length)];
+    return pickDlg('dlg.bolt', BOLT_COUNT, rng);
 }
 
 /**
@@ -130,6 +131,6 @@ export function tryFakeStupidity(rat, senses, player, rng = Math.random) {
     rat.fakeDashUntil = rat.worldTime + cfg.fakeDashDuration;
     rat.fleeJuke = rat.fleeBolt = false;
     rat.markAlerted(3);
-    rat.showChatBubble('You thought!');
+    rat.showChatBubble(dlg('dlg.juke'));
     return true;
 }

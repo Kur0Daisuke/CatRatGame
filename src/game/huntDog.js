@@ -5,7 +5,7 @@ export function setHuntDog(dog) {
     huntDog = dog;
 }
 
-/** True once the yard dog has landed, even if a UFO has temporarily hidden it. */
+/** True once the yard dog has landed, even if a UFO has sent it fleeing. */
 export function dogHasArrived(dog = huntDog) {
     if (!dog) return false;
     if (dog.dropping) return false;
