@@ -64,7 +64,6 @@ export class CatSoundVisual {
 
         const fill = dbToMeterFill(db);
         this.meterFill.style.width = `${(fill * 100).toFixed(1)}%`;
-        this.meterFill.style.background = 'linear-gradient(90deg, #1e4e9a, #4a9de0, #7ad0ff)';
         this.meterValue.textContent = `${Math.round(db)} dB`;
         this.meterEl.classList.toggle('noise-meter--loud', fill > 0.65);
 

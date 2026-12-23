@@ -11,7 +11,7 @@ import {
 } from '../game/dogLines.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
-import { onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
+import { onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { createCatCornerSpeech } from '../ui/catCornerSpeech.js';
 import { gameSfx } from './gameSfx.js';
 import {
@@ -80,7 +80,7 @@ export class DogCatchSystem {
     }
 
     skillKeyLabel() {
-        if (usingGamepad()) return 'A';
+        if (usingGamepad()) return PAD_BINDS.skill;
         return document.body.classList.contains('touch-ui') ? 'TAP' : bindLabel(getBind('skill'));
     }
 

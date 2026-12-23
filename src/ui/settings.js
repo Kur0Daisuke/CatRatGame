@@ -3,7 +3,8 @@ import { mountAimAssistControls } from '../core/aimAssist.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
-import { CONTROLLER_HELP, createHoldRepeat, navigateDialog } from '../core/gamepad.js';
+import { mountControllerSetup } from '../core/padSetup.js';
+import { CONTROLLER_HELP, createHoldRepeat, navigateDialog, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 
 export function createSettings({ onChange, onRestart, onMenu }) {
     const touch = document.body.classList.contains('touch-ui');
@@ -18,7 +19,7 @@ export function createSettings({ onChange, onRestart, onMenu }) {
     root.hidden = true;
     root.innerHTML = `<section class="settings-panel wood-board" id="game-settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <p class="wood-kicker">Take a breather</p>
-        <h2 id="settings-title">Settings</h2>
+        <h2 id="settings-title">Paused</h2>
         <div class="settings-tabs" role="tablist" aria-label="Settings sections">
             <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-settings-tab="general">General</button>
             <button type="button" class="settings-tab" role="tab" aria-selected="false" data-settings-tab="controls">Controls</button>
@@ -48,6 +49,7 @@ export function createSettings({ onChange, onRestart, onMenu }) {
     document.body.appendChild(root);
     const controlsPane = root.querySelector('[data-settings-pane="controls"]');
     mountAimAssistControls(controlsPane, { before: controlsPane.firstChild });
+    mountControllerSetup(controlsPane);
     const controlsHost = root.querySelector('.settings-controls');
     if (!touch) mountKeybindSettings(controlsHost);
     const settingsTabs = bindSettingsTabs(root);
@@ -113,6 +115,13 @@ export function createSettings({ onChange, onRestart, onMenu }) {
     const repeatY = createHoldRepeat();
     const repeatX = createHoldRepeat();
     const panel = root.querySelector('.settings-panel');
+    function updateHelp() {
+        resume.querySelector('span').textContent = usingGamepad() ? PAD_BINDS.back : touch ? 'PAUSE ↗' : 'ESC ↗';
+        panel.querySelector('.settings-help').textContent = usingGamepad() ?
+            `↑ ↓ Move   ·   ← → Adjust / Tabs   ·   ${PAD_BINDS.skill} Select   ·   ${PAD_BINDS.back} Resume` : help;
+    }
+    onInputDeviceChange(updateHelp);
+    updateHelp();
     settings.applyGamepad = (pad, delta) => {
         if (!pad?.connected || root.hidden) return;
         if (pad.just.b || pad.just.start) {

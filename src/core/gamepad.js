@@ -4,9 +4,12 @@
  * X pounce, Y climb, A skill check / confirm, B back, Start pause.
  */
 
+import { selectIconDevice, currentIcons, cycleIcons, captureSetup, profileFor, matchesControl } from './padSetup.js';
+import { controllerLabels, buttonDown, readDpad, createPadSelector } from './controllerInput.js';
+
 const DEAD_MOVE = 0.16;
 const DEAD_LOOK = 0.2;
-const MENU_ON = 0.62;
+const MENU_ON = 0.5;
 const MENU_OFF = 0.4;
 
 const BTN = {
@@ -30,22 +33,10 @@ const BTN = {
 
 const BUTTON_NAMES = Object.keys(BTN);
 
-export const CONTROLLER_HELP =
-    'Controller: left stick moves, right stick looks. RT or RB runs, LT or LB sneaks. X pounces, Y climbs, A hits the skill check. Start pauses. B backs out of menus.';
-
-/** Shown beside the keyboard bind while a controller is plugged in. */
-export const PAD_BINDS = {
-    moveForward: 'LS ↑',
-    moveLeft: 'LS ←',
-    moveBack: 'LS ↓',
-    moveRight: 'LS →',
-    run: 'RT',
-    sneak: 'LT',
-    pounce: 'X',
-    climb: 'Y',
-    skill: 'A',
-    pause: 'START'
-};
+export const CONTROLLER_HELP = 'Use the right stick to scroll or move through the list one row at a time.';
+let activeIcons = currentIcons();
+export const PAD_BINDS = controllerLabels(activeIcons, null);
+let activeProfile = null;
 
 const deviceListeners = new Set();
 let frame = null;
@@ -79,6 +70,7 @@ function emptyFrame() {
 }
 
 function notifyDevice() {
+    document.body?.classList.toggle('using-pad', preferPad);
     for (const listener of deviceListeners) listener(preferPad);
 }
 
@@ -107,17 +99,11 @@ function radial(x, y, dead) {
 }
 
 function latch(axis, prev) {
-    if (prev > 0) return axis > MENU_OFF ? 1 : 0;
-    if (prev < 0) return axis < -MENU_OFF ? -1 : 0;
+    if (prev > 0 && axis > MENU_OFF) return 1;
+    if (prev < 0 && axis < -MENU_OFF) return -1;
     if (axis > MENU_ON) return 1;
     if (axis < -MENU_ON) return -1;
     return 0;
-}
-
-function buttonDown(pad, index) {
-    const button = pad.buttons[index];
-    if (!button) return false;
-    return button.pressed || button.value > 0.55;
 }
 
 function showToast(text) {
@@ -143,18 +129,24 @@ function markPadUsed(active) {
     notifyDevice();
 }
 
+const selectPad = createPadSelector();
 function pickPad() {
-    const list = navigator.getGamepads?.() || [];
-    for (const pad of list) {
-        if (pad && pad.connected && pad.buttons.length >= 4) return pad;
+    try {
+        return selectPad(navigator.getGamepads?.() || []);
+    } catch {
+        // Some embedded browsers forbid Gamepad API access.
+        return null;
     }
-    return null;
 }
 
 export function pollGamepad() {
     const pad = pickPad();
     const nextKey = pad ? `${pad.index}:${pad.id}` : '';
     if (nextKey !== connectedKey) {
+        activeProfile = pad ? profileFor(pad.id) : null;
+        selectIconDevice(pad);
+        activeIcons = currentIcons();
+        Object.assign(PAD_BINDS, controllerLabels(activeIcons, activeProfile));
         const hadPad = connectedKey !== '';
         connectedKey = nextKey;
         prevButtons = new Array(16).fill(false);
@@ -167,19 +159,39 @@ export function pollGamepad() {
         notifyDevice();
     }
 
-    if (!pad) {
+    if (captureSetup(pad) || !pad) {
+        prevButtons.fill(false);
+        menuStickX = menuStickY = 0;
         frame = emptyFrame();
         return frame;
     }
 
+    const profile = profileFor(pad.id);
+    if (profile !== activeProfile || activeIcons !== currentIcons()) {
+        activeIcons = currentIcons();
+        activeProfile = profile;
+        Object.assign(PAD_BINDS, controllerLabels(activeIcons, profile));
+        notifyDevice();
+    }
+    const assigned = name => matchesControl(pad, profile[name]);
+    const [dx, dy] = profile ?
+        [Number(assigned('right'))-Number(assigned('left')),Number(assigned('down'))-Number(assigned('up'))] :
+        readDpad(pad);
     const [moveX, moveY] = radial(pad.axes[0] || 0, pad.axes[1] || 0, DEAD_MOVE);
-    const [lookX, lookY] = radial(pad.axes[2] || 0, pad.axes[3] || 0, DEAD_LOOK);
+    const lookAxis = i => {
+        if (profile && Object.values(profile).some(binding => binding.axis === i)) return 0;
+        return pad.axes[i] || 0;
+    };
+    const [lookX, lookY] = radial(lookAxis(2), lookAxis(3), DEAD_LOOK);
 
     const held = emptyHeld();
     const just = emptyJust();
     for (const name of BUTTON_NAMES) {
         const index = BTN[name];
-        const down = buttonDown(pad, index);
+        const down = profile?.[name] ? assigned(name) :
+            name === 'up' ? dy < 0 : name === 'down' ? dy > 0 :
+            name === 'left' ? dx < 0 : name === 'right' ? dx > 0 :
+            (!profile || !Object.values(profile).some(binding=>binding.button===index)) && buttonDown(pad, index);
         held[name] = down;
         just[name] = down && !prevButtons[index];
         prevButtons[index] = down;
@@ -190,8 +202,8 @@ export function pollGamepad() {
     menuStickX = latch(pad.axes[0] || 0, menuStickX);
     menuStickY = latch(pad.axes[1] || 0, menuStickY);
 
-    const menuX = held.left ? -1 : held.right ? 1 : menuStickX;
-    const menuY = held.up ? -1 : held.down ? 1 : menuStickY;
+    const menuX = dx || menuStickX;
+    const menuY = dy || menuStickY;
     if (menuStickX < 0 && prevStickX >= 0) just.left = true;
     if (menuStickX > 0 && prevStickX <= 0) just.right = true;
     if (menuStickY < 0 && prevStickY >= 0) just.up = true;
@@ -203,8 +215,8 @@ export function pollGamepad() {
 
     frame = {
         connected: true,
-        moveX,
-        moveY,
+        moveX: dx || dy ? dx : moveX,
+        moveY: dx || dy ? dy : moveY,
         lookX,
         lookY,
         menuX,
@@ -215,11 +227,13 @@ export function pollGamepad() {
     return frame;
 }
 
-window.addEventListener('keydown', (event) => {
+function switchToKeyboard(event) {
     if (event.repeat || !preferPad) return;
     preferPad = false;
     notifyDevice();
-});
+}
+window.addEventListener('keydown', switchToKeyboard, true);
+window.addEventListener('pointerdown', switchToKeyboard, true);
 
 export function createHoldRepeat(delay = 0.32, interval = 0.14) {
     let wait = 0;
@@ -245,8 +259,8 @@ export function createHoldRepeat(delay = 0.32, interval = 0.14) {
 
 export function focusablesIn(root) {
     if (!root) return [];
-    return [...root.querySelectorAll('button, input, select, textarea')].filter((el) => {
-        if (el.disabled || el.type === 'hidden') return false;
+    return [...root.querySelectorAll('button, input, select, textarea, [data-pad]')].filter((el) => {
+        if (el.disabled || el.type === 'hidden' || el.matches('[data-bind], [data-bind-reset]')) return false;
         if (el.closest('[hidden]')) return false;
         return el.getClientRects().length > 0;
     });
@@ -258,7 +272,8 @@ export function moveFocus(list, step) {
     const index = current < 0
         ? (step > 0 ? 0 : list.length - 1)
         : (current + step + list.length) % list.length;
-    list[index].focus();
+    list[index].focus({preventScroll:true});
+    list[index].scrollIntoView({block:'nearest',inline:'nearest'});
 }
 
 export function nudgeSlider(el, dir) {
@@ -290,10 +305,27 @@ export function activateFocused(list) {
 }
 
 export function navigateDialog(root, pad, delta, repeatY, repeatX) {
-    const list = focusablesIn(root);
     const y = repeatY(pad.menuY, delta);
-    if (y) moveFocus(list, y);
     const x = repeatX(pad.menuX, delta);
-    if (x && document.activeElement?.type === 'range') nudgeSlider(document.activeElement, x);
+    if (Math.abs(pad.lookY) > .15) {
+        const pane = [...root.querySelectorAll('.settings-pane:not([hidden]), .achievements-body, .wood-body, .settings-controls, .wood-board')]
+            .find(el => el.clientHeight && el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY));
+        (pane || root).scrollTop += pad.lookY * 540 * delta;
+    }
+    const tabStep = Number(pad.just.rb) - Number(pad.just.lb);
+    if (!x && !y && !tabStep && !pad.just.a) return;
+    const list = focusablesIn(root);
+    const current = document.activeElement;
+    const tabs = list.filter(el => el.matches('[role="tab"], [data-board-tab]'));
+    if (tabs.length && (tabStep || (x && tabs.includes(current)))) {
+        const from = tabs.findIndex(t => t.getAttribute('aria-selected') === 'true' || t.classList.contains('is-active'));
+        const tab = tabs[(Math.max(0,from) + (tabStep || x) + tabs.length) % tabs.length];
+        tab.click();
+        tab.focus();
+        return;
+    }
+    if (x && current?.matches('.pad-icons') && list.includes(current)) return cycleIcons(x);
+    if (y) moveFocus(list, y);
+    else if (x && !nudgeSlider(current, x)) moveFocus(list, x);
     if (pad.just.a) activateFocused(list);
 }

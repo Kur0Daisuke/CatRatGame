@@ -4,7 +4,7 @@ import { certifyHunter } from '../systems/achievements.js';
 import { unlockHat } from '../game/wardrobe.js';
 import { applyEquippedHat } from '../game/catHats.js';
 import { gameSfx } from '../systems/gameSfx.js';
-import { createHoldRepeat, navigateDialog, gamepadFrame } from '../core/gamepad.js';
+import { createHoldRepeat, gamepadFrame } from '../core/gamepad.js';
 import './training.css';
 
 export function createHandbook({player, menu, train}) {
@@ -86,8 +86,12 @@ export function createHandbook({player, menu, train}) {
             if(busy) return;
             const pad=gamepadFrame();
             if (!pad?.connected) return;
-            if(pad.just.b) close();
-            else navigateDialog(page,pad,dt,repeatY,repeatX);
+            if (pad.just.b) return close();
+            if (pad.just.a || pad.just.start) return close(stamp.hidden);
+            const direction = repeatY(pad.menuY, dt) || repeatX(pad.menuX, dt);
+            if (!direction) return;
+            select(Math.min(progress.done,chapters.length-1,Math.max(0,selected+direction)));
+            find('[data-chapter="'+selected+'"]').focus();
         },
         async graduate() {
             certifyHunter();

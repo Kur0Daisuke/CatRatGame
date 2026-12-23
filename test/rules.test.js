@@ -1,3 +1,5 @@
+import { detectIcons, controllerLabels, readDpad, createPadSelector } from '../src/core/controllerInput.js';
+import { matchesControl } from '../src/core/padSetup.js';
 import { createMenuHighlights } from '../src/ui/menuHighlights.js';
 import { trainingProgress, chapters } from '../src/tutorial/progress.js';
 import { createRatRitual, ritualTactics } from '../src/game/ratRitual.js';
@@ -7,6 +9,30 @@ import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territoria
 import assert from 'node:assert/strict';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { describe, it } from 'node:test';
+
+it('shows actual mapped inputs for tutorial and HUD prompts', () => {
+    const profile = {a:{button:2}, rt:{button:4}, left:{axis:9,value:5/7,rest:3.28571},
+        up:{axis:1,value:-1,rest:0}, lt:{axis:4,value:.85,rest:-1}};
+    const usb = controllerLabels('numbered',profile);
+    assert.equal(usb.skill,'③');
+    assert.equal(usb.run,'⑤');
+    assert.equal(usb.moveLeft,'D ←');
+    assert.equal(usb.moveForward,'LS ↑');
+    assert.equal(usb.sneak,'Axis 5+');
+    assert.equal(controllerLabels('xbox',profile).skill,'Ⓧ');
+    assert.equal(controllerLabels('xbox',null).skill,'Ⓐ');
+    assert.equal(controllerLabels('playstation',profile).skill,'□');
+    assert.equal(controllerLabels('playstation',profile).run,'L1');
+    assert.equal(controllerLabels('playstation',null).skill,'✕');
+});
+
+it('recognizes common controller IDs and falls back by mapping', () => {
+    assert.equal(detectIcons('Wireless Controller (Vendor: 054c Product: 09cc)',true),'playstation');
+    assert.equal(detectIcons('DualSense Edge',false),'playstation');
+    assert.equal(detectIcons('Xbox Wireless Controller',false),'xbox');
+    assert.equal(detectIcons('Generic USB',false),'numbered');
+    assert.equal(detectIcons('Standard pad',true),'xbox');
+});
 import * as THREE from 'three';
 import {
     clampPositionToArena,
@@ -1251,6 +1277,49 @@ describe('Rat social behaviour', () => {
         for (let i=0;i<710;i++) ritual.update(0.05,context);
         assert.equal(ritual.current,null);
         assert.ok(context.rats.every(r => !r.ritualRole));
+    });
+});
+
+describe('Controller input', () => {
+    const device = index => ({id:'USB gamepad',index,buttons:Array(16).fill(0),axes:[0,0,0,0]});
+
+    it('reads standard buttons, paired digital axes and all four generic hat directions', () => {
+        const pad = device(0);
+        pad.buttons[13] = {pressed:true};
+        assert.deepEqual(readDpad(pad), [0,1]);
+        pad.buttons[13] = 0;
+        pad.axes.push(0,0,-1,0);
+        assert.deepEqual(readDpad(pad), [-1,0]);
+        pad.axes.push(0,0);
+        for (const [hat,x,y] of [[0,0,0],[3.28,0,0],[-1,0,-1],[-3/7,1,0],[1/7,0,1],[5/7,-1,0]]) {
+            pad.axes[9] = hat;
+            assert.deepEqual(readDpad(pad), [x,y]);
+        }
+        pad.mapping='standard';
+        assert.deepEqual(readDpad(pad), [0,0]);
+    });
+
+    it('keeps the active controller on release and falls back on unplug', () => {
+        const pick = createPadSelector();
+        const a = device(0), b = device(1);
+        assert.equal(pick([a,b]),a);
+        b.buttons[0]=1;
+        assert.equal(pick([a,b]),b);
+        b.buttons[0]=0;
+        assert.equal(pick([a,b]),b);
+        a.axes[1]=1;
+        assert.equal(pick([a,b]),a);
+        assert.equal(pick([null,b]),b);
+        assert.equal(pick([]),null);
+    });
+
+    it('recognizes a full press after a lighter analog calibration', () => {
+        const pad = device(0);
+        const binding = {axis:1,value:-.65,rest:0};
+        pad.axes[1]=-1;
+        assert.equal(matchesControl(pad,binding),true);
+        pad.axes[1]=1;
+        assert.equal(matchesControl(pad,binding),false);
     });
 });
 

@@ -38,6 +38,12 @@ Music streams on demand. The service worker precaches sound effects and the game
 
 Cat variants are standalone GLB models in `public/models/`. Run `node scripts/create-cat-variants.cjs` to regenerate them from `public/models/cat-original.glb`.
 
+## Controllers
+
+Use the D-pad or left stick to navigate, A to select, B to go back and Start to pause. Use left and right to adjust a slider, LB and RB to change tabs, and the right stick to scroll. In play, X pounces, Y climbs or descends, and A handles timing checks.
+
+For a generic USB controller with a different layout, open Settings → Controls → Set up controller. Use the mouse to open setup if necessary. Release the controls between prompts. The browser remembers the layout for that controller model. Reset controller restores the default mapping. The tutorial and HUD follow the saved layout. Choose Button icons in Settings → Controls or during setup. Auto recognizes common Xbox and PlayStation devices and uses circled numbers for unidentified nonstandard pads. Cycle with left/right or click to override the style per controller model. Icons follow browser button order, so a generic pad with unusual wiring may differ from its printed symbols. In Controls, move up or down through each binding to scroll the list.
+
 ## The Hunter’s Handbook
 
 Open Tutorial on the main menu. New players unlock Hunt by completing eight chapters in the practice garden. Existing browsers with a catch, bite, win or Zen progress keep Hunt access. Completing the final chapter awards Certified Rat Hunter and equips the graduation cap. Zen keeps its usual unlock condition.

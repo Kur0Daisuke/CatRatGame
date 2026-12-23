@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { bindLabel, getBind } from '../core/keybinds.js';
-import { usingGamepad } from '../core/gamepad.js';
+import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { createZenPool } from './zenPool.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import { gameSfx } from './gameSfx.js';
@@ -166,7 +166,7 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
 
 
     function promptKeyLabel() {
-        if (usingGamepad()) return 'Y';
+        if (usingGamepad()) return PAD_BINDS.climb;
         return document.body.classList.contains('touch-ui') ? 'UP' : bindLabel(getBind('climb'));
     }
 
@@ -476,6 +476,8 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
         if (running) {
             skipArmed += delta;
             captionSkip.hidden = skipArmed < 0.75;
+            const skipText = usingGamepad() ? PAD_BINDS.back + '  Skip' : 'Skip';
+            if (captionSkip.textContent !== skipText) captionSkip.textContent = skipText;
             const spec = SHOTS[shot];
             shotTime += delta;
             applyShot(spec, shotTime / spec.duration, delta);

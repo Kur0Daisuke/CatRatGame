@@ -1,7 +1,7 @@
 import { formatHuntTime, saveRun } from './highScores.js';
 import { CATCHES_PER_HEART, advanceZenRecovery, huntEndsOnCatchCount, zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
-import { createHoldRepeat, onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
+import { createHoldRepeat, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { createWinConfetti } from '../ui/winConfetti.js';
 
 export const START_LIVES = 9;
@@ -70,7 +70,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         }
         keysEl.hidden = false;
         if (usingGamepad()) {
-            keysEl.textContent = 'D-pad to move · A to confirm';
+            keysEl.textContent = `Move to choose · ${PAD_BINDS.skill} to confirm`;
             return;
         }
         const move = ['moveForward', 'moveLeft', 'moveBack', 'moveRight']
@@ -355,7 +355,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         },
         applyGamepad(pad, delta) {
             if (!pad?.connected || overlayEl.hidden) return;
-            const step = repeatChoice(pad.menuX, delta);
+            const step = repeatChoice(pad.menuX || pad.menuY, delta);
             if (step) moveChoice(step);
             if (pad.just.a || pad.just.start) choices[choice].click();
         }

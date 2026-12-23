@@ -1048,22 +1048,29 @@ body.touch-ui .menu-item--mode:not([data-locked="true"]).is-active .menu-item-ar
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-height: 280px;
-    overflow: auto;
-    padding-right: 8px;
-    scrollbar-width: thin;
-    scrollbar-color: #c9a46e transparent;
+    padding: 0 4px;
 }
-.kb-list::-webkit-scrollbar {
-    width: 4px;
+* { scrollbar-width: thin; scrollbar-color: #ba905c transparent; }
+*::-webkit-scrollbar { width: 5px; height: 5px; }
+*::-webkit-scrollbar-thumb { background: #ba905c; border-radius: 8px; }
+.wood-board { scrollbar-width: none; scroll-padding-block: 32px; }
+.wood-board::-webkit-scrollbar { display:none; }
+.kb-row[data-pad-only][hidden],.using-pad .kb-panel :is(.kb-note,.kb-reset){display:none}
+.using-pad .kb-row { padding-inline:8px; }
+.using-pad .kb-row:last-child { scroll-margin-bottom:18px; }
+.using-pad .kb-row:focus-within {
+    background:linear-gradient(90deg,#f4bb5533,#ebac5314);
+    box-shadow:inset 3px 0 #ffd687;
+    color:#fff1d5;
 }
-.kb-list::-webkit-scrollbar-track {
-    background: transparent;
+.using-pad .kb-row:focus-within .kb-key--pad {
+    background:linear-gradient(#fff1c1,#eba84c);
+    color:#372512;
 }
-.kb-list::-webkit-scrollbar-thumb {
-    background: #c9a46e;
-    border-radius: 4px;
-}
+.using-pad .kb-row .kb-key--pad { white-space:nowrap; width:auto; }
+.using-pad :is(.move-key,.input-cue,.hunt-inputs) kbd,
+.using-pad .pounce-qte-key { border-radius: 2em; white-space:nowrap; }
+.using-pad .pounce-prompt-key { white-space:nowrap; }
 .kb-group {
     margin: 10px 0 2px;
     font: 600 10px/1 "Oswald", system-ui, sans-serif;
@@ -1607,14 +1614,6 @@ body:not([data-phase="playing"]) .game-hud { display: none; }
 .game-hud .hud-stat--bush-active {
     color: var(--slab-accent);
     box-shadow: 3px 4px 0 var(--slab-edge), 0 0 12px rgba(224, 196, 154, 0.28), inset 0 1px 0 rgba(232, 212, 176, 0.2);
-}
-
-.game-hud .hud-stat--tree {
-    color: var(--slab-mute);
-}
-
-.game-hud .hud-stat--tree[hidden] {
-    display: none !important;
 }
 
 .tree-climb-prompt {

@@ -37,7 +37,13 @@
 .practice-card div.current{color:#8d3828;font-weight:bold;opacity:1}
 .practice-card div.complete{color:#3f6532;opacity:1;animation:stamp .3s}
 .practice-card p{margin:9px 0 0;padding-top:8px;border-top:1px solid #ab764f60}
-.practice-button{position:absolute;top:16px;right:16px;pointer-events:auto;padding:9px 13px}
+.practice-button{
+    position:absolute;top:16px;right:16px;pointer-events:auto;padding:10px 17px 13px;
+    font:600 14px "Oswald",sans-serif;text-transform:uppercase;letter-spacing:.07em;white-space:pre;
+    background:repeating-linear-gradient(90deg,#ffdcad0c 0 1px,transparent 1px 7px),linear-gradient(165deg,var(--slab-hi),var(--slab-lo));
+    clip-path:polygon(5% 0,100% 0,95% 100%,0 100%);border:0;border-radius:0;
+    box-shadow:inset 0 2px #fff2,inset 0 -5px #120c0799;
+}
 .training-ui .zen-caption{pointer-events:auto;padding:15px 20px}
 .training-ui .zen-caption__skip{cursor:pointer;pointer-events:auto}
 .lesson-target,.lesson-hint{position:absolute;transform:translate(-50%,-100%);text-align:center;color:#fff7d5;max-width:76vw;padding:6px 13px;background:radial-gradient(ellipse,#100e14a8,transparent 73%);text-shadow:0 1px 3px #100d0a,0 0 6px #100d0a,0 0 12px #100d0a;white-space:pre-line}
@@ -175,7 +181,7 @@ body:has(.pounce-qte-overlay.in-zone:not([hidden])) .touch-skill{
     translate:0 2px;
 }
 body.touch-ui .training-ui .pounce-qte-overlay{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
-body[data-phase=training] .pounce-prompt,body[data-phase=training] .hud-stat--tree{visibility:hidden}
+body[data-phase=training] .pounce-prompt{visibility:hidden}
 @media(max-height:540px),(max-width:700px){
     .practice-card.live-notes{left:14px;top:10px;font-size:13px;width:min(46vw,300px)}
     .live-notes h2{font-size:18px}

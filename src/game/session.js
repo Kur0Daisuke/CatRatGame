@@ -44,6 +44,7 @@ import { DogCatchSystem } from '../systems/dogCatch.js';
 import { TreeClimbSystem } from '../systems/treeClimb.js';
 import { createHuntSession } from '../systems/huntSession.js';
 import { createTouchControls } from '../ui/touchControls.js';
+import { mountHuntHud } from '../ui/huntHud.js';
 import { pollGamepad } from '../core/gamepad.js';
 import { requestMobilePlayMode } from '../ui/mobileDisplay.js';
 import { createPwaInstallPrompt } from '../ui/pwaInstall.js';
@@ -161,7 +162,6 @@ export function startSession({ scene, camera, renderer, sky }) {
     const hudBars = document.createElement('div');
     hudBars.className = 'hud-bars';
     hud.append(hudStats, hudBars);
-    hudStats.append(treeClimb.hudEl);
 
     const bushVignette = createBushVignette();
     const councilBeam = createCouncilBeam(scene);
@@ -271,7 +271,7 @@ export function startSession({ scene, camera, renderer, sky }) {
         void gameMusic.unlock();
         void gameSfx.unlock();
         gameSfx.resetEnvironment();
-        void requestMobilePlayMode(renderer.domElement).then(() => refreshVisualViewportLayout());
+        void requestMobilePlayMode().then(() => refreshVisualViewportLayout());
         refreshVisualViewportLayout();
         pounce.cancelForReset();
         dumbTricks?.clear();
@@ -736,6 +736,10 @@ export function startSession({ scene, camera, renderer, sky }) {
     hudTop.className = 'hud-top';
     playStatus.appendChild(hudTop);
     hudTop.append(pounce.scoreEl, huntSession.timerEl);
+    const pauseButton = mountHuntHud(playStatus, hudTop);
+    pauseButton.addEventListener('click', () => {
+        if (phase === 'playing' && !dogCatch.isActive() && !huntSession.isEnded()) settings.setOpen(true);
+    });
 
     const portal = createZenPortal({
         scene,
@@ -944,7 +948,10 @@ export function startSession({ scene, camera, renderer, sky }) {
         const wallDelta = clock.getDelta();
         const delta = Math.min(wallDelta, 0.05);
         const pad = pollGamepad();
+        // Do not replay the same confirm press in a menu opened by this frame.
+        const menuOwnedInput = phase === 'menu' && !handbook.visible;
         if (training.active) {
+            if (!pad.connected) clearGamepadMove();
             training.update(delta,pad);
             touchControls.sync();
             void gameMusic.update(delta,{phase,player,paused:training.paused});
@@ -994,7 +1001,7 @@ export function startSession({ scene, camera, renderer, sky }) {
             night: dayNight.nightAmount(),
             ritualProgress: huntSession.isEnded() ? 0 : ufo.ritualProgress
         });
-        menu.update(delta);
+        menu.update(delta, menuOwnedInput);
         clouds?.update(delta, camera);
         if (!paused) dayNight.update(delta);
         setRatNight(dayNight.nightAmount());

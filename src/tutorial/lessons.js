@@ -1,8 +1,12 @@
 import { bindLabel, getBind } from '../core/keybinds.js';
-import { usingGamepad } from '../core/gamepad.js';
+import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 
 export function keys() {
-    if (usingGamepad()) return {move:'Left stick',look:'Right stick',run:'RT',sneak:'LT',pounce:'X',skill:'A',climb:'Y'};
+    if (usingGamepad()) {
+        const {moveForward,moveLeft,moveBack,moveRight}=PAD_BINDS;
+        return {...PAD_BINDS, directions:[moveForward,moveLeft,moveBack,moveRight],
+            move:'the movement controls',look:'Move the right stick'};
+    }
     if (document.body.classList.contains('touch-ui')) return {move:'Left stick',look:'Drag the right side',run:'RUN',sneak:'SNEAK',pounce:'POUNCE',skill:'TAP',climb:'TREE'};
     const key=id=>bindLabel(getBind(id));
     const directions=['moveForward','moveLeft','moveBack','moveRight'].map(key);

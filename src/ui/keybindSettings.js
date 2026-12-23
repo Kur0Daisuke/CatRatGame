@@ -44,6 +44,10 @@ export function mountKeybindSettings(host) {
                         </div>
                     `).join('')}
                 `).join('')}
+                <div class="kb-row kb-row--locked" data-pad-only>
+                    <span class="kb-action">Back</span>
+                    <span class="kb-key kb-key--pad" data-pad="back" hidden></span>
+                </div>
                 <div class="kb-row kb-row--locked">
                     <span class="kb-action">Pause</span>
                     <span class="kb-binds">
@@ -60,8 +64,11 @@ export function mountKeybindSettings(host) {
 
     function sync() {
         const padOn = gamepadConnected();
+        host.querySelector('[data-pad-only]').hidden = !padOn;
         host.querySelectorAll('[data-pad]').forEach((cap) => {
             cap.hidden = !padOn;
+            cap.tabIndex = -1;
+            cap.textContent = PAD_BINDS[cap.dataset.pad];
         });
         host.querySelectorAll('[data-bind]').forEach((button) => {
             const id = button.dataset.bind;

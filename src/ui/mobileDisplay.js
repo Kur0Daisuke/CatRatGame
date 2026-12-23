@@ -17,17 +17,14 @@ async function requestFullscreen(el) {
     await run();
 }
 
-export async function requestMobilePlayMode(canvas) {
+export async function requestMobilePlayMode() {
     if (!prefersTouchControls()) return;
 
     try {
-        await requestFullscreen(canvas || document.documentElement);
+        // The HUD and touch controls are siblings of the WebGL canvas.
+        await requestFullscreen(document.documentElement);
     } catch {
-        try {
-            await requestFullscreen(document.documentElement);
-        } catch {
-            /* denied or unsupported */
-        }
+        /* denied or unsupported */
     }
 
     try {

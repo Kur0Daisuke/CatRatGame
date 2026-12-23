@@ -1,3 +1,4 @@
+import { mountControllerSetup } from '../core/padSetup.js';
 import { progress, chapters } from '../tutorial/progress.js';
 import { loadLeaderboard, renderHighScoresHtml } from '../systems/highScores.js';
 import * as THREE from 'three';
@@ -174,6 +175,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
     const menuSettingsTabs = bindSettingsTabs(root.querySelector('[data-popup="settings"]'));
     const menuControls = root.querySelector('[data-popup="settings"] [data-settings-pane="controls"]');
     mountAimAssistControls(menuControls, { before: menuControls.firstChild });
+    mountControllerSetup(menuControls);
     if (!touch) mountKeybindSettings(root.querySelector('.wood-controls'));
 
     const scoresBody = root.querySelector('.high-scores-body');
@@ -712,6 +714,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         if (name === 'leaderboard') void refreshHighScores();
         if (name === 'settings') {
             menuSettingsTabs.show('general');
+            if (document.body.classList.contains('using-pad')) dialog.querySelector('[data-settings-tab="general"]')?.focus();
             tutorialToggle.checked = catVoiceSettings.tutorials;
             chatterToggle.checked = catVoiceSettings.chatter;
         }
@@ -832,14 +835,14 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         revealZen() {
             refreshTraining();
         },
-        update(delta) {
+        update(delta, acceptInput = true) {
             if (root.hidden) {
                 heldSpin.padLeft = false;
                 heldSpin.padRight = false;
                 if (party || spinPresses) stopParty();
                 return;
             }
-            if (!handbookOpen()) applyMenuGamepad(delta);
+            if (acceptInput && !handbookOpen()) applyMenuGamepad(delta);
             if (model) {
                 if (party) {
                     const audioTime = getPartyTime?.() ?? 0;

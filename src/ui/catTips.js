@@ -1,7 +1,7 @@
 import { createGardenRemarks } from '../game/gardenContact.js';
 import * as THREE from 'three';
 import { bindLabel, getBind } from '../core/keybinds.js';
-import { usingGamepad } from '../core/gamepad.js';
+import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 
 const STORAGE_TUTORIALS = 'catrat-tutorial-tips';
 const STORAGE_CHATTER = 'catrat-cat-chatter';
@@ -98,7 +98,7 @@ function markSeen(id) {
 }
 
 function keyLabels() {
-    if (usingGamepad()) return { sneak: 'LT', pounce: 'X', skill: 'A', climb: 'Y' };
+    if (usingGamepad()) return PAD_BINDS;
     const touch = document.body.classList.contains('touch-ui');
     if (touch) return { sneak: 'SNEAK', pounce: 'POUNCE', skill: 'TAP', climb: 'TREE' };
     return {

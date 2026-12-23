@@ -10,7 +10,7 @@ import { matchesBind } from '../core/keybinds.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { dbToMeterFill } from '../systems/catSound.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
-import { createHoldRepeat,navigateDialog } from '../core/gamepad.js';
+import { createHoldRepeat,navigateDialog,onInputDeviceChange,PAD_BINDS,usingGamepad } from '../core/gamepad.js';
 
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const kinds=['dumb','scout','pouncer'];
@@ -66,8 +66,8 @@ function createMovementGuide(ui,player) {
             action.classList.toggle('ready',ready);
         },
         update(k,walking,dodging,now){
-            const keyboard=!!k.directions;
-            panel.hidden=!dodging && !(walking && keyboard);
+            const showDirections=!!k.directions;
+            panel.hidden=!dodging && !(walking && showDirections);
             if(panel.hidden)return;
             layout.hidden=dodging;
             sides.hidden=!dodging;
@@ -76,7 +76,7 @@ function createMovementGuide(ui,player) {
             const pressed=[z<0,x<0,z>0,x>0];
             for(const {item,index,key} of entries){
                 if(item.parentElement.hidden)continue;
-                const label=keyboard?k.directions[index]:k.move;
+                const label=showDirections?k.directions[index]:k.move;
                 if(key.textContent!==label){
                     key.textContent=label;
                     key.classList.toggle('wide-bind',label.length>2);
@@ -198,7 +198,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
     }
     function updateSkipPrompt() {
         const controls=keys();
-        const label=controls.directions?'Press Space to skip':controls.skill==='TAP'?'Tap to skip':'Press A to skip';
+        const label=usingGamepad()?'Press '+controls.skill+' to skip':controls.skill==='TAP'?'Tap to skip':'Press Space to skip';
         if(skipButton.textContent!==label)skipButton.textContent=label;
     }
     function skipDialogue() {
@@ -337,7 +337,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         if(skillKey.textContent!==key)skillKey.textContent=key;
         skillKey.classList.toggle('spacebar',key==='SPACE');
         skillKey.hidden=key==='TAP';
-        paper.textContent=preview?'The striped area is your target.':key==='TAP'?'Tap once when the button lights up.':'Press once when the key lights up.';
+        paper.textContent=preview?'The striped area is your target.':key==='TAP'?'Tap once when the button lights up.':'Press once when the button lights up.';
     }
     function checkTick(dt) {
         const frozen=chapter===3&&step===0&&time<2.1;
@@ -695,7 +695,7 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
         block();
         if(!pause.hidden) {
             if(document.pointerLockElement)document.exitPointerLock();
-            find('[data-resume] span').textContent=document.body.classList.contains('touch-ui')?'':'ESC ↗';
+            refreshPauseLabels();
             find('[data-resume]').focus();
         }
     }
@@ -719,6 +719,14 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
     document.addEventListener('pointerlockchange',()=>{
         if(active && !document.pointerLockElement && pause.hidden && state==='walk')togglePause();
     });
+    function refreshPauseLabels(){
+        const touch=document.body.classList.contains('touch-ui');
+        const key=usingGamepad()?PAD_BINDS.pause:touch?'':'Esc';
+        find('.practice-button').textContent=key?key+'  Ⅱ':'Pause';
+        find('[data-resume] span').textContent=usingGamepad()?PAD_BINDS.back:touch?'':'ESC ↗';
+    }
+    onInputDeviceChange(refreshPauseLabels);
+    refreshPauseLabels();
     find('.practice-button').onclick=togglePause;
     find('[data-back]').onclick=()=>leave();
     find('[data-resume]').onclick=togglePause;

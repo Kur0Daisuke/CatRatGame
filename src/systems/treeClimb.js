@@ -3,7 +3,7 @@ import { sampleTerrainHeight, applyTerrainPose } from '../core/collision.js';
 import { findNearestClimbableTree, getTreeTrunkPoint } from '../world/trees.js';
 import { gameSfx } from './gameSfx.js';
 import { bindLabel, getBind, matchesBind } from '../core/keybinds.js';
-import { usingGamepad } from '../core/gamepad.js';
+import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 
 const CLIMB_DURATION = 1.35;
 const DESCEND_DURATION = 0.65;
@@ -47,15 +47,10 @@ export class TreeClimbSystem {
         this.promptEl.innerHTML = `<span class="pounce-prompt-key">${this.promptKeyLabel()}</span>`;
         this.promptEl.hidden = true;
         document.body.appendChild(this.promptEl);
-
-        this.hudEl = document.createElement('div');
-        this.hudEl.className = 'hud-stat hud-stat--tree';
-        this.hudEl.textContent = 'In tree';
-        this.hudEl.hidden = true;
     }
 
     promptKeyLabel() {
-        if (usingGamepad()) return 'Y';
+        if (usingGamepad()) return PAD_BINDS.climb;
         return document.body.classList.contains('touch-ui') ? 'UP' : bindLabel(getBind('climb'));
     }
 
@@ -187,12 +182,7 @@ export class TreeClimbSystem {
     update(delta) {
         this.updatePrompt();
 
-        if (this.state === 'idle') {
-            this.hudEl.hidden = true;
-            return;
-        }
-
-        this.hudEl.hidden = !this.player.isTreePerched;
+        if (this.state === 'idle') return;
 
         const tree = this.activeTree;
         if (!tree) {

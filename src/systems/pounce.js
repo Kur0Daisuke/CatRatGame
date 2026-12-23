@@ -6,7 +6,7 @@ import { onCatAttacksRat } from '../game/ratCouncilResponse.js';
 import { RATS_TO_WIN } from './huntSession.js';
 import { zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
-import { onInputDeviceChange, usingGamepad } from '../core/gamepad.js';
+import { onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { gameSfx } from './gameSfx.js';
 import {
     applySkillQteVisuals,
@@ -84,12 +84,12 @@ export class PounceSystem {
     }
 
     promptKeyLabel() {
-        if (usingGamepad()) return 'X';
+        if (usingGamepad()) return PAD_BINDS.pounce;
         return document.body.classList.contains('touch-ui') ? 'GO' : bindLabel(getBind('pounce'));
     }
 
     skillKeyLabel() {
-        if (usingGamepad()) return 'A';
+        if (usingGamepad()) return PAD_BINDS.skill;
         return document.body.classList.contains('touch-ui') ? 'TAP' : bindLabel(getBind('skill'));
     }
 

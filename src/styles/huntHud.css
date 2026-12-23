@@ -1,0 +1,145 @@
+/* In-game interface. Keep the middle of the screen clear for aiming. */
+.play-status {
+    --hud-gold: #ffda90;
+    --hud-wood: repeating-linear-gradient(90deg,#ffdcad0c 0 1px,transparent 1px 7px),
+        linear-gradient(165deg,var(--slab-hi),var(--slab-lo));
+    --hud-shadow: inset 0 2px #fff2,inset 0 -5px #120c0799,inset 0 -12px 20px #100b074d;
+    --hud-edge: clamp(16px,2vw,32px);
+    color:#fff6e6;
+    font:500 14px "Oswald",sans-serif;
+    font-variant-numeric:tabular-nums;
+}
+body[data-mode="zen"] .play-status { --hud-gold:#d4c0ff }
+.play-status .hud-top,.play-status .hud-bars,.hunt-pause {
+    border:0;
+    background:var(--hud-wood);
+    box-shadow:var(--hud-shadow);
+    border-radius:0;
+    clip-path:polygon(5% 0,100% 0,95% 100%,0 100%);
+}
+.play-status .hud-top {
+    top:var(--hud-edge);left:var(--hud-edge);gap:0;padding:10px 22px 13px;
+    transform:rotate(-1deg);
+}
+.hud-emblem {width:27px;color:var(--hud-gold);margin-right:9px}
+.hud-emblem svg {display:block;width:100%}
+body:not([data-mode="zen"]) .hud-emblem svg:last-child,body[data-mode="zen"] .hud-emblem svg:first-child{display:none}
+.play-status .hud-top .pounce-score {
+    padding:0;background:none;clip-path:none;box-shadow:none;color:#fff8e9;
+    font-size:20px;line-height:1.1;letter-spacing:.025em;display:flex;align-items:center;gap:9px;
+}
+.play-status .hud-top .hud-stat--goal::before{
+    content:'RATS';font-size:11px;letter-spacing:.12em;color:var(--hud-gold);
+}
+body[data-mode="zen"] .play-status .hud-top .hud-stat--goal::before{content:'MARKS'}
+.play-status .hud-top .hud-stat--timer {
+    border-left:1px solid #fff4;margin-left:16px;padding-left:15px;font-size:16px;
+    letter-spacing:.035em;gap:7px;min-width:66px;
+}
+.play-status .hud-hourglass {color:#dccdb6}
+.play-status .game-hud{
+    bottom:var(--hud-edge);left:var(--hud-edge);grid-template-columns:clamp(252px,22vw,316px);
+    filter:drop-shadow(3px 5px 2px #170e0859);
+}
+.play-status .hud-bars {
+    padding:15px 19px 19px;
+    clip-path:polygon(0 11%,6% 0,100% 0,100% 87%,94% 100%,0 100%);
+}
+.play-status .hud-bars::before{
+    content:"";position:absolute;top:0;left:6%;height:3px;width:50%;
+    background:linear-gradient(90deg,var(--hud-gold),transparent);
+}
+.play-status .hud-bars .hud-stat--lives {gap:5px;padding-bottom:10px}
+.play-status .hud-heart {font-size:19px;line-height:1.05;color:#ff665d;filter:drop-shadow(0 1px 1px #230d08)}
+.play-status .hud-heart.is-lost {color:#9b8876;opacity:.6}
+.play-status .zen-recovery {font:600 11px "Oswald",sans-serif;letter-spacing:.04em;color:var(--hud-gold)}
+.play-status .game-hud :is(.stamina-meter,.noise-meter){box-shadow:none}
+.play-status .game-hud .stamina-meter {margin-bottom:8px}
+body[data-mode="zen"]:not(.touch-ui) .game-hud{grid-template-columns:clamp(297px,25vw,340px)}
+body[data-mode="zen"] .play-status .hud-stat--lives{gap:3px}
+.play-status .stamina-meter-label,.play-status .noise-meter-label,
+.play-status .game-hud .noise-meter-value,.play-status .stamina-value {
+    font:500 11px/1.2 "Oswald",sans-serif;color:#eee0c9;letter-spacing:.105em;
+    text-transform:uppercase;margin-bottom:4px;text-shadow:none;
+}
+.play-status .game-hud .noise-meter-value,.play-status .stamina-value{
+    top:0;font-weight:600;letter-spacing:.025em;color:#fff7e6;text-transform:none;
+}
+.play-status .game-hud :is(.stamina-meter-track,.noise-meter-track){
+    height:8px;border-radius:0;transform:skewX(-13deg);background:#0007;overflow:hidden;box-shadow:0 1px #fff2;
+}
+.play-status .game-hud .stamina-meter-fill {background:linear-gradient(90deg,#67b881,#aeed91);box-shadow:none}
+.play-status .game-hud .noise-meter-fill {background:linear-gradient(90deg,#519ec7,#a1e1ff);box-shadow:none}
+.play-status .game-hud .stamina-meter--low .stamina-meter-fill,
+.play-status .game-hud .noise-meter--loud .noise-meter-fill{background:#ffad57}
+.play-status .game-hud .stamina-meter-hint {bottom:auto;top:-1px;left:38%;font:500 11px "Oswald",sans-serif;color:#ffce75}
+.hunt-inputs,.hunt-pause {
+    position:fixed;z-index:12;right:var(--hud-edge);display:flex;align-items:center;
+    font:500 13px "Oswald",sans-serif;color:#fff9eb;letter-spacing:.06em;text-transform:uppercase;
+}
+.hunt-inputs{bottom:var(--hud-edge);gap:18px;pointer-events:none;text-shadow:0 1px 4px #000,0 0 9px #000}
+.hunt-inputs::before{content:"";position:absolute;inset:-80px calc(-1 * var(--hud-edge)) calc(-1 * var(--hud-edge)) -130px;background:radial-gradient(ellipse at bottom right,#0c0906a3,transparent 73%);z-index:-1}
+.hunt-inputs span {display:flex;align-items:center;gap:7px}
+.hunt-inputs kbd {padding:5px 8px;min-width:26px;text-align:center;background:#1b1814e8;border:1px solid #ffedcfba;color:#fff7e7;border-radius:6px;box-shadow:0 2px 0 #dbc5a5;font:700 12px system-ui;letter-spacing:.02em}
+.hunt-pause{top:var(--hud-edge);gap:12px;padding:10px 16px 13px;cursor:pointer}
+.hunt-pause i{box-sizing:border-box;width:11px;height:14px;border-inline:4px solid var(--hud-gold)}
+.hunt-pause:hover{color:var(--hud-gold)}
+body:not([data-phase="playing"]) :is(.hunt-inputs,.hunt-pause),
+body.touch-ui :is(.hunt-inputs,.hunt-pause),
+body.settings-open .play-status,
+body:has(.hunt-end-overlay:not([hidden])) .play-status,
+body:has(.pounce-qte-overlay:not([hidden])) :is(.hunt-inputs,.hunt-pause){display:none}
+@media(max-width:780px){.hunt-inputs{display:none}}
+body.touch-ui .play-status{width:168px;gap:5px}
+body.touch-ui[data-mode="zen"] .play-status .hud-stat--lives{gap:1px}
+body.touch-ui .play-status .zen-recovery{font-size:9px}
+body.touch-ui .play-status .hud-top{padding:5px 10px 8px;gap:0;order:-1;flex-wrap:nowrap}
+body.touch-ui .play-status .hud-top .pounce-score{font-size:13px;gap:4px}
+body.touch-ui .play-status .hud-stat--goal::before{display:none}
+body.touch-ui .play-status .hud-top .hud-stat--timer{min-width:0;margin-left:7px;padding-left:7px}
+body.touch-ui .hud-emblem{width:15px;margin-right:5px}
+body.touch-ui .play-status .game-hud{grid-template-columns:1fr}
+body.touch-ui .play-status .hud-bars{padding:7px 9px}
+body.touch-ui .play-status .hud-heart{font-size:11px}
+body.touch-ui .play-status .hud-stat--lives{gap:1px;padding-bottom:3px}
+body.touch-ui .play-status .game-hud :is(.stamina-meter-track,.noise-meter-track){height:4px}
+body.touch-ui .play-status .game-hud .stamina-meter{margin-bottom:3px}
+body.touch-ui .play-status :is(.stamina-meter-label,.noise-meter-label,.stamina-value,.noise-meter-value){font-size:9px;margin-bottom:2px}
+body.touch-ui .play-status .game-hud .stamina-meter-hint{top:auto;bottom:-44px;left:0}
+
+.pad-icons {
+    display:grid;grid-template-columns:1fr auto;align-items:center;width:100%;gap:2px 8px;
+    margin:12px 0;padding:10px 16px;border:0;text-align:left;cursor:pointer;
+    background:linear-gradient(105deg,#160f0ac9,#52382673);
+    color:#fff0d6;font:500 16px "Oswald",sans-serif;
+    box-shadow:inset 3px 0 #cd9958,inset 0 -1px #ffe1a82e;
+}
+.pad-icons span {font-size:10px;letter-spacing:.16em;color:#dfbb84;text-transform:uppercase}
+.pad-icons b {grid-area:1/2/3;white-space:nowrap;font:600 20px "Segoe UI Symbol",system-ui;color:#ffe1a3}
+.pad-icons:enabled strong::after {content:"  ›";color:#ffd18a}
+.pad-icons:enabled:hover,.pad-icons:focus {background:#67452d;outline:2px solid #ffdc8b}
+.pad-icons:disabled {cursor:default;opacity:.7}
+.pad-icons:disabled strong {font-size:13px}
+.kb-key--pad, .using-pad :is(kbd,.pounce-qte-key,.pounce-prompt-key,.practice-button) {
+    font-family:"Segoe UI Symbol","Oswald",sans-serif;
+}
+.kb-row .kb-key--pad {font-size:16px;line-height:1.1;min-width:70px}
+.using-pad .hunt-inputs kbd {font-size:16px;min-width:32px;padding:4px 7px}
+.pad-setup{display:flex;gap:8px;margin:12px 0}
+.pad-setup .wood-btn{font-size:12px;padding:7px;min-width:0}
+dialog.controller-wizard{margin:auto;position:fixed;inset:0;border:0}
+dialog.controller-wizard:not([open]){display:none}
+.controller-wizard::backdrop{background:#090805c9}
+.controller-wizard p{margin:12px 0 20px}
+body.using-pad :is(.settings,.menu-popup,.handbook,.lesson-window) :is(button,input,select):focus{
+    outline:2px solid #ffdc8b;outline-offset:2px;
+}
+body.using-pad :is(.wood-toggle,.wood-slider):focus-within,
+body.using-pad .settings-tab:focus,
+body.using-pad .cat-option:focus{color:#ffeab7;background-color:#ffcb6229}
+body.using-pad .settings-actions .resume-game:not(:focus),
+body.using-pad .pad-setup button:not(:focus){background:linear-gradient(#43382f,#221b17);color:#f4e4c9}
+body.using-pad .settings-actions button:focus,
+body.using-pad .pad-setup button:focus {background:#ffdf96;color:#2d1e10;text-shadow:none}
+body.using-pad .menu-nav .menu-item.is-active{color:#fff4cf;background:linear-gradient(90deg,#e9bc594d,transparent)}
+body.using-pad .menu-nav .menu-item.is-active::after{content:"";position:absolute;left:-8px;top:17%;height:66%;width:3px;background:#ffdc8b}
