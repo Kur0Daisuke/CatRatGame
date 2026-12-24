@@ -1,3 +1,4 @@
+import victoryUrl from '../music/Victory.mp3';
 import tutorialUrl from '../music/Tuto.mp3';
 import ritualUrl from '../music/summoning.mp3';
 import bossUrl from '../music/UFOBoss.mp3';
@@ -6,6 +7,7 @@ import bgUrl from '../music/Bg.mp3';
 import nightUrl from '../music/Bg_Night.mp3';
 import chaseUrl from '../music/Chase.mp3';
 import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
+import caveChaseUrl from '../music/Cave_chase.mp3';
 import caveUrl from '../music/Cave.mp3';
 import cave2Url from '../music/Cave2.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
@@ -46,6 +48,9 @@ function makeLoopingAudio(url) {
  * Menu, garden BGM, and chase stingers. Bush cover muffles BGM via a low-pass filter.
  */
 export function createGameMusic() {
+    const victoryEl = makeLoopingAudio(victoryUrl);
+    victoryEl.loop = false;
+    let victoryActive = false;
     const tutorialEl = makeLoopingAudio(tutorialUrl);
     let tutorialGain = null;
     const ritualEl = makeLoopingAudio(ritualUrl);
@@ -57,7 +62,7 @@ export function createGameMusic() {
     const nightEl = makeLoopingAudio(nightUrl);
     const chaseEl = makeLoopingAudio(chaseUrl);
     const sugarEl = makeLoopingAudio(sugarUrl);
-    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url)];
+    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url),makeLoopingAudio(caveChaseUrl)];
 
     let ctx = null;
     let unlocked = false;
@@ -92,6 +97,9 @@ export function createGameMusic() {
         bgGain = ctx.createGain();
         nightGain = ctx.createGain();
         masterGain = ctx.createGain();
+        const victoryGain = ctx.createGain();
+        victoryGain.gain.value = BG_VOLUME;
+        ctx.createMediaElementSource(victoryEl).connect(victoryGain).connect(masterGain);
         tutorialGain = ctx.createGain();
         tutorialGain.gain.value = 0;
         ctx.createMediaElementSource(tutorialEl).connect(tutorialGain).connect(masterGain);
@@ -233,7 +241,31 @@ export function createGameMusic() {
         }
     }
 
+    function playVictory() {
+        if (!unlocked || !ctx || victoryActive) return;
+        victoryActive = true;
+        stopCaves();
+        stopSugar();
+        stopBed(bgEl, bgGain);
+        stopBed(nightEl, nightGain);
+        stopBed(menuEl, menuGain);
+        stopBed(chaseEl, chaseGain);
+        stopBed(bossEl, bossGain);
+        stopBed(ritualEl, ritualGain);
+        stopBed(tutorialEl, tutorialGain);
+        victoryEl.currentTime = 0;
+        playIfPaused(victoryEl);
+    }
+
+    function stopVictory() {
+        if (!victoryActive) return;
+        victoryActive = false;
+        victoryEl.pause();
+        victoryEl.currentTime = 0;
+    }
+
     function onMenu() {
+        stopVictory();
         mode = 'menu';
         chaseTail = 0;
         nightBed = false;
@@ -280,6 +312,7 @@ export function createGameMusic() {
     }
 
     function onGameplayStart() {
+        stopVictory();
         mode = 'game';
         chaseTail = 0;
         wasHunting = false;
@@ -343,10 +376,11 @@ export function createGameMusic() {
         return { volMul, sneak };
     }
 
-    async function update(delta, { phase, player, dog, dogCatch, boss, night = 0, ritualProgress = 0, paused = false, cave = false }) {
+    async function update(delta, { phase, player, dog, dogCatch, boss, night = 0, ritualProgress = 0, paused = false, cave = false, caveChase = false }) {
         if (!unlocked) return;
         await ensureRunning();
 
+        if (victoryActive) return;
         if (phase === 'training') {
             playBed(tutorialEl, tutorialGain, paused ? TUTORIAL_VOLUME * 0.25 : TUTORIAL_VOLUME, delta);
         } else if (!tutorialEl.paused) {
@@ -416,8 +450,8 @@ export function createGameMusic() {
         }
 
         if (inGame && cave) {
-            if (!caveOn) {
-                caveIndex = pickCaveTrack();
+            if (!caveOn || (caveIndex === 2) !== caveChase) {
+                caveIndex = caveChase ? 2 : pickCaveTrack();
                 caveEls[caveIndex].currentTime = 0;
                 caveOn = true;
             }
@@ -483,6 +517,9 @@ export function createGameMusic() {
             freq.exponentialRampToValueAtTime(16000, now + seconds);
         },
         unlock,
+        playVictory,
+        stopVictory,
+        stopCaves,
         onMenu,
         onGameplayStart,
         onChaseStart,

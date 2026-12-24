@@ -9,7 +9,7 @@ import { updateRatConversations, resetConversations } from '../src/game/ratConve
 import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src/game/gardenContact.js';
 import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territorialBark } from '../src/game/dogPursuit.js';
 import assert from 'node:assert/strict';
-import { canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
+import { burrowSchedule, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { describe, it } from 'node:test';
 
@@ -1627,4 +1627,328 @@ describe('Cave music and language', () => {
         assert.equal(t('train.guide.timing.2'), '外すとネズミは逃げる。三秒は捕まえられない。');
         setLanguage('en');
     });
+});
+
+import { Heist, guardKind } from '../src/game/heist.js';
+import { heistProgress, tiers, heistMarks, clear, entry, obstacle, pushOut, vault, dist } from '../src/game/heistRules.js';
+
+describe('Cheese Heist',()=>{
+    function start(){
+        const game=new Heist();
+        game.reset();
+        return game;
+    }
+    it('uses all three guard models and matches the whistling scouts on every tier',()=>{
+        const game=new Heist();
+        for(let level=0;level<tiers.length;level++){
+            game.reset(level);
+            const kinds=game.guards.map((g,i)=>guardKind(i,level));
+            assert.deepEqual(new Set(kinds),new Set(['dumb','scout','pouncer']));
+            game.guards.forEach((guard,i)=>assert.equal(guard.scout,kinds[i]==='scout'));
+        }
+    });
+    function deliver(game){
+        for(const wheel of game.cheeses){
+            game.update(.01,{...wheel});
+            assert.equal(game.carry,wheel);
+            game.update(.01,{...entry});
+        }
+    }
+    it('uses solid cover for movement and sight including rotated crates',()=>{
+        for(const yaw of [0,Math.PI/6,Math.PI/2]){
+            const crate=obstacle(0,0,1,1,yaw);
+            const p={x:0,z:.1};
+            pushOut(p,[crate]);
+            assert.ok(Math.hypot(p.x,p.z)>=.819);
+            assert.equal(clear({x:-2,z:0},{x:2,z:0},[crate]),false);
+            assert.equal(clear({x:-2,z:2},{x:2,z:2},[crate]),true);
+        }
+    });
+    it('keeps the gold locked until three separate deliveries and permits a safe escape',()=>{
+        const g=start();
+        assert.equal(clear({x:0,z:-3},vault,g.boxes),false);
+        deliver(g);
+        assert.equal(g.bank,3);
+        assert.equal(clear({x:0,z:-3},vault,g.boxes),true);
+        g.use({...entry});
+        assert.equal(g.update(.01,{...entry}),'won');
+    });
+    it('closes the shortcut during lockdown and resets for a fresh attempt',()=>{
+        const g=start();
+        deliver(g);
+        // Isolate the timed shutter from randomized patrols during the wait.
+        g.guards=[];
+        g.update(.01,{...vault});
+        assert.ok(g.lockdown && g.time<=24);
+        for(let i=0;i<54;i++)g.update(.05,{...vault});
+        assert.equal(g.boxes.find(b=>b.type==='shutter').open,false);
+        assert.equal(g.update(.01,{...entry}),'won');
+        assert.equal(g.bank,4);
+        g.reset(0);
+        assert.equal(g.bank,0);
+        assert.equal(g.guards.length,3);
+        assert.equal(g.lockdown,false);
+        g.time=.01;
+        assert.equal(g.update(.03,{...entry}),'lost');
+    });
+    it('lets a guard investigate a bottle and the cat use the paired vents',()=>{
+        const g=start();
+        const p={...g.bottles[0]};
+        Object.assign(g.guards[0],{x:-5,z:5});
+        g.update(.01,p);g.use(p);
+        assert.ok(g.guards.some(guard=>guard.search>0));
+        Object.assign(p,g.vents[0]);g.update(.01,p);
+        const trip=g.use(p);
+        assert.equal(trip.from,g.vents[0]);
+        assert.equal(trip.to,g.vents[1]);
+        assert.ok(dist(p,g.vents[0])<.01);
+        g.finishVent(p,trip.to);
+        assert.ok(dist(p,g.vents[1])<.01);
+    });
+});
+
+it('allows a continuous route around crates and through the vault after lockdown',()=>{
+    const g=new Heist();
+    g.reset(1,()=>.99);
+    g.guards=[];
+    const p={...entry};
+    function walk(x,z){
+        for(let i=0;i<300 && dist(p,{x,z})>.06;i++){
+            const length=dist(p,{x,z});
+            p.x+=(x-p.x)*.06/length;
+            p.z+=(z-p.z)*.06/length;
+            g.update(.03,p,false,false,true);
+        }
+        assert.ok(dist(p,{x,z})<.07);
+    }
+    // Pick up the near wheel before walking past its bay to the rear.
+    for(const wheel of [...g.cheeses].sort((a,b)=>b.z-a.z)){
+        const side=Math.sign(wheel.x);
+        const path=[[7.5,6.55],[7.5,4.1]];
+        if(wheel.z<0)path.push([5.8,4.1],[5.8,-5.4],[7.75,-5.4]);
+        for(const [x,z] of path)walk(side*x,z);
+        walk(wheel.x,wheel.z);
+        for(const [x,z] of path.reverse())walk(side*x,z);
+        walk(0,6.55);
+    }
+    assert.equal(g.bank,3);
+    walk(0,-6.4);
+    assert.ok(g.lockdown);
+    walk(0,0);
+    walk(3.3,0);
+    walk(3.3,3.45);
+    walk(0,3.45);
+    walk(0,6.55);
+    assert.equal(g.bank,4);
+});
+
+it('awards Zen marks only for successful escapes and records deliveries independently of lockdown',()=>{
+    assert.equal(tiers.length,2);
+    assert.equal(heistMarks('lost',3),0);
+    assert.equal(heistMarks('won',3),500);
+    assert.equal(heistMarks('won',4),1000);
+    const g=new Heist();g.reset();g.guards=[];
+    for(const c of [...g.cheeses,g.gold]){
+        g.update(1,{...c});g.update(1,{...entry});
+    }
+    assert.deepEqual(g.deliveryTimes,[2,4,6,8]);
+});
+
+it('keeps loot, vents and the lockdown route reachable across shuffled warehouses',()=>{
+    let seed=279;
+    const random=()=> (seed=seed*16807%2147483647)/2147483647;
+    const maps=new Set(),vents=new Set(),cheeses=new Set();
+    for(let n=0;n<40;n++){
+        const g=new Heist();g.reset(n%2,random);
+        maps.add(JSON.stringify(g.boxes));vents.add(JSON.stringify(g.vents));cheeses.add(JSON.stringify(g.cheeses));
+        for(const locked of [false,true]){
+            g.changeDoor('gate',locked);g.changeDoor('shutter',!locked);
+            const seen=new Set(),queue=[{x:0,z:6.5}];
+            for(const p of queue){
+                for(const [dx,dz] of [[.25,0],[-.25,0],[0,.25],[0,-.25]]){
+                    const q={x:p.x+dx,z:p.z+dz};
+                    const key=q.x*1000+q.z;
+                    if(seen.has(key))continue;
+                    seen.add(key);
+                    if(clear(p,q,g.boxes,.32))queue.push(q);
+                }
+            }
+            for(const point of [...g.vents,...g.cheeses,...(locked?[vault]:[])]){
+                assert.ok(queue.some(p=>dist(p,point)<.25));
+            }
+        }
+    }
+    for(const variants of [maps,vents,cheeses])assert.ok(variants.size>3);
+});
+
+it('tracks three consecutive unspotted heists across both difficulties',()=>{
+    const clean={level:0,bank:3,alarm:0};
+    const first=heistProgress(0,'won',clean);
+    assert.deepEqual(first.awards,['cheese-runner','getaway']);
+    const second=heistProgress(first.streak,'won',{...clean,level:1});
+    assert.equal(second.streak,2);
+    assert.ok(second.awards.includes('silent-paws'));
+    const third=heistProgress(second.streak,'won',{...clean,bank:4});
+    assert.equal(third.streak,3);
+    assert.ok(third.awards.includes('vault-ghost'));
+    assert.ok(third.awards.includes('gold-thief'));
+    assert.equal(heistProgress(2,'lost',clean).streak,0);
+    assert.equal(heistProgress(2,'won',{...clean,alarm:1}).streak,0);
+    assert.equal(heistProgress(2,'lost',{...clean,bank:3}).awards.includes('gold-thief'),false);
+});
+
+it('a confirmed sighting drops the carried wheel at the detection point for recovery',()=>{
+    const game=new Heist();game.reset();
+    const p={...game.cheeses[0]};
+    game.update(.01,p);
+    assert.equal(game.carry,game.cheeses[0]);
+    Object.assign(p,{x:0,z:3});
+    Object.assign(game.guards[0],{x:p.x,z:p.z,suspicion:1});
+    game.update(.01,p);
+    assert.equal(game.alarm,1);
+    assert.equal(game.carry,null);
+    assert.deepEqual(game.cheeses[0],{x:p.x,z:p.z,taken:false});
+    game.update(.01,{...entry});
+    assert.equal(game.alarm,1);
+    game.update(.01,p);
+    assert.equal(game.carry,game.cheeses[0]);
+    game.update(.01,{...entry});
+    assert.equal(game.bank,1);
+});
+
+it('ticks once per displayed second from ten down to zero and resets on replay',()=>{
+    const game=new Heist();
+    game.reset();
+    game.time=11.1;
+    const ticks=[];
+    for(let frame=0;frame<700;frame++){
+        game.update(1/60,{...entry});
+        if(game.tick!==null)ticks.push(game.tick);
+    }
+    assert.deepEqual(ticks,[10,9,8,7,6,5,4,3,2,1,0]);
+    game.reset();
+    assert.equal(game.tick,null);
+    assert.equal(game.guards.length,4);
+    assert.equal(game.strikes,4);
+    assert.equal(game.time,135);
+});
+
+it('creaks on noisy boards, never on dirt, while stationary or while sneaking',()=>{
+    const game=new Heist();game.reset();game.guards=[];
+    const plank={x:0,z:3};
+    game.update(.01,plank,true,false,true);
+    assert.equal(game.creak,false);
+    game.update(.01,plank,false,false,false);
+    assert.equal(game.creak,false);
+    game.update(.01,plank,false,false,true);
+    assert.equal(game.creak,true);
+    game.update(.01,plank,false,false,true);
+    assert.equal(game.creak,false);
+    game.update(1,{x:3,z:3},false,true,true);
+    assert.equal(game.creak,false);
+});
+
+function chattingGuards(){
+    const game=new Heist();
+    game.reset(1);
+    game.boxes=[];
+    game.guards.forEach((g,i)=>Object.assign(g,{x:i-1,z:3}));
+    game.guards[1].x=8;
+    game.guards[3].search=2;
+    game.guards[3].last={x:2,z:3};
+    game.nextChat=0;
+    game.update(.01,{...entry});
+    assert.deepEqual(new Set(game.chat.pair),new Set([game.guards[0],game.guards[2]]));
+    return game;
+}
+
+it('two idle guards stop scanning for the exchange and resume after the reply',()=>{
+    const game=chattingGuards();
+    const pair=game.chat.pair;
+    for(let i=0;i<23;i++)game.update(.1,{x:0,z:3});
+    assert.equal(game.alarm,0);
+    assert.ok(pair.every(g=>g.suspicion===0 && g.z===3));
+    game.update(.11,{x:0,z:3});
+    assert.equal(game.chat,null);
+    assert.ok(pair.some(g=>g.suspicion>0));
+});
+
+it('noise interrupts chatting guards and lockdown prevents new chats',()=>{
+    const game=chattingGuards();
+    game.alert({x:-1,z:3},1,2);
+    game.update(.01,{...entry});
+    assert.equal(game.chat,null);
+    game.lockdown=true;
+    game.nextChat=0;
+    for(const g of game.guards)g.search=0;
+    game.update(.01,{...entry});
+    assert.equal(game.chat,null);
+});
+
+it('guards alternate lines and exhaust the conversation pool before repeating',()=>{
+    const game=chattingGuards();
+    const exchanges=new Set();
+    for(let i=0;i<12;i++){
+        assert.equal(game.chatTurn,0);
+        exchanges.add(game.chat.exchange);
+        game.elapsed+=1.3;
+        assert.equal(game.chatTurn,1);
+        game.elapsed+=1.2;
+        game.updateChat();
+        game.elapsed+=10;
+        game.updateChat();
+    }
+    assert.equal(exchanges.size,12);
+});
+
+it('dropped gold stays recoverable through shutter closure without restarting lockdown',()=>{
+    const game=new Heist();game.reset();
+    for(const wheel of game.cheeses){
+        game.update(.01,{...wheel});
+        game.update(.01,{...entry});
+    }
+    game.update(.01,{...vault});
+    const spot={x:0,z:1.45};
+    Object.assign(game.guards[0],{...spot,suspicion:1});
+    assert.equal(game.update(.01,spot),null);
+    assert.equal(game.carry,null);
+    assert.deepEqual(game.gold,{...spot,gold:true,taken:false});
+    game.guards=[];
+    game.update(3,{...entry});
+    assert.equal(game.action,null);
+    assert.notEqual(game.gold.z,spot.z);
+    const remaining=game.time;
+    game.update(.01,{...game.gold});
+    assert.equal(game.carry,game.gold);
+    assert.ok(game.closeIn<=0 && game.time<remaining);
+    assert.equal(game.update(.01,{...entry}),'won');
+    assert.equal(game.bank,4);
+});
+
+it('burrows use five-minute outdoor time slots even after a delayed spawn',()=>{
+    const tick=burrowSchedule();
+    let openings=0;
+    const spawn=()=>++openings;
+    tick(299,true,spawn);
+    assert.equal(openings,0);
+    tick(1,false,spawn);
+    assert.equal(openings,0);
+    tick(10,true,spawn);
+    assert.equal(openings,1);
+    tick(289,true,spawn);
+    assert.equal(openings,1);
+    tick(1,true,spawn);
+    assert.equal(openings,2);
+});
+
+it('a blocked burrow location retries after three seconds',()=>{
+    const tick=burrowSchedule();
+    let attempts=0;
+    const spawn=()=>++attempts>1;
+    tick(300,true,spawn);
+    tick(2,true,spawn);
+    assert.equal(attempts,1);
+    tick(1,true,spawn);
+    tick(5,true,spawn);
+    assert.equal(attempts,2);
 });

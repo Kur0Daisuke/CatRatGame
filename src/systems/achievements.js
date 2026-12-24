@@ -1,3 +1,4 @@
+import {heistProgress} from '../game/heistRules.js';
 import { dbToMeterFill } from './catSound.js';
 import { qteRankInfo, qteSkill } from './qteDifficulty.js';
 import { t } from '../i18n/index.js';
@@ -30,7 +31,12 @@ export const ACHIEVEMENTS = [
     { id: 'one-free-save', name: 'One Free Save', detail: 'Block a dog bite with a shield bubble.' },
     { id: 'act-smug', name: 'Act Smug', detail: 'Vanish while the dog is hunting you.' },
     { id: 'where-did', name: 'Where Did the Garden Go?', detail: 'Catch a rat within 10 seconds of a teleport bubble.' },
-    { id: 'stars', name: 'Stars', detail: 'Get stunned by a bubble and still clear the hunt.' }
+    { id: 'stars', name: 'Stars', detail: 'Get stunned by a bubble and still clear the hunt.' },
+    {id:'cheese-runner',name:'Special Delivery',detail:'Deliver one wheel.'},
+    {id:'getaway',name:'Getaway Cat',detail:'Escape with three wheels.'},
+    {id:'gold-thief',name:'The Big Cheese',detail:'Escape with the golden wheel.'},
+    {id:'silent-paws',name:'Silent Paws',detail:'Win on Normal without being spotted.'},
+    {id:'vault-ghost',name:'Ghost of the Vault',detail:'Three consecutive unspotted wins.',goal:3,stat:'cleanHeists'},
 ];
 
 const listeners = new Set();
@@ -38,6 +44,7 @@ const listeners = new Set();
 function emptySave() {
     return {
         unlocked: {},
+        cleanHeists: 0,
         catches: 0,
         caughtDumb: 0,
         caughtScout: 0,
@@ -58,6 +65,7 @@ function load() {
         if (!data || typeof data !== 'object') return emptySave();
         return {
             unlocked: data.unlocked && typeof data.unlocked === 'object' ? data.unlocked : {},
+            cleanHeists: Number.isInteger(data.cleanHeists) ? Math.max(0,Math.min(3,data.cleanHeists)) : 0,
             catches: Number(data.catches) || 0,
             caughtDumb: Number(data.caughtDumb) || 0,
             caughtScout: Number(data.caughtScout) || 0,
@@ -323,6 +331,21 @@ export function noteDogBite() {
     if (!huntOpen) return;
     save.bites += 1;
     persist();
+}
+
+export function noteDelivery(){return unlock('cheese-runner');}
+
+export function breakHeistStreak(){
+    if(save.cleanHeists){save.cleanHeists=0;persist();}
+}
+
+export function noteHeist(result,game){
+    const {streak,awards}=heistProgress(save.cleanHeists,result,game);
+    save.cleanHeists=streak;
+    const titles=[];
+    for(const id of awards)grant(titles,id);
+    persist();
+    return {streak,titles};
 }
 
 export function noteZenScore(marks) {

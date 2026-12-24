@@ -1,4 +1,4 @@
-import { cheeseWheel } from './cheese.js';
+import { obstacle, pushOut, clear } from './heistRules.js';
 import * as T from 'three';
 import { textured } from '../systems/surfaces.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -88,6 +88,7 @@ export function createCellar(rat) {
         const a=i*2.4,r=Math.sqrt(Math.random())*8.7;
         add(scene,stone,0x483129,r*Math.sin(a),0,r*Math.cos(a),.04+Math.random()*.11,.046,.1);
     }
+    const crates=[];
     // Mine supports, stacked cargo and amber lamps.
     for(let i=0;i<12;i++){
         const a=i*Math.PI/6, x=Math.sin(a),z=Math.cos(a);
@@ -97,6 +98,7 @@ export function createCellar(rat) {
         else for(let j=0;j<3;j++) {
             const crate=new T.Group();
             crate.position.set(x*8.35+(j-1)*z,.48,z*8.35-(j-1)*x);
+            crates.push(obstacle(crate.position.x,crate.position.z,.98,1,a));
             crate.rotation.y=a;scene.add(crate);
             add(crate,timber,0x835635,0,0,0,.96,.92,.93);
             for(const side of [-1,1]){
@@ -118,18 +120,12 @@ export function createCellar(rat) {
     lamp(0,2.4,6.9,0x70f5ec,11);
     const beacon=new T.Mesh(new T.RingGeometry(.96,1.05,40),new T.MeshBasicMaterial({color:0x70f5ec}));
     beacon.position.set(0,.065,7.45);beacon.rotation.x=-Math.PI/2;scene.add(beacon);
-    const wheel=cheeseWheel();
-    const targets=[];
+    const stations=[];
     const guards=[];
     for(let i=0;i<3;i++){
         const angle=Math.PI+i*2*Math.PI/3;
         const x=Math.sin(angle), z=Math.cos(angle);
-        const cheese=wheel.clone();
-        scene.add(cheese);
-        // One wheel rests on the raised walkway, the others on bare soil.
-        cheese.position.set(x*6.4,i===0 ? .0375 : -.02,z*6.4);
-        cheese.rotation.y=angle+Math.PI-.95;
-        targets.push(cheese);
+        stations.push({x:x*6.4,z:z*6.4});
         lamp(x*6.4,1.7,z*6.4,0xffc145,6);
         const guard=new T.Group();
         guard.position.set(x*3.65,0,z*3.65);
@@ -145,10 +141,10 @@ export function createCellar(rat) {
     }
     lamp(0,3,0,0x9dbbff,13);
     // Rotate jobs on repeat visits. Each room has its own rules and fittings.
-    const cells = targets.map(t=>{
+    const cells = stations.map(t=>{
         const cell=new T.Group();
         scene.add(cell);
-        cell.position.set(t.position.x,.48,t.position.z);
+        cell.position.set(t.x,.48,t.z);
         const cylinder=new T.CylinderGeometry(.36,.36,1,16);
         for(const y of [-.37,.37])add(cell,cylinder,0x425064,0,y,0,1.3,.18,1.3);
         const core=add(cell,cylinder,0x26ffce,0,0,0,.88,.64,.88);
@@ -179,12 +175,11 @@ export function createCellar(rat) {
     }
     const names=() => [t('cellar.cheese'), t('cellar.lab'), t('cellar.fight')];
     let clock,loot,alarm,grace,job=-1,strike,heading;
-    function reset(){
+    function reset(room){
         clock=loot=alarm=grace=0;
-        job=(job+1)%names().length;
+        job=room;
         scene.fog.color.setHex([0x211422,0x061927,0x2e1013][job]);
         floorMaterial.color.setHex([0xfff6e7,0xb4d6ee,0xffdbcb][job]);
-        targets.forEach(t=>t.visible=job===0);
         cells.forEach(t=>t.visible=job===1);
         ring.visible=job===2;
         ladder.visible=true;
@@ -200,13 +195,14 @@ export function createCellar(rat) {
     }
     function update(dt,pos,sneaking) {
         clock+=dt;grace-=dt;
-        for(const t of job===1?cells:targets){
+        pushOut(pos,crates);
+        for(const t of cells){
             if(!t.visible)continue;
             if(job===1){
                 t.rotation.y+=dt*1.8;
                 t.position.y=.46+.085*Math.sin(clock*3);
             }
-            if((job!==1||sneaking) && Math.hypot(t.position.x-pos.x,t.position.z-pos.z)<1.05){
+            if(sneaking && Math.hypot(t.position.x-pos.x,t.position.z-pos.z)<1.05){
                 t.visible=false;loot++;gameSfx.playSkillHit(loot);
             }
         }
@@ -243,12 +239,12 @@ export function createCellar(rat) {
         } else {
             guards.forEach((g,i)=>{
                 const a=g.rotation.y=i*2.1+clock*(i===1?-.94:.84);
-                if(inBeam(pos.x-g.position.x,pos.z-g.position.z,a))caught();
+                if(inBeam(pos.x-g.position.x,pos.z-g.position.z,a) && clear(g.position,pos,crates))caught();
             });
         }
         const atExit=Math.hypot(pos.x,pos.z-7.6)<1.55;
         const goal=job===2?6:3;
-        const action=[t('cellar.steal'), t('cellar.sneak'), t('cellar.dodge')][job];
+        const action=[null, t('cellar.sneak'), t('cellar.dodge')][job];
         return {loot,alarm,atExit,hit:grace>1.15,seconds:Math.ceil(55-clock),done:loot===goal,
             room:names()[job],objective:action+'  '+loot+' / '+goal,
             warning:[t('cellar.avoidRed'), t('cellar.avoidBlue'), t('cellar.stepOut')][job]};

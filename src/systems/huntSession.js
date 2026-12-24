@@ -338,6 +338,10 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         finish,
         setRatsRemaining,
         noteZenCatch,
+        addHeistMarks(value) {
+            if(active && !ended && mode==='zen')zenMarks+=value;
+            return zenMarks;
+        },
         noteHarvesterVictory() {
             if (active && !ended && mode === 'zen') zenMarks += 2000;
             return zenMarks;

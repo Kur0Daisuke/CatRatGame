@@ -3,12 +3,12 @@ const COLORS = ['#f2d38a', '#e07a5f', '#81b29a', '#f4f1de', '#e8b4b8', '#7eb8da'
 /**
  * Confetti cannons at the bottom-left and bottom-right edges of the screen.
  */
-export function createWinConfetti() {
+export function createWinConfetti(host=document.body) {
     const canvas = document.createElement('canvas');
     canvas.className = 'win-confetti';
     canvas.hidden = true;
     canvas.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(canvas);
+    host.appendChild(canvas);
     const ctx = canvas.getContext('2d');
 
     let particles = [];

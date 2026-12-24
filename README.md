@@ -107,4 +107,15 @@ A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Fol
 
 In Zen, a deployed dog can sleep once per night for up to 32 seconds when it is free to rest. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
 
-After two Zen catches, watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits cycle through a cheese vault, a UFO lab and a fight club. Collect three wheels, hold sneak beside three power cells or survive six lunges. Three alarms or a 55-second timeout ends the visit. Return to the blue ring and use the climb control to leave. A successful run draws out a Golden Rat. The yard simulation pauses below ground, while Zen elapsed time continues.
+After two Zen catches, watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits cycle through Cheese Heist on Normal, a UFO lab and a fight club. In the lab, hold sneak beside three power cells. In the club, survive six lunges. The lab and club allow 55 seconds and end on the third alarm. Return to the blue ring and use the climb control to leave. A successful run draws out a Golden Rat. The yard simulation pauses below ground, while Zen elapsed time continues.
+
+
+### Cheese Heist
+
+Choose Cheese Heist directly from the main menu to play Easy or Normal without unlocking Hunt. Aisles, crates, vent pairs and cheese locations are shuffled each run. Walk up to one cheese wheel at a time and bring it back to the blue ring. Carrying a wheel slows the cat. Crates and shelves block sight. Sneak across wooden boards to avoid drawing guards, use bottles to distract them, and use the paired vents to cross the storeroom. Interactions use the mapped climb control.
+
+After three deliveries, use the blue ring to escape or enter the vault. Taking the gold gives you at most 24 seconds to get back. The central shutter closes after 2.6 seconds, so look for a side aisle. Getting spotted with the gold ends the run. A successful Zen escape earns 500 marks, or 1,000 total with the gold. Delivery times exclude the vault cinematic and vent travel. Standalone runs can be retried from the results card and do not submit Hunt or Zen scores.
+
+The skippable opening shows guard patrols and all three cheese locations before the cat drops in. A confirmed sighting triggers a whistle and smoke escape back to the blue ring. Delivered wheels stay banked. A lost alarm budget or getting caught carrying gold still ends the run.
+
+The Thief hat unlocks after a golden escape. Three consecutive unspotted wins unlock the Midnight coat. Either difficulty counts, in standalone or Zen. A confirmed sighting or failed heist resets the streak. The five achievements cover a first delivery, any escape, a golden escape, an unspotted Normal win and the three-win streak.

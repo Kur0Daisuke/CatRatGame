@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getLanguage, onLanguageChange } from '../i18n/index.js';
 import { paintJaggedSpeech } from './jaggedSpeech.js';
 
+export const ratChatColors = ['#ff5733', '#33ff57', '#3357ff', '#f3ff33', '#ff33f3', '#33fff3', '#ff9133'];
 const CACHE_LIMIT = 48;
 const caches = new Set();
 
@@ -24,11 +25,11 @@ export function rememberSpeechTexture(cache, key, texture) {
     return texture;
 }
 
-export function paintSpeechTexture(text, color, { width = 512, height = 256, tail = 'bottom' } = {}) {
+export function paintSpeechTexture(text, color, { width = 512, height = 256, tail = 'bottom', compact = false } = {}) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    paintJaggedSpeech(canvas, text, color, { tail });
+    paintJaggedSpeech(canvas, text, color, { tail, compact });
     const texture = new THREE.CanvasTexture(canvas);
     texture.needsUpdate = true;
     return texture;

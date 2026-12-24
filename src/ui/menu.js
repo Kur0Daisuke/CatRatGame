@@ -33,7 +33,7 @@ import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/i
 
 const POPUPS = ['leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
 
-export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onHeist, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
 
     const root = document.createElement('main');
@@ -60,6 +60,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
             <nav class="menu-nav" data-i18n-aria="menu.mainMenu" aria-label="Main menu">
                 <button type="button" class="menu-item menu-item--mode is-active" data-menu="start" disabled><span data-i18n="menu.hunt">Hunt</span><span class="menu-lock" hidden><span class="menu-lock-label" data-i18n="menu.locked">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
                 <button type="button" class="menu-item menu-item--mode" data-menu="zen" disabled><span data-i18n="menu.zen">Zen</span><span class="menu-lock" hidden><span class="menu-lock-label" data-i18n="menu.locked">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
+                <button type="button" class="menu-item menu-item--mode" data-menu="heist" disabled><span data-i18n="heist.title">Cheese Heist</span><span class="menu-item-arrow" aria-hidden="true"></span></button>
                 <button type="button" class="menu-item" data-menu="training" disabled><span data-i18n="menu.tutorial">Tutorial</span> <span class="menu-training-count"></span></button>
                 <button type="button" class="menu-item" data-menu="achievements"><span data-i18n="menu.achievements">Achievements</span> <span class="menu-ach-count"></span></button>
                 <button type="button" class="menu-item" data-menu="leaderboard" data-i18n="menu.leaderboard">Leaderboard</button>
@@ -194,6 +195,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
     const swatches = [...root.querySelectorAll('.cat-option[data-cat]')];
     const hatButtons = [...root.querySelectorAll('.cat-option[data-hat]')];
     const menuItems = [...root.querySelectorAll('.menu-item')];
+    const heistBtn = root.querySelector('[data-menu="heist"]');
     const trainingBtn = root.querySelector('[data-menu="training"]');
     const zenBtn = root.querySelector('[data-menu="zen"]');
     function unlocks() {
@@ -570,7 +572,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         model = cloneSkinned(player.catModel);
         model.position.set(0, 0, 0);
         model.quaternion.identity();
-        model.rotation.y = equippedHatId() === 'graduate' ? 0.4 : Math.PI;
+        model.rotation.y = ['graduate', 'thief'].includes(equippedHatId()) ? 0.4 : Math.PI;
         model.updateWorldMatrix(false, true, true);
         const box = bodyBounds(model);
         const center = box.getCenter(new THREE.Vector3());
@@ -641,7 +643,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
     }
 
     function ready() {
-        trainingBtn.disabled=false;
+        heistBtn.disabled=trainingBtn.disabled=false;
         refreshTraining();
         showPreview();
         swatches.forEach((button) => { button.disabled = false; });
@@ -665,7 +667,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
         }
         const nextId = id === player.catModelId ? 'original' : id;
         swatches.forEach((item) => { item.disabled = true; });
-        startBtn.disabled = zenBtn.disabled = trainingBtn.disabled = true;
+        startBtn.disabled = zenBtn.disabled = heistBtn.disabled = trainingBtn.disabled = true;
         setStatus(t('menu.loadingCoat'), { persist: true });
         try {
             setEquippedCoat(nextId);
@@ -673,7 +675,7 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
             ready();
         } catch {
             setStatus(t('menu.coatLoadFail'), { persist: true });
-            startBtn.disabled = zenBtn.disabled = trainingBtn.disabled = !player.catModel;
+            startBtn.disabled = zenBtn.disabled = heistBtn.disabled = trainingBtn.disabled = !player.catModel;
         } finally {
             swatches.forEach((item) => { item.disabled = false; });
             refreshWardrobe();
@@ -774,12 +776,13 @@ export function createMenu({ player, onTraining, handbookOpen, onStart, onZen, o
             return;
         }
         setActiveItem(item);
-        if (action === 'start' || action === 'zen') {
+        if (action === 'start' || action === 'zen' || action === 'heist') {
             if (item.disabled) return;
             acknowledge(action);
             closePopups();
             root.hidden = true;
-            if (action === 'zen') onZen?.();
+            if (action === 'heist') onHeist();
+            else if (action === 'zen') onZen?.();
             else onStart();
             return;
         }

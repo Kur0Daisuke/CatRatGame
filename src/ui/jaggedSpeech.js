@@ -143,9 +143,9 @@ function wrapLines(ctx, text, maxWidth) {
  * @param {HTMLCanvasElement} canvas
  * @param {string} text
  * @param {string} fill
- * @param {{ tail?: 'bottom' | 'right' | 'none' }} [options]
+ * @param {{ tail?: 'bottom' | 'right' | 'none', compact?: boolean }} [options]
  */
-export function paintJaggedSpeech(canvas, text, fill, { tail = 'bottom' } = {}) {
+export function paintJaggedSpeech(canvas, text, fill, { tail = 'bottom', compact = false } = {}) {
     const ctx = canvas.getContext('2d');
     const w = canvas.width;
     const h = canvas.height;
@@ -175,12 +175,17 @@ export function paintJaggedSpeech(canvas, text, fill, { tail = 'bottom' } = {}) 
     ctx.stroke();
 
     const long = graphemes(text).length > 34;
-    const fontPx = Math.max(18, Math.round(h * (long ? 0.105 : 0.125)));
+    let fontPx = compact ? Math.round(h * .21) : Math.max(18, Math.round(h * (long ? 0.105 : 0.125)));
     ctx.fillStyle = '#1a120c';
-    ctx.font = speechFont(700, fontPx);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const lines = wrapLines(ctx, text, box.w - fontPx * 1.4);
+    let lines;
+    while (true) {
+        ctx.font = speechFont(700, fontPx);
+        lines = wrapLines(ctx, text, box.w - fontPx * (compact ? .72 : 1.4));
+        if (!compact || lines.length * fontPx * 1.18 <= box.h - 16 || fontPx <= 20) break;
+        fontPx -= 2;
+    }
     const lineH = fontPx * 1.18;
     let ty = box.y + box.h / 2 - ((lines.length - 1) * lineH) / 2;
     for (const line of lines) {

@@ -20,6 +20,7 @@ export const CAT_MODELS = [
     { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb', swatch: '#6f8eaa' },
     { id: 'green', label: 'Alien Green', url: '/models/cat-original.glb', swatch: '#3caf62', tint: 0x3dcc6a },
     { id: 'nebula', label: 'Nebula', url: '/models/cat-original.glb', swatch: '#bc63ff', tint: 0xbc63ff },
+    { id: 'midnight', label: 'Midnight', url: '/models/cat-original.glb', swatch: '#202336', tint: 0x575c73 },
     { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', swatch: '#52fff1', tint: 0x52fff1 }
 ];
 
@@ -155,7 +156,10 @@ export class Player {
                         const colored = tint ? material.clone() : material;
                         colored.transparent = false;
                         colored.opacity = 1;
-                        if (tint && colored.color) colored.color.lerp(tint, 0.72);
+                        if (tint && colored.color) {
+                            if (id==='midnight') colored.color.multiply(tint);
+                            else colored.color.lerp(tint, 0.72);
+                        }
                         return colored;
                     });
                     if (!next.length) return;
@@ -517,7 +521,7 @@ export class Player {
         const sneakHeld = this.sneakHeld || this.touchSneak || this.padSneak;
         const wantsRun = this.isMoving && runHeld && !sneakHeld;
         this.empLeft = Math.max(0, this.empLeft - delta);
-        const canRun = !this.empLeft && this.stamina > this.runMinStamina;
+        const canRun = !this.empLeft && (this.underground || this.stamina > this.runMinStamina);
         this.isRunning = wantsRun && canRun;
         this.isSneaking = this.isMoving && sneakHeld && !runHeld;
         const pace = this.isRunning
@@ -527,7 +531,7 @@ export class Player {
               : this.walkSpeed;
         this.speed = pace * (this.empLeft ? 1 : this.speedBoostMul || 1) * (this.slowMul || 1);
 
-        if (this.isRunning && !this.isStunned && !this.isRecovering && !this.leapActive) {
+        if (!this.underground && this.isRunning && !this.isStunned && !this.isRecovering && !this.leapActive) {
             this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * delta);
         }
 

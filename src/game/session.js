@@ -22,6 +22,8 @@ import { debugSettings, onWireframesChange, setWireframesVisible } from '../core
 import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { aimAssistAmount } from '../core/aimAssist.js';
 import { createSettings } from '../ui/settings.js';
+import { heistMarks } from './heistRules.js';
+import { heistPanel } from '../ui/heistPanel.js';
 import { createBackyard } from './backyard.js';
 import { createTraining } from '../tutorial/training.js';
 import { createHandbook } from '../tutorial/handbook.js';
@@ -67,7 +69,7 @@ import { createDayNight } from '../systems/dayNight.js';
 import { matchesBind } from '../core/keybinds.js';
 import { fleeUfo, panicRats, endPanic, resumeFromShelter } from './harvesterPanic.js';
 import { createUfoEncounter } from '../systems/ufoEncounter.js';
-import { unlockCoat } from './wardrobe.js';
+import { unlockCoat, unlockHat } from './wardrobe.js';
 import { createFireflies } from '../systems/fireflies.js';
 import { saveRun, startScoreSync } from '../systems/highScores.js';
 import { setRatNight, setSleepBushes } from './ratNight.js';
@@ -77,7 +79,7 @@ import {
     noteBubbleStun,
     noteDogBite,
     noteStun,
-    noteZenScore,
+    noteZenScore, noteHeist,
     noteBushPounce,
     noteCatch,
     noteDogEscape,
@@ -491,6 +493,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         },
         onRestart() {
             settings.setOpen(false);
+            if(playMode==='heist')return playHeist(heistLevel);
             startDrop();
         },
         onMenu() {
@@ -508,6 +511,13 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         if (trainingFlag === 'reset' || trainingFlag === 'unlock') progress.debug(trainingFlag === 'unlock');
     }
     const menu = createMenu({
+        async onHeist(){
+            void gameMusic.unlock();void gameSfx.unlock();
+            playMode='heist';
+            if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
+            if(!playHeist(heistLevel)){returnToMenu();return;}
+            showHeistPanel();
+        },
         onTraining: options => handbook.open(options),
         handbookOpen: () => handbook.visible,
         player,
@@ -580,6 +590,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
             ufo.stop();
             player.isAbducted = false;
             applyTerrainPose(player.container, player.headingYaw, 0);
+            if (result.reason === 'win') gameMusic.playVictory();
             const titles = result.reason === 'win' ? noteWin(result) : endHunt();
             if (titles.length) {
                 huntSession.appendDetail(`New achievements: ${titles.join(', ')}.`);
@@ -813,7 +824,45 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         }
     });
     const say = (text,seconds) => text ? dogCatch.catSpeech.say(text,seconds) : dogCatch.catSpeech.hide();
-    const backyard = createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden});
+    let heistLevel=1;
+    const heistMenu=heistPanel(playHeist,returnToMenu);
+    function playHeist(level){
+        heistLevel=level;
+        backyard.reset();
+        player.prepareDrop();
+        player.isDeployed=true;
+        player.setControlsBlocked(false);
+        gameMusic.onGameplayStart();
+        document.body.dataset.mode='heist';
+        phase=document.body.dataset.phase='playing';
+        return backyard.startHeist(level);
+    }
+    function showHeistPanel(result,game){
+        phase=document.body.dataset.phase='heist';
+        player.setControlsBlocked(true);
+        if(document.pointerLockElement)document.exitPointerLock();
+        if(result){
+            if(result==='won')gameMusic.playVictory();
+            else gameMusic.stopCaves();
+            game.rewards=noteHeist(result,game);
+            const {titles,streak}=game.rewards;
+            if(game.firstDelivery)titles.unshift(game.firstDelivery);
+            if(result==='won' && game.bank===4 && unlockHat('thief',{silent:true}))titles.push(t('hat.thief'));
+            if(streak===3 && unlockCoat('midnight',{silent:true}))titles.push(t('coat.midnight'));
+        }
+        if(playMode==='zen'){
+            const marks=heistMarks(result,game.bank);
+            pounce.score=huntSession.addHeistMarks(marks);
+            pounce.syncScoreLabel();
+            heistMenu.show(result,game,marks,()=>{
+                phase=document.body.dataset.phase='playing';
+                player.setControlsBlocked(false);
+                gameMusic.stopVictory();
+                backyard.leave(result==='won');
+            });
+        }else heistMenu.show(result,game);
+    }
+    const backyard = createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel});
     treeClimb.yieldTo = () => !training.active && phase === 'playing' && !settings.isOpen &&
         (backyard.enter() || portal.tryInteract());
 
@@ -953,7 +1002,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
             else portal.skip();
             return;
         }
-        if (event.code === 'Escape' && phase !== 'menu' && !event.repeat && !dogCatch.isActive() && !huntSession.isEnded()) {
+        if (event.code === 'Escape' && phase !== 'heist' && phase !== 'menu' && !event.repeat && !dogCatch.isActive() && !huntSession.isEnded()) {
             event.preventDefault();
             if (settings.isOpen && performance.now() - pointerUnlockTime < 150) return;
             settings.setOpen(!settings.isOpen);
@@ -1001,6 +1050,12 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
             if (training.scene && training.active) renderer.render(training.scene,camera);
             return;
         }
+        if(phase==='heist'){
+            touchControls.sync();
+            backyard.cellarFrame(0,renderer);
+            heistMenu.update(pad,delta);
+            return;
+        }
         if (handbook.visible) handbook.update(delta);
         if (pad?.connected && phase !== 'menu') {
             if (!leaveZenEl.hidden) {
@@ -1033,8 +1088,8 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         const paused = settings.isOpen || !leaveZenEl.hidden;
         if (player.underground) {
             gameSfx.syncScoutWhistles(rats,true);
-            void gameMusic.update(delta,{phase,player,paused,night:1,cave:true});
-            if (!paused) huntSession.update(wallDelta);
+            void gameMusic.update(delta,{phase,player,paused,night:1,cave:true,caveChase:backyard.caveChase});
+            if (!paused && playMode!=='heist') huntSession.update(wallDelta);
             backyard.cellarFrame(paused ? 0 : delta,renderer);
             return;
         }

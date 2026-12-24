@@ -19,3 +19,79 @@ body:has(.hunt-end-overlay:not([hidden])) :is(.yard-event,.yard-marker) {display
     body:not(.in-cellar) .yard-event {top:17%}
     body.in-cellar .yard-marker {top:14%;font-size:10px}
 }
+
+.heist-panel{
+    margin:auto;position:fixed;inset:0;
+    width:min(440px,92vw);box-sizing:border-box;max-height:92dvh;overflow:auto;
+    color:#452815;background:linear-gradient(115deg,#ffefcb,#ecd2a3);
+    box-shadow:0 18px 70px #160e09aa,inset 0 0 38px #84512042;
+    outline:1px solid #b08852;outline-offset:-9px;border:2px solid #785130;
+    border-radius:5px 12px 5px 9px;padding:30px;text-align:center;font:17px/1.4 Georgia,serif
+}
+.heist-panel::backdrop{background:#100a068c;backdrop-filter:blur(4px)}
+.heist-panel small{font:bold 11px system-ui;letter-spacing:.19em;color:#82532c;text-transform:uppercase}
+.heist-panel h1{margin:7px 0;font:700 32px/1.1 Georgia,serif}
+.heist-panel p{margin:12px 0 19px}
+.heist-tiers{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.heist-panel button{color:inherit;cursor:pointer;background:none;border:1px solid #96683c85;border-radius:5px;padding:11px;font:16px Georgia,serif}
+.heist-panel button span{display:block;font:12px system-ui;margin-top:4px}
+.heist-panel .heist-back{margin-top:13px;border:0;text-decoration:underline}
+.heist-panel button:is(:hover,:focus){background:#4e301e;color:#ffdf9e;outline:1px dashed #f8d49b;outline-offset:-4px}
+body.in-heist .yard-marker{top:auto;bottom:6%;white-space:normal;width:max-content;max-width:80vw}
+body.in-heist .yard-event{max-width:94vw;white-space:normal}
+@media(max-height:510px){.heist-panel{padding:16px}.heist-panel h1{font-size:24px}.heist-panel p{margin:6px}.heist-panel button{padding:6px}.heist-panel .heist-back{margin-top:4px}}
+
+body.heist-film .hunt-pause{visibility:hidden}
+.heist-subtitle{display:none}
+body.heist-film:not(.settings-open) .heist-subtitle{
+    display:grid;place-items:center;position:fixed;inset:auto 0 0;z-index:22;
+    box-sizing:border-box;min-height:15dvh;padding:12px 9vw;
+    background:#0e0906f5;color:#ffe7ac;text-align:center;
+    font:italic 600 clamp(15px,2.1vw,24px)/1.35 Georgia,serif;pointer-events:none
+}
+body.heist-film:not(.settings-open) .heist-subtitle::before{
+    content:'';position:fixed;inset:0 0 auto;height:7dvh;background:#0e0906
+}
+
+.heist-panel.heist-gold{background:radial-gradient(ellipse at top,#fff8d8,#edc47d);border-color:#b68234}
+.heist-panel.heist-gold h1{color:#82440d}
+.heist-stats{display:grid;grid-template-columns:1.5fr 1fr 1fr;border-block:1px solid #97683577;padding:14px 0;margin:15px 0;font:bold 12px system-ui;color:#794926}
+.heist-stats strong{display:block;color:#452815;font:600 26px Oswald,system-ui;font-variant-numeric:tabular-nums}
+.heist-panel .heist-marks{font:bold 20px Georgia;color:#41592d}
+.heist-panel .heist-split{font-style:italic;font-size:15px}
+.heist-panel .win-confetti{width:100vw;height:100dvh}
+
+.heist-help,.heist-skip{
+    position:fixed;z-index:25;color:#fff0d0;background:linear-gradient(140deg,#462818ef,#261611ee);
+    border:1px solid #bd9258;border-radius:7px;box-shadow:0 4px 14px #180d0744;
+    font:15px/1.4 Georgia,serif;padding:12px 16px
+}
+.heist-help{left:2vw;top:3vh;width:min(245px,23vw);pointer-events:none}
+.heist-help p{margin:.45em 0 0;padding-top:.38em;border-top:1px solid #bd925848}
+.heist-help strong{color:#ffce72;margin-right:.25em}
+.heist-help b{display:block;color:#ffce72;text-transform:uppercase;letter-spacing:.09em;font:600 16px Oswald,sans-serif;margin-bottom:5px}
+.heist-skip{top:2vh;right:2vw;cursor:pointer;padding:7px 14px}
+body.settings-open :is(.heist-skip,.heist-help),body:not([data-phase="playing"]) :is(.heist-skip,.heist-help),body.heist-film .heist-help{display:none}
+.heist-awards{margin:10px 0;color:#744012;font:bold 15px/1.5 Georgia}
+.cat-hat[data-hat="thief"]::before{content:'';position:absolute;background:repeating-linear-gradient(90deg,#313342 0 3px,#25252c 3px 5px);inset:17% 9% 26%;border-radius:55% 55% 8% 8%;border-bottom:5px solid #17161f}
+@media(max-width:950px){.heist-help{top:15%;font-size:12px;padding:8px 10px;width:min(190px,38vw)}.heist-help b{font-size:13px}}
+
+.heist-glow {display:none}
+body.in-heist[data-phase="playing"]:not(.settings-open,.heist-film) .yard-event:not([hidden]):has(.heist-urgent) + .heist-glow {
+    display:block;position:fixed;inset:0;z-index:15;pointer-events:none;
+    box-shadow:inset 0 0 10vmin 1vmin #ed130b9c,inset 0 0 2vmin #ff4933b0;
+    animation:heist-pulse 1s ease-in-out infinite;
+}
+.heist-urgent {
+    display:inline-block;color:#ff6154;text-shadow:0 0 8px #ff241cb3;
+    animation:heist-shake .23s linear infinite;
+}
+@keyframes heist-pulse {50% {opacity:.48}}
+@keyframes heist-shake {
+    0%,100% {transform:translate(-1px,0) rotate(-3deg) scale(1.15)}
+    35% {transform:translate(1px,-1px) rotate(3deg) scale(1.15)}
+    70% {transform:translate(0,1px) scale(1.15)}
+}
+@media (prefers-reduced-motion:reduce) {
+    .heist-urgent,body.in-heist .heist-glow {animation:none!important}
+}

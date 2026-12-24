@@ -13,12 +13,14 @@ export const COAT_MILESTONES = [
 
 /** Coats earned by a specific feat, not the achievement count. */
 export const SPECIAL_COATS = [
+    { id: 'midnight', label: 'Midnight', how: 'Win three consecutive heists without being spotted.' },
     { id: 'green', label: 'Alien Green', how: 'Overload all three Harvester cores.' },
     { id: 'nebula', label: 'Nebula', how: 'Defeat the Harvester with Alien Green unlocked.' },
     { id: 'comet', label: 'Comet', how: 'Defeat the Harvester with Nebula unlocked.' }
 ];
 
 export const HATS = [
+    { id: 'thief', label: 'Thief hat', how: 'Escape with the golden cheese.' },
     { id: 'graduate', label: 'Graduation cap', how: 'Complete the Hunter’s Handbook.' },
     { id: 'tophat', label: 'Top hat', how: 'Spin the menu cat until it dances.' },
     { id: 'fisher', label: 'Fisherman hat', how: 'Find the quiet door and open Zen.' },

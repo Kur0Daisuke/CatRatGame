@@ -6,6 +6,7 @@ import { equippedHatId } from './wardrobe.js';
 const BUTT_CHANCE = 0.12;
 
 const HAT_URL = {
+    thief: '/models/thief_hat.glb',
     tophat: '/models/top_hat.glb',
     fisher: '/models/fishermans_hat.glb',
     christmas: '/models/christmass_hat.glb',
@@ -13,7 +14,7 @@ const HAT_URL = {
 };
 
 /** Brim width relative to the cat's body. Wide brims are meant to stick out. */
-const BRIM_FIT = { graduate: 1.02, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
+const BRIM_FIT = { thief: .81, graduate: 1.02, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
 
 const templates = new Map();
 
@@ -168,13 +169,17 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
         const target = Math.min(size.x, size.z) * (BRIM_FIT[id] || 0.8);
         hat.scale.setScalar(THREE.MathUtils.clamp(target / (nativeBrim * unit), 0.02, 400));
 
-        const onButt = butt == null ? id !== 'graduate' && roll && Math.random() < BUTT_CHANCE : butt;
+        const onButt = butt == null ? id !== 'graduate' && id !== 'thief' && roll && Math.random() < BUTT_CHANCE : butt;
         hat.userData.butt = onButt;
         const anchor = new THREE.Vector3();
         const up = new THREE.Vector3(0, 1, 0);
         if (onButt) {
             up.set(0, 1, -0.35).normalize();
             anchor.set(center.x, box.max.y - size.y * 0.34, box.min.z + size.z * 0.4);
+        } else if (id === 'thief') {
+            // The knitted cap has a sloping cuff. Pull its front down over the ears.
+            up.set(0, 1, .16).normalize();
+            anchor.set(center.x, box.max.y - size.y * .27, box.max.z - size.z * .13);
         } else {
             // Sit the brim on the skull, a little toward the nose and the cat's right.
             anchor.set(

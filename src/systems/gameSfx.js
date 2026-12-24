@@ -1,3 +1,8 @@
+import doorUrl from '../sfx/door_opening.mp3';
+import swipeUrl from '../sfx/cheese_swipe.mp3';
+import shatterUrl from '../sfx/bottle_shatter.mp3';
+import woodCreakUrl from '../sfx/wood_creak.mp3';
+import ventUrl from '../sfx/vent.mp3';
 import tutorialSuccessUrl from '../sfx/tutorial_success.mp3';
 import tutorialFailUrl from '../sfx/tutorial_fail.mp3';
 import tutorialHintUrl from '../sfx/tutorial_clickhint.mp3';
@@ -81,6 +86,7 @@ const VOLUMES = {
     ufo_abducting: 0.74
 };
 
+const RAT_VOICE = { refDistance: 1, maxDistance: 6, rolloff: 1 };
 const RAT_NEAR = { refDistance: 1.8, maxDistance: 16, rolloff: 1 };
 const DOG_NEAR = { refDistance: 2.4, maxDistance: 22, rolloff: 1 };
 const BARK_NEAR = { refDistance: 3, maxDistance: 26, rolloff: 1 };
@@ -170,6 +176,8 @@ export function createGameSfx() {
         if (ctx.state === 'suspended') await ctx.resume();
         if (!loadPromise) {
             const entries = [
+                ['wood_creak',woodCreakUrl],
+                ['door',doorUrl],['swipe',swipeUrl],['shatter',shatterUrl],['vent',ventUrl],
                 ['tutorial_success', tutorialSuccessUrl],
                 ['tutorial_fail', tutorialFailUrl],
                 ['tutorial_hint', tutorialHintUrl],
@@ -522,6 +530,15 @@ export function createGameSfx() {
             playBuffer(buffer, vol, 0, rate);
         },
 
+        heistSound(name) { playNamed(name); },
+        heistCountdown(seconds) {
+            // Reuse the short UI click, lifting pitch and level toward the deadline.
+            const urgency=(10-seconds)/10;
+            playBuffer(buffers.get('tutorial_hint'),.38+.44*urgency,0,.9+.55*urgency);
+        },
+        woodCreak(){
+            playBuffer(buffers.get('wood_creak'),.53,0,.94+Math.random()*.12);
+        },
         tutorialSound(event) {
             const name = 'tutorial_' + event;
             stopHeld(tutorialCue);
@@ -551,7 +568,7 @@ export function createGameSfx() {
         },
 
         playRatSqueak(worldPos) {
-            playUrlVaried(pickRandom(SQUEAK_URLS), 0.18, 0.42, 0.88, 1.22, RAT_NEAR, worldPos);
+            playUrlVaried(pickRandom(SQUEAK_URLS), 0.12, 0.24, 0.92, 1.14, RAT_VOICE, worldPos);
         },
 
         playDogSpeak(worldPos) {
@@ -661,11 +678,12 @@ export function createGameSfx() {
             for (const rat of [...snoreLoops.keys()]) this.stopSnore(rat);
         },
 
-        syncSnores(rats, player, dog) {
+        syncSnores(rats, player, dog, yaw) {
             if (!ctx || !audioSettings.soundEnabled || !player?.container) {
                 this.stopAllSnores();
                 return;
             }
+            if (yaw !== undefined) updateListener(player, yaw);
             const buffer = buffers.get('snore');
             if (!buffer) return;
             const cat = player.container.position;

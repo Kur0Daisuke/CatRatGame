@@ -21,7 +21,7 @@ import { updateScoutEscort } from './ratCouncilResponse.js';
 import { debugSettings } from '../core/debugSettings.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { dlg } from '../i18n/say.js';
-import { paintSpeechTexture, rememberSpeechTexture, speechCacheKey } from '../ui/speechCache.js';
+import { ratChatColors, paintSpeechTexture, rememberSpeechTexture, speechCacheKey } from '../ui/speechCache.js';
 import { speakerNearCat, SPEECH_RENDER_ORDER } from '../ui/speechBubble.js';
 import {
     createFleeBolts,
@@ -33,44 +33,7 @@ import {
     tryFakeStupidity
 } from './ratFlee.js';
 
-let sleepZTexture = null;
-
-function getSleepZTexture() {
-    if (sleepZTexture) return sleepZTexture;
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, 64, 64);
-    ctx.fillStyle = '#f7f4ea';
-    ctx.font = '700 46px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Z', 32, 34);
-    sleepZTexture = new THREE.CanvasTexture(canvas);
-    sleepZTexture.colorSpace = THREE.SRGBColorSpace;
-    sleepZTexture.needsUpdate = true;
-    return sleepZTexture;
-}
-
-function makeSleepZs() {
-    const group = new THREE.Group();
-    group.visible = false;
-    const map = getSleepZTexture();
-    const sprites = [];
-    for (let i = 0; i < 3; i++) {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-            map,
-            transparent: true,
-            depthWrite: false,
-            opacity: 0
-        }));
-        sprite.renderOrder = SPEECH_RENDER_ORDER;
-        group.add(sprite);
-        sprites.push(sprite);
-    }
-    return { group, sprites };
-}
+import { makeSleepZs, tickSleepZs } from './ratSleep.js';
 import { isPointInVisionCone, createVisionConeHelper } from './ratVision.js';
 import { getRatKindConfig } from './ratConfig.js';
 import {
@@ -108,7 +71,7 @@ const speechTextureCache = new Map();
 const modelAttachQueue = [];
 let modelAttachScheduled = false;
 
-function ratTemplate(kind) {
+export function ratTemplate(kind) {
     let pending = ratTemplateLoads.get(kind);
     if (!pending) {
         pending = new ModelLoader().loadAsync(RAT_MODELS[kind]).then((gltf) => {
@@ -263,8 +226,7 @@ export class Rat {
         this.groupRadius = 6.5;
         this.groupUpdateInterval = 0.45;
 
-        const bubbleColors = ['#ff5733', '#33ff57', '#3357ff', '#f3ff33', '#ff33f3', '#33fff3', '#ff9133'];
-        this.chatColor = bubbleColors[Math.floor(Math.random() * bubbleColors.length)];
+        this.chatColor = ratChatColors[Math.floor(Math.random() * ratChatColors.length)];
 
         this.conversationTopics = ['dlg.rat.squeak.0', 'dlg.rat.squeak.1', 'dlg.rat.squeak.2'];
         this.alertTopic = 'dlg.rat.alert';
@@ -778,18 +740,6 @@ export class Rat {
         this.ratModel.rotation.z = 0;
     }
 
-    tickSleepZs() {
-        if (!this.sleepZs) return;
-        this.sleepZs.group.visible = true;
-        for (let i = 0; i < this.sleepZs.sprites.length; i++) {
-            const sprite = this.sleepZs.sprites[i];
-            const u = (this.sleepBreath * 0.22 + i / 3) % 1;
-            sprite.position.set(0.02 + i * 0.03, 0.38 + u * 0.62, 0);
-            sprite.scale.setScalar(0.15 + u * 0.16);
-            sprite.material.opacity = Math.sin(u * Math.PI) * 0.92;
-        }
-    }
-
     updateNightSleep(delta, senses, catCenter, directCollision) {
         if (this.golden || !this.sleepsAtNight) return false;
         const night = ratNight();
@@ -823,7 +773,7 @@ export class Rat {
                 this.ratModel.position.y = 0.08 + Math.sin(this.sleepBreath * 1.4) * 0.01;
                 this.ratModel.rotation.z = 0;
             }
-            this.tickSleepZs();
+            tickSleepZs(this.sleepZs, this.sleepBreath);
             this.state = 'IDLE';
             return true;
         }

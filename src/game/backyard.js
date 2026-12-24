@@ -5,19 +5,25 @@ import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { interruptRatConversation } from './ratConversation.js';
-import { canTurnGold } from './backyardRules.js';
-import { createCellar } from './cellar.js';
+import { burrowSchedule, canTurnGold } from './backyardRules.js';
+import {heistDirector} from './heistDirector.js';
+import {breakHeistStreak,noteDelivery} from '../systems/achievements.js';
+import { createHeistRoom } from './heistRoom.js';
 import { t } from '../i18n/index.js';
 import '../styles/events.css';
 
-export function createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden}) {
+export function createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd}) {
     const cat=player.container.position;
     const header=document.createElement('div');
     const marker=document.createElement('div');
     header.className='yard-event';
     marker.className='yard-marker';
     header.hidden=marker.hidden=true;
-    document.body.append(header,marker);
+    const heistClock=document.createElement('span');
+    const progress=document.createTextNode(''), statusText=document.createTextNode('');
+    const glow=document.createElement('div');
+    glow.className='heist-glow';
+    document.body.append(header,glow,marker);
     const foil = surface('gold');
     const gold = new T.MeshStandardMaterial({
         map:foil, bumpMap:foil, bumpScale:.008, metalness:.76, roughness:.34,
@@ -98,12 +104,12 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     const lamp=new T.PointLight(0xffbd76,.55,2.6);
     lamp.position.y=.92;hole.add(lamp);
     hole.visible=false;scene.add(hole);
-    let goldRat,seconds,nextGold,untilHole,age,runner,cellar,origin,view,inside,exitReady;
+    let goldRat,seconds,nextGold,scheduleHole,age,runner,origin,view,exitReady;
     const riseTime=.86;
     const steadyView=new T.Quaternion();
     const exitFocus=new T.Vector3();
     const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-    let groundY, launching=false, sinking=0;
+    let groundY, launching=false, sinking=0, exitSink=false;
     function setRise(rise){
         hole.position.y=groundY-.74*(1-rise);
         lamp.intensity=.55*rise;
@@ -124,12 +130,13 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         return origin;
     }
     function renderYard(renderer){
-        if(!hole.visible || age>=riseTime || reducedMotion.matches) return renderer.render(scene,camera);
+        const tremor=sinking>0?riseTime-sinking:age;
+        if(!hole.visible || tremor>=riseTime || reducedMotion.matches) return renderer.render(scene,camera);
         // Keep aiming, camera smoothing and screen-space HUD independent of the tremor.
-        const strength=.009*(1-age/riseTime);
+        const strength=.009*(1-tremor/riseTime);
         steadyView.copy(camera.quaternion);
-        camera.rotateX(strength*Math.sin(age*71));
-        camera.rotateY(strength*.65*Math.sin(age*49));
+        camera.rotateX(strength*Math.sin(tremor*71));
+        camera.rotateY(strength*.65*Math.sin(tremor*49));
         renderer.render(scene,camera);
         camera.quaternion.copy(steadyView);
         camera.updateMatrixWorld();
@@ -147,6 +154,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             const a=yaw+(Math.random()-.5)*Math.min(6.28,1+i*.13);
             const r=min+Math.random()*6;
             const pos={x:cat.x-r*Math.sin(a),z:cat.z-r*Math.cos(a)};
+            if(hole.visible && distance(hole.position,pos)<2.5)continue;
+            if(goldRat && distance(goldRat.ratContainer.position,pos)<2.5)continue;
             if(clearGardenSpot(pos,environment,1.25)&&props.every(p=>distance(p,pos)>1.7))return pos;
         }
     }
@@ -172,6 +181,18 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         powerups.goldenCatch();
         say(t('cellar.goldBuff'),3.5);
     }
+    function spawnHole(){
+        const pos=spot(garden.props);
+        if(!pos)return false;
+        openHole(pos);
+        return true;
+    }
+    function sinkHole(afterExit){
+        exitSink=afterExit;
+        sinking=riseTime;
+        player.catVfx.spawnYardSmoke(hole.position,true);
+        if(!afterExit)say(t('cellar.vanished'+Math.floor(Math.random()*3)),3.5);
+    }
     function openHole(pos){
         hole.visible=true;
         hole.position.set(pos.x,0,pos.z);
@@ -182,7 +203,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         lamp.intensity=0;
         opening.visible=false;
         age=0;
-        const rat=rats.find(canTurnGold);
+        const rat=rats.find(r=>!r.golden && canTurnGold(r));
         if(!rat)return;
         runner??=clone(rat.ratModel);
         runner.rotation.set(0,0,0);
@@ -192,8 +213,11 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     }
     function leave(win=false,announce=true){
         if(!player.underground)return;
+        stopShot();
         player.underground=false;
-        document.body.classList.remove('in-cellar');
+        document.body.classList.remove('in-cellar','in-heist');
+        if(heistActive){director.clear();gameSfx.stopAllSnores();}
+        heistActive=false;
         scene.add(player.container);
         Object.assign(look,view);
         cat.copy(announce ? hole.position : origin);
@@ -211,39 +235,70 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         applyTerrainPose(player.container,player.headingYaw);
         player.stunImmunityLeft=Math.max(player.stunImmunityLeft,1.5);
         hole.visible=announce;header.hidden=marker.hidden=true;
-        untilHole=win?125:55;
-        if(win)nextGold=1.5;
-        if(announce)say(win?t('cellar.shiny'):t('cellar.backYard'),3);
+        if(announce)say(win?t('cellar.heistExit'):t('cellar.backYard'),3);
+    }
+    const subtitle=document.createElement('div');
+    subtitle.className='heist-subtitle';
+    subtitle.setAttribute('role','status');
+    document.body.append(subtitle);
+    let shot=null;
+    function stopShot(){
+        if(!shot)return;
+        player.container.visible=true;
+        player.container.rotation.x=0;
+        subtitle.textContent='';
+        document.body.classList.remove('heist-film');
+        shot=null;
+    }
+    function beginShot(trip){
+        shot={trip,time:0,start:cat.clone(),yaw:look.yaw,pitch:look.pitch};
+        header.hidden=marker.hidden=true;
+        exitReady=false;
+        if(!trip){
+            document.body.classList.add('heist-film');
+            subtitle.textContent=t('heist.dilemma');
+        }
+    }
+    let warehouse,director,heistActive=false,introPending=false;
+    function startHeist(level){
+        const rat=rats.find(r=>r.ratModel);
+        if(!rat && !warehouse)return false;
+        warehouse??=createHeistRoom();
+        origin=cat.clone();view={...look};
+        heistActive=introPending=true;
+        warehouse.reset(level);
+        director??=heistDirector(warehouse,player,camera,subtitle);
+        header.hidden=marker.hidden=true;
+        player.underground=true;
+        document.body.classList.add('in-cellar','in-heist');
+        warehouse.scene.add(player.container);
+        look.yaw=0;look.pitch=.67;
+        cat.set(0,0,6.55);exitReady=false;
+        player.headingYaw=Math.PI;
+        say('',0);
+        pounce.hidePrompt();treeClimb.hidePrompt();
+        gameSfx.stopChaseBark();gameSfx.stopAllSnores();
+        return true;
     }
     function reset(){
         safe=false;
         if(launching)player.endPounce();
         launching=false;sinking=0;
         leave(false,false);clearGold();header.hidden=marker.hidden=true;
-        hole.visible=false;nextGold=30+Math.random()*20;untilHole=12;
+        hole.visible=false;nextGold=30+Math.random()*20;scheduleHole=burrowSchedule();
     }
     function enter(){
         if(player.underground){
-            if(exitReady)leave(inside.done);
+            if(heistActive && director.active){director.finishIntro();return true;}
+            if(shot)return true;
+            const item=warehouse.game.action;
+            const trip=warehouse.game.use(cat);
+            if(trip){gameSfx.heistSound('vent');beginShot(trip);}
+            else if(item?.used)warehouse.breakBottle(item);
             return true;
         }
         if(!available() || distance(cat,hole.position)>1.8)return false;
-        const rat=rats.find(r=>r.ratModel && !r.isPinned && !r.isConsumed);
-        if(!rat)return false;
-        cellar??=createCellar(rat.ratModel);
-        cellar.reset();
-        origin=cat.clone();view={...look};
-        header.hidden=true;
-        player.underground=true;
-        document.body.classList.add('in-cellar');
-        cellar.scene.add(player.container);
-        look.yaw=0;look.pitch=.67;
-        cat.set(0,0,5.8);exitReady=false;
-        say('',0);
-        pounce.hidePrompt();treeClimb.hidePrompt();
-        gameSfx.stopChaseBark();gameSfx.stopAllSnores();
-        marker.hidden=true;
-        return true;
+        return startHeist(1);
     }
     let safe=false;
     reset();
@@ -252,27 +307,94 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         const label=treeClimb.promptKeyLabel();
         return label==='UP' && document.body.classList.contains('touch-ui') ? t('touch.use') : label;
     }
-    function cellarFrame(dt,renderer){
-        if(dt){
-            player.update(dt,[],look.yaw,[],[],[]);
-            cat.y=0;
-            if(cat.length()>8.25)cat.setLength(8.25);
-            player.container.rotation.set(0,player.headingYaw,0);
-            inside=cellar.update(dt,cat,player.sneakHeld||player.touchSneak||player.padSneak);
-            exitReady=inside.atExit;
-            const goal=inside.done?t('cellar.findRing',{arrow:direction({x:0,z:7.6})}):inside.objective;
-            header.hidden=false;
-            header.textContent=inside.room+'   ·   '+goal+'   ·   '+inside.seconds+'s';
-            marker.hidden=false;
-            marker.textContent=inside.hit?t('cellar.spotted'):exitReady?useLabel()+'  '+t('cellar.leaveLadder'):
-                inside.warning+'   ·   '+t('cellar.alarms',{n:inside.alarm});
-            if(inside.seconds<=0||inside.alarm>=3){leave();return;}
+    function travelVent({trip,time,start}){
+        const {from,to}=trip;
+        const enter=T.MathUtils.smoothstep(time,0,.31);
+        const travel=T.MathUtils.smoothstep(time,.46,1.25);
+        const depth=T.MathUtils.smoothstep(time,.19,.46)*(1-T.MathUtils.smoothstep(time,1.25,1.58));
+        cat.set(T.MathUtils.lerp(start.x,from.x,enter)+(to.x-from.x)*travel,-.93*depth,
+            T.MathUtils.lerp(start.z,from.z,enter)+(to.z-from.z)*travel);
+        player.container.visible=depth<.99;
+        player.container.rotation.x=.48*Math.sin(depth*Math.PI)*(time<.85?1:-1);
+        if(time>=1.75){
+            warehouse.game.finishVent(cat,to);
+            warehouse.animateShot(0,cat,null,0);
+            stopShot();
         }
-        const pitch=T.MathUtils.clamp(look.pitch+.32,.87,1.3);
-        camera.position.set(cat.x+Math.sin(look.yaw)*9*Math.cos(pitch),9*Math.sin(pitch),cat.z+Math.cos(look.yaw)*9*Math.cos(pitch));
-        camera.lookAt(cat.x,.45,cat.z);
-        cellar.cutaway(cat,look.yaw);
-        renderer.render(cellar.scene,camera);
+    }
+    function heistFrame(dt,renderer){
+        if(!heistActive)return;
+        const {game}=warehouse;
+        if(!dt || shot || director.active)gameSfx.stopAllSnores();
+        if(dt && introPending){director.intro();introPending=false;}
+        if(!introPending && director.frame(dt,renderer,onHeistEnd))return;
+        if(dt && !shot){
+            const alarms=game.alarm,bank=game.bank;
+            const oldX=cat.x,oldZ=cat.z;
+            player.update(dt,[],look.yaw,[],[],[]);
+            if(game.carry){
+                cat.x=oldX+(cat.x-oldX)*.77;
+                cat.z=oldZ+(cat.z-oldZ)*.77;
+            }
+            cat.y=0;player.container.rotation.set(0,player.headingYaw,0);
+            const {result,cue,destination,reveal}=warehouse.update(dt,cat,player,useLabel());
+            if(result || reveal || game.alarm>alarms)gameSfx.stopAllSnores();
+            else gameSfx.syncSnores(warehouse.guards,player,null,look.yaw);
+            if(bank===0 && game.bank===1)game.firstDelivery=noteDelivery();
+            exitReady=!!game.action;
+            header.hidden=marker.hidden=false;
+            const label=t(game.lockdown?'heist.lockdown':'heist.title');
+            if(heistClock.parentNode!==header)header.replaceChildren(progress,heistClock,statusText);
+            progress.data=label+'   '+Math.min(3,game.bank)+'/3   ·   ';
+            const seconds=Math.ceil(game.time);
+            heistClock.textContent=seconds+'s';
+            heistClock.classList.toggle('heist-urgent',seconds>0 && seconds<=10 && !result);
+            statusText.data='   ·   '+t('heist.alarms')+' '+game.alarm+'/'+game.strikes+'    '+direction(destination)+' '+Math.round(distance(cat,destination))+' m';
+            marker.textContent=cue;
+            if(game.alarm>alarms){
+                breakHeistStreak();
+                header.hidden=marker.hidden=true;
+                exitReady=false;
+                director.escape(result);
+                director.frame(0,renderer,onHeistEnd);
+                return;
+            }
+            if(reveal)beginShot(null);
+            if(result){
+                onHeistEnd(result,game);
+                return;
+            }
+        }
+        if(shot){
+            if(dt)shot.time+=dt;
+            look.yaw=shot.yaw;look.pitch=shot.pitch;
+            if(shot.trip)travelVent(shot);
+            else if(shot.time>=4.6)stopShot();
+        }
+        const pitch=T.MathUtils.clamp(look.pitch+.44,1.0,1.38);
+        const margin=Math.min(1,camera.aspect);
+        const x=T.MathUtils.clamp(cat.x,-9+3.4*margin,9-3.4*margin);
+        const z=T.MathUtils.clamp(cat.z,-8+2.9*margin,8-3.4*margin);
+        camera.position.set(x+Math.sin(look.yaw)*12*Math.cos(pitch),12*Math.sin(pitch),
+            z+Math.cos(look.yaw)*12*Math.cos(pitch));
+        const target=new T.Vector3(x,.3,z);
+        if(shot){
+            const {trip,time}=shot;
+            if(trip){
+                const open=T.MathUtils.smoothstep(time,0,.18)*(1-T.MathUtils.smoothstep(time,1.52,1.75));
+                warehouse.animateShot(dt,cat,time<.85?trip.from:trip.to,open);
+                const pan=T.MathUtils.smoothstep(time,0,.56)*(1-T.MathUtils.smoothstep(time,1.13,1.75));
+                camera.position.y+=pan*2.35;
+                target.lerp(new T.Vector3(cat.x,0,cat.z),pan*.6);
+            }else{
+                warehouse.animateShot(dt,cat,null,0);
+                const zoom=T.MathUtils.smoothstep(time,0,1.35)*(1-T.MathUtils.smoothstep(time,3.42,4.6));
+                camera.position.lerp(new T.Vector3(.94-.35*time,1.77,-4.32),zoom);
+                target.lerp(new T.Vector3(0,.21,-6.4),zoom);
+            }
+        }
+        camera.lookAt(target);
+        renderer.render(warehouse.scene,camera);
     }
     function direction(pos){
         const angle=Math.atan2(cat.x-pos.x,cat.z-pos.z)-look.yaw;
@@ -280,20 +402,19 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     }
     function update(dt,zen,allowed,props){
         safe=allowed;
+        if(zen)scheduleHole(dt,allowed && !hole.visible && !launching && !sinking,spawnHole);
         header.hidden=marker.hidden=true;
         if(launching){
             if(player.leapActive)return;
             launching=false;
             player.endPounce();
             player.catVfx.spawnLandingSmoke(cat);
-            player.catVfx.spawnYardSmoke(hole.position,true);
-            sinking=riseTime;
+            sinkHole(true);
         }
         if(sinking>0){
             sinking=Math.max(0,sinking-dt);
             setRise(T.MathUtils.smoothstep(sinking,0,riseTime));
             if(!sinking)hole.visible=false;
-            return;
         }
         if(goldRat && (!rats.includes(goldRat)||goldRat.isAbducted)){
             clearGold();nextGold=55;
@@ -307,7 +428,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             }
             gold.emissiveIntensity=.18+.04*Math.sin(seconds*4);
         }
-        if(hole.visible && (allowed || age<2.1)){
+        if(hole.visible && !sinking && (allowed || age<2.1)){
             age+=dt;
             const rise=T.MathUtils.smoothstep(age,0,riseTime);
             setRise(rise);
@@ -329,32 +450,28 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
                 nextGold=100+Math.random()*50;
             }
         } else {
-            if(zen && !hole.visible && pounce.catches>=2 && (untilHole-=dt)<=0){
-                const pos=spot(props);
-                if(pos)openHole(pos);else untilHole=3;
-            }
-            if(hole.visible && age>60){hole.visible=false;untilHole=90;}
-            if((nextGold-=dt)<=0 && (!hole.visible||age>25)){
-                if(summon(props))hole.visible=false;
-                else nextGold=4;
-            }
+            if((nextGold-=dt)<=0 && !summon(props))nextGold=4;
         }
-        const target=goldRat?.ratContainer ?? (hole.visible?hole:null);
-        if(!target)return;
-        const dist=distance(cat,target.position);
-        const arrow=direction(target.position);
+        if(hole.visible && !sinking && age>=60)sinkHole(false);
+        const showHole=hole.visible && !sinking;
+        if(!goldRat && !showHole)return;
+        const lines=[];
+        const track=(label,pos)=>lines.push(label+'   '+direction(pos)+'  '+Math.ceil(distance(cat,pos))+' m');
+        if(goldRat)track(t('cellar.golden',{s:Math.ceil(seconds)}),goldRat.ratContainer.position);
+        if(showHole)track(t('cellar.underground'),hole.position);
         header.hidden=false;
-        header.textContent=(goldRat?t('cellar.golden',{s:Math.ceil(seconds)}):t('cellar.underground'))+'   '+arrow+'  '+Math.ceil(dist)+' m';
-        if(available() && dist<1.8){
+        header.textContent=lines.join('\n');
+        if(available() && distance(cat,hole.position)<1.8){
             marker.hidden=false;marker.textContent=useLabel()+'  '+t('cellar.enter');
         }
     }
-    return {reset,update,caught,enter,cellarFrame,renderYard,
+    return {reset,update,caught,enter,startHeist,leave,cellarFrame:heistFrame,renderYard,
         get cameraFocus(){
-            if(!launching && !sinking)return cat;
+            if(!launching && !(sinking && exitSink))return cat;
             const blend=launching ? 1 : T.MathUtils.smoothstep(sinking,0,.65);
             return exitFocus.set(hole.position.x,groundY,hole.position.z).lerp(cat,1-.48*blend);
         },
+        get caveChase(){return heistActive && warehouse.game.lockdown;},
         get burrowPosition(){return hole.visible ? hole.position : null;},
         get near(){return player.underground?exitReady:available()&&distance(cat,hole.position)<1.8;}};
 }

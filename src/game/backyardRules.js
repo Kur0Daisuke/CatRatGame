@@ -11,3 +11,16 @@ export function canTurnGold(rat) {
     return rat.kind === 'dumb' && !!rat.ratModel && !rat.isConsumed && !rat.isPinned &&
         !rat.isAbducted && !rat.ritualRole && !rat.wizardHold && !rat.isEscorting && !rat.isBeingEscorted;
 }
+
+const BURROW_INTERVAL = 5 * 60;
+
+// Track outdoor Zen time separately from the lifetime of an open entrance.
+export function burrowSchedule() {
+    let elapsed = 0, due = BURROW_INTERVAL, retry = 0;
+    return (dt, ready, spawn) => {
+        elapsed += dt;
+        if (!ready || elapsed < due || elapsed < retry) return;
+        if (spawn()) due = (Math.floor(elapsed / BURROW_INTERVAL) + 1) * BURROW_INTERVAL;
+        else retry = elapsed + 3;
+    };
+}
