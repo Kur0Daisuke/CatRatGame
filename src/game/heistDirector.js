@@ -11,9 +11,6 @@ export function heistDirector(room,player,camera,subtitle){
     const fx=new CatVfx(scene);
     const cat=player.container;
     let introSpeaker=null;
-    const help=document.createElement('aside');
-    help.className='heist-help';help.hidden=true;
-    document.body.append(help);
     const skip=document.createElement('button');
     skip.className='heist-skip';skip.hidden=true;
     document.body.append(skip);
@@ -31,21 +28,17 @@ export function heistDirector(room,player,camera,subtitle){
         mode='';result=null;
         document.body.classList.remove('heist-film');
         subtitle.textContent='';
-        skip.hidden=help.hidden=true;
+        skip.hidden=true;
         fx.update(2);
     }
     function finishIntro(){
         if(mode!=='intro')return;
         clear();
-        help.hidden=false;
     }
     skip.onclick=finishIntro;
     function intro(){
         clear();
         mode='intro';time=0;landed=false;introSpeaker=null;
-        help.style.opacity='1';
-        help.innerHTML='<b>'+t('heist.how')+'</b><span>'+t('heist.guide')+'</span>'+
-            ['dumb','scout','pouncer'].map(kind=>'<p><strong>'+t('heist.'+kind)+'</strong> '+t('heist.'+kind+'Tip')+'</p>').join('');
         skip.textContent=t('heist.skip');
         skip.hidden=false;
         cat.visible=false;
@@ -53,17 +46,12 @@ export function heistDirector(room,player,camera,subtitle){
     }
     function escape(outcome){
         landed=false;result=outcome;time=0;mode='escape';
-        help.hidden=true;
         from.copy(cat.position);
         fx.spawnYardSmoke(from);
         gameSfx.heistSound('whistle');
     }
     function frame(dt,renderer,done){
         if(!mode){
-            if(!help.hidden){
-                help.hidden=game.elapsed>=12;
-                if(game.elapsed>11)help.style.opacity=String(Math.max(0,12-game.elapsed));
-            }
             return false;
         }
         time+=dt;

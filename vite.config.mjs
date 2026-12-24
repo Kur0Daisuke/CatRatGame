@@ -12,6 +12,7 @@ for (const dir of ['', 'models/']) {
     }
 }
 import { defineConfig } from 'vite';
+import { compactAssets, COMPACT_VERSION } from './scripts/compact-assets.mjs';
 import netlify from '@netlify/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -23,8 +24,11 @@ dns.setDefaultResultOrder('ipv4first');
  *  If that fails (offline, firewall, expired login), use: npm run dev:local  */
 const useNetlifyPlugin = process.env.SKIP_NETLIFY !== '1';
 
-export default defineConfig({
-    define: { __MODEL_VERSIONS__: JSON.stringify(modelVersions) },
+export default defineConfig(({ command }) => ({
+    // A build also shrinks the textures inside the models, so mark those copies as new.
+    define: { __MODEL_VERSIONS__: JSON.stringify(command === 'build'
+        ? Object.fromEntries(Object.entries(modelVersions).map(([url, hash]) => [url, hash + COMPACT_VERSION]))
+        : modelVersions) },
     server: {
         host: '127.0.0.1',
         port: 5173
@@ -33,6 +37,7 @@ export default defineConfig({
         host: '127.0.0.1'
     },
     plugins: [
+        compactAssets(),
         ...(useNetlifyPlugin
             ? [
                   netlify({
@@ -88,4 +93,4 @@ export default defineConfig({
             }
         })
     ]
-});
+}));

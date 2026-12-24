@@ -310,6 +310,10 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
                 return;
             }
             state = getState();
+            // The arena has its own four buttons: run, dodge, pounce and swipe.
+            root.classList.toggle('is-fight', Boolean(state.fight));
+            sneakBtn.hidden = Boolean(state.fight);
+            if (state.fight && sneakPointer !== null) { sneakPointer = null; setSneakHeld(false); }
             const confused = player.confuseTimer > 0;
             if (stickActive && wasConfused && !confused && state.showStick) {
                 player.setTouchMove(stickVector.x, stickVector.z);

@@ -5,6 +5,7 @@ import {catStride} from './catStride.js';
 import {noteFightEvent} from '../systems/achievements.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {matchesBind} from '../core/keybinds.js';
+import {aimAssistAmount} from '../core/aimAssist.js';
 import {createFightHud} from '../ui/fightHud.js';
 import {DUEL_SETS,FILM_SETS,fightChatter,shuffled} from './fightChatter.js';
 import '../styles/minigames.css';
@@ -57,6 +58,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
     function stop() {
         if (!active) return;
         active = false; mode = '';
+        player.runLocked = false;
         endWalk();
         document.body.classList.remove('in-fight','heist-film');
         player.container.visible = true;
@@ -339,7 +341,10 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         if (!busy && game.phase !== 'lost') {
             old.copy(cat);
             const yaw = player.headingYaw;
+            player.runLocked = game.winded;
             player.update(dt,[],look.yaw,[],[],[],[]);
+            if (player.isRunning && player.isMoving) game.sprint(dt);
+            player.headingYaw += game.steer(cat,old);
             game.glide(dt,cat,old);
             if (player.isMoving) game.yaw = player.headingYaw;
             else {
@@ -357,7 +362,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
     }
     function poseCat() {
         const act = game.act, u = act ? Math.min(1,act.t/act.len) : 0;
-        const hop = act ? Math.sin(Math.PI*u)*{dodge:.42,pounce:.75,knock:.3}[act.type] : 0;
+        const hop = act ? Math.sin(Math.PI*u)*{dodge:.42,pounce:act.low ? .2 : .75,knock:.3}[act.type] : 0;
         cat.y = hop;
         let tilt = 0;
         if (act?.type === 'dodge') tilt = .3*Math.cos(Math.PI*u);
@@ -368,6 +373,18 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         player.container.rotation.set(tilt,game.yaw,game.phase === 'lost' ? Math.min(1,game.phaseTime*3)*1.45 : 0,'YXZ');
         // Blink while protected after a hit.
         player.container.visible = !(game.safe > .1 && game.hits && !act && game.phase === 'fight' && !game.counter && Math.floor(game.safe*13)%2);
+    }
+    /** Turn the camera toward the opponent unless the player is looking around. */
+    function assistLook(dt) {
+        const foe = game.assist && game.phase === 'fight' && game.nearest(cat,99);
+        if (!foe || performance.now()-(look.touched ?? 0) < 700) return;
+        const away = Math.hypot(foe.x-cat.x,foe.z-cat.z);
+        const off = Math.atan2(cat.x-foe.x,cat.z-foe.z)-look.yaw, turn = Math.atan2(Math.sin(off),Math.cos(off));
+        // Leave a loose band in the middle, and ease off up close, so the view does not swim.
+        const extra = Math.abs(turn)-.3;
+        if (extra <= 0) return;
+        const speed = Math.min(1.9,extra*2.2)*smoothstep(away,.5,1.6)*game.assist;
+        look.yaw += Math.sign(turn)*Math.min(extra,speed*dt);
     }
     function follow(dt) {
         // Frame the newcomer too while it shows off before the bell.
@@ -396,13 +413,15 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         if (!room.loaded) { room.draw(dt,cat); follow(dt); return; } // Hold the bell until the fighters arrive.
         time += dt;
         const step = Math.min(game.scale(dt),.05);
+        game.assist = aimAssistAmount();
+        assistLook(dt);
         moveCat(step);
         for (const event of game.drain()) { room.react(event); sounds(event); hud.event(event,game); chatter.event(event,game); game.earned.push(...noteFightEvent(event,game)); }
         chatter.update(step,game);
         poseCat();
         room.draw(game.freeze > 0 ? 0 : dt*(game.slow > 0 ? .3 : 1),cat);
         follow(dt);
-        hud.update(dt,game,!!game.pounceTarget(cat),camera);
+        hud.update(dt,game,!!game.pounceTarget(cat),camera,!!game.counterTarget(cat));
         if (game.phase === 'cleared' && game.phaseTime > 2.3) {
             if (game.beatChampion) {
                 // Leave the old champion flat on his back behind the winner.

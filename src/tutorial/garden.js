@@ -83,7 +83,7 @@ export function makeGarden(environment, rats, dog, player, terrain) {
         const group=new T.Group();
         scene.add(group);group.position.set(x,ground(x,z),z);
         anchored.push(group);
-        const shrubModel=environment.bushes[0]?.mesh;
+        const shrubModel=environment.bushModel;
         if(shrubModel){
             const leaves=shrubModel.clone();
             leaves.position.set(0,0,0);

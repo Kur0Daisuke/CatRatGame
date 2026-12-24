@@ -2,6 +2,7 @@ import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {textured,surface} from '../systems/surfaces.js';
 import {cheeseWheel} from './cheese.js';
+import {barrel,crate,dice,gate,ladder,litter,rack,sacks,storeMaterials,vaultWall,vent,walkway,wall,wallLamp} from './heistProps.js';
 import {makeSleepZs,tickSleepZs} from './ratSleep.js';
 import {Heist,guardKind} from './heist.js';
 import {ratTemplate} from './rat.js';
@@ -14,17 +15,14 @@ import {ratChatColors,paintSpeechTexture,rememberSpeechTexture,speechCacheKey} f
 export function createHeistRoom(){
     const game=new Heist(),scene=new T.Scene();
     scene.background=new T.Color(0x1b120f);
-    const cube=new T.BoxGeometry(),wood=textured('wood',0xc79260),oak=textured('wood',0x73513b);
-    const metal=new T.MeshStandardMaterial({color:0x504b44,roughness:.5,metalness:.35});
-    const brass=new T.MeshStandardMaterial({color:0xc9974c});
+    scene.fog=new T.Fog(0x120b08,15,27);
+    const materials=storeMaterials();
+    const wood=textured('wood',0xc79260),oak=textured('wood',0x73513b);
+    const brass=new T.MeshStandardMaterial({color:0xc9974c,roughness:.4});
     const amber=new T.MeshBasicMaterial({color:0xffcf61});
     const teal=new T.MeshBasicMaterial({color:0x78fff4});
-    const earth=textured('ground',0xdcc2a2),stone=textured('wall',0xbca391);
     function mesh(parent,geo,mat,x,y,z){
         const obj=new T.Mesh(geo,mat);parent.add(obj);obj.position.set(x,y,z);return obj;
-    }
-    function box(parent,mat,x,y,z,w,h,d){
-        const obj=mesh(parent,cube,mat,x,y,z);obj.scale.set(w,h,d);return obj;
     }
     function band(x,z,r,mat){
         const obj=mesh(scene,new T.RingGeometry(r-.055,r,48),mat,x,.054,z);
@@ -34,57 +32,90 @@ export function createHeistRoom(){
         const bulb=new T.PointLight(color,power,8,1.75);
         bulb.position.set(x,2.35,z);scene.add(bulb);return bulb;
     }
-    const ambient=new T.HemisphereLight(0xffe6c5,0x95725a,1.32);
+    // Low warm fill, with one overhead lamp casting the shadows.
+    const ambient=new T.HemisphereLight(0xb9b2bd,0x3b3336,.86);
     scene.add(ambient);
-    const key=new T.DirectionalLight(0xffebcb,1.15);key.position.set(-5,9,4);scene.add(key);
-    const floor=new T.PlaneGeometry(19,17);
-    const uv=floor.attributes.uv;
-    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*7,uv.getY(i)*6);
-    mesh(scene,floor,earth,0,0,0).rotation.x=-Math.PI/2;
-    for(let i=-14;i<=14;i++){
-        box(scene,i%3?wood:oak,i*.62,.012,0,.59,.024,1.5);
-        if(i && Math.abs(i)<13)box(scene,i%4?wood:oak,0,.013,i*.62,1.66,.026,.59);
-    }
-    const fixtures=layout(()=>.99).map(b=>{
-        const obj=new T.Group();scene.add(obj);obj.position.set(b.x,0,b.z);
-        const w=b.hx*2,d=b.hz*2;
-        if(b.type==='wall'){
-            box(obj,stone,0,.88,0,w,1.76,d);
-            box(obj,oak,0,1.77,0,w+.08,.1,d+.08);
-            for(let j=-8;j<=8;j+=2)box(obj,wood,w>d?j:0,.96,w>d?0:j,.46,1.94,.46);
-        }else if(b.type==='crate'){
-            box(obj,wood,0,.465,0,.92,.93,.92);
-            for(const s of [-1,1]){
-                box(obj,oak,s*.395,.48,0,.1,.97,.98);
-                box(obj,oak,0,.48,s*.395,.98,.97,.1);
-            }
-            box(obj,oak,0,.957,0,1.16,.05,.105).rotation.y=.78;
-        }else if(b.type==='shelf'){
-            box(obj,oak,0,.64,0,w,1.28,d);
-            for(const h of [.12,.71,1.36])box(obj,wood,0,h,0,w+.1,.09,d+.1);
-            for(const s of [-1,1])box(obj,brass,0,1.42,s*(d*.5-.09),w,.045,.08);
-            if(w>.7 && d>2)for(let i=-1;i<=1;i++){
-                box(obj,oak,0,1.62,i*.98,.59,.4,.72);
-                box(obj,brass,0,1.835,i*.98,.59,.035,.09);
-            }
-        }else{
-            for(let i=-4;i<=4;i++)box(obj,metal,w*i/9,.72,0,.082,1.44,d);
-            for(const y of [.25,1.32])box(obj,brass,0,y,0,w,.105,d+.04);
+    const key=new T.DirectionalLight(0xe6d3c4,.82);key.position.set(-4.5,11,3.5);
+    key.castShadow=true;
+    const fine=!window.matchMedia('(pointer: coarse)').matches;
+    key.shadow.mapSize.setScalar(fine?2048:1024);
+    key.shadow.bias=-.0006;key.shadow.normalBias=.025;key.shadow.radius=3;
+    Object.assign(key.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:2,far:22});
+    scene.add(key);
+    const floor=new T.PlaneGeometry(19,17,38,34).rotateX(-Math.PI/2);
+    {
+        // Flagstones, dirtier toward the walls.
+        const {position,uv}=floor.attributes,tone=new Float32Array(position.count*3),random=dice(5);
+        for(let i=0;i<position.count;i++){
+            const x=position.getX(i),z=position.getZ(i);
+            uv.setXY(i,x*.36,z*.36);
+            const edge=Math.min(9.1-Math.abs(x),8.1-Math.abs(z));
+            tone.fill((.5+.5*T.MathUtils.smoothstep(edge,-.1,1.7))*random(.88,1.06),i*3,i*3+3);
         }
+        floor.setAttribute('color',new T.BufferAttribute(tone,3));
+        mesh(scene,floor,materials.floor,0,0,0).receiveShadow=true;
+    }
+    scene.add(walkway(),litter());
+    // Packed earth above the room, so it reads as dug out of the ground.
+    const soil=textured('ground',0x5c4638,.06);
+    for(const [x,z,w,d] of [[0,-12.4,34,8],[0,12.4,34,8],[-13.4,0,8,17],[13.4,0,8,17]]){
+        const bank=new T.PlaneGeometry(w,d,16,8),{position,uv}=bank.attributes,random=dice(x*3+z*7+90);
+        for(let i=0;i<position.count;i++){
+            uv.setXY(i,(position.getX(i)+x)*.3,(position.getY(i)+z)*.3);
+            position.setZ(i,random(-.05,.16));
+        }
+        bank.computeVertexNormals();
+        mesh(scene,bank,soil,x,1.72,z).rotation.x=-Math.PI/2;
+    }
+    // Soft dirt line where each thing meets the floor.
+    const smudge=document.createElement('canvas');smudge.width=smudge.height=64;
+    {
+        const ctx=smudge.getContext('2d');
+        ctx.filter='blur(6px)';ctx.fillStyle='#160b05';ctx.fillRect(11,11,42,42);
+    }
+    const contact=new T.MeshBasicMaterial({map:new T.CanvasTexture(smudge),transparent:true,opacity:.75,depthWrite:false});
+    let crates=0;
+    const fixtures=layout(()=>.99).map((b,i)=>{
+        const w=b.hx*2,d=b.hz*2,thin=Math.min(w,d)<.5;
+        let obj;
+        if(b.type==='wall')obj=wall(w,d,i+1);
+        else if(b.type==='shelf')obj=thin?vaultWall(w,d,i+1):rack(w,d,i+1);
+        else if(b.type==='crate'){
+            const kind=crates++%7;
+            obj=kind===2||kind===5?barrel(i):kind===4?sacks(i):crate(i,kind===6);
+            obj.rotation.y=kind%2?Math.PI/2:0;
+        }else obj=gate(w,d,b.type==='shutter');
+        if(b.type!=='wall' && b.type!=='shutter'){
+            const shade=mesh(obj,new T.PlaneGeometry(w*1.52+.1,d*1.52+.1),contact,0,.009,0);
+            shade.rotation.x=-Math.PI/2;
+        }
+        scene.add(obj);obj.position.set(b.x,0,b.z);
         return obj;
     });
     const echo=band(0,0,1,new T.MeshBasicMaterial({color:0xffdc94,transparent:true,depthWrite:false}));
     const lamps=[];
-    for(const x of [-8.55,8.55])for(const z of [-6,0,6]){
+    for(const x of [-8.55,8.55])for(const z of [-5,3]){
         const glass=amber.clone();
-        lamps.push({light:lit(x,z,0xffb04b,10),glass});
-        box(scene,metal,x,1.32,z,.32,.8,.36);
-        box(scene,glass,x-Math.sign(x)*.14,1.32,z,.21,.52,.27);
+        lamps.push({light:lit(x*.94,z,0xff9a3c,15),glass});
+        const lamp=wallLamp(glass);
+        lamp.position.set(x-Math.sign(x)*.02,1.14,z);lamp.rotation.y=x>0?Math.PI:0;lamp.scale.setScalar(1.25);
+        scene.add(lamp);
     }
-    lit(0,entry.z,0x6fe9ec,9);lit(0,-6.6,0xffac22,11);
+    lit(0,entry.z,0x6fe9ec,8);lit(0,-6.6,0xffac22,9);
+    // Faint light around the cat, so a dark coat never melts into the floor.
+    const near=lit(0,entry.z,0xffdcb8,4);near.distance=3.4;near.position.y=1.7;
     band(0,entry.z,1.16,teal);
-    for(const x of [-.52,.52])box(scene,wood,x,.96,7.78,.13,1.92,.16);
-    for(let j=0;j<6;j++)box(scene,wood,0,.2+j*.31,7.78,1.08,.093,.14);
+    // A pool of cool light under the hatch marks the way out.
+    const pool=document.createElement('canvas');pool.width=pool.height=128;
+    {
+        const ctx=pool.getContext('2d'),fade=ctx.createRadialGradient(64,64,6,64,64,64);
+        fade.addColorStop(0,'#9ffff6b0');fade.addColorStop(.7,'#5fe9e052');fade.addColorStop(1,'#5fe9e000');
+        ctx.fillStyle=fade;ctx.fillRect(0,0,128,128);
+    }
+    const glow=mesh(scene,new T.PlaneGeometry(2.5,2.5),new T.MeshBasicMaterial({map:new T.CanvasTexture(pool),
+        transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending}),0,.066,entry.z);
+    glow.rotation.x=-Math.PI/2;
+    const steps=ladder();steps.position.set(0,0,7.72);scene.add(steps);
     const wheel=cheeseWheel();
     const wheels=Array.from({length:4},(_,i)=>{
         const obj=wheel.clone();scene.add(obj);
@@ -113,7 +144,9 @@ export function createHeistRoom(){
     for(const y of [.155,.282])mesh(prototype,new T.CylinderGeometry(.141,.141,.009,28,1,true),brass,0,y,0);
     mesh(prototype,new T.CylinderGeometry(.044,.044,.012,16),oak,0,.22,.14).rotation.x=Math.PI/2;
     const bottles=Array.from({length:5},()=>{
-        const obj=prototype.clone();scene.add(obj);return obj;
+        const obj=prototype.clone();scene.add(obj);
+        obj.traverse(part=>{part.castShadow=part.isMesh;});
+        return obj;
     });
     // Each broken bottle reuses its own small set of green glass fragments.
     const chipGeo=new T.TetrahedronGeometry(1);
@@ -128,10 +161,9 @@ export function createHeistRoom(){
     }
     const vents=[-1,1].map(()=>{
         const v=new T.Group();scene.add(v);
-        box(v,new T.MeshBasicMaterial({color:0x100e0c}),0,.026,0,1.15,.05,1.2);
-        const lid=new T.Group();lid.position.set(0,.06,-.58);v.add(lid);
-        for(const x of [-.54,.54])box(lid,metal,x,.02,.58,.08,.07,1.21);
-        for(let i=-3;i<=3;i++)box(lid,brass,0,.02,.58+i*.17,1,.055,.055);
+        mesh(v,new T.BoxGeometry(1.15,.03,1.2),new T.MeshBasicMaterial({color:0x0b0908}),0,.015,0);
+        const parts=vent();v.add(parts.frame);
+        const lid=new T.Group();lid.position.set(0,.05,-.58);lid.add(parts.lid);v.add(lid);
         return {v,lid};
     });
     const guards=Array.from({length:4},(_,i)=>{
@@ -140,6 +172,7 @@ export function createHeistRoom(){
             ratTemplate(kind).then(template=>{
                 const model=clone(template);
                 model.name=kind;
+                model.traverse(part=>{if(part.isMesh)part.castShadow=true;});
                 model.visible=kind===guardKind(i,game.level);
                 body.add(model);
             });
@@ -173,12 +206,13 @@ export function createHeistRoom(){
             const phase=elapsed+i*17;
             const flutter=still.matches?1:1+.055*Math.sin(phase*8.7)+.038*Math.sin(phase*14.1)
                 -.22*Math.pow(Math.max(0,Math.sin(phase*1.08)),38);
-            light.color.setHex(red?0xff2410:0xffb04b);
-            light.intensity=red?15+(still.matches?0:5*Math.sin(elapsed*6)):10*flutter;
+            light.color.setHex(red?0xff2410:0xffa544);
+            light.intensity=red?24+(still.matches?0:7*Math.sin(elapsed*6)):15*flutter;
             glass.color.setHex(red?0xff5621:0xffcf61).multiplyScalar(flutter);
         });
     }
     function draw(p){
+        near.position.x=p.x;near.position.z=p.z;
         echo.visible=!!game.sound;
         if(game.sound){
             const {x,z,life,radius}=game.sound;
@@ -187,7 +221,8 @@ export function createHeistRoom(){
             echo.material.opacity=life*.52;
         }
         const red=game.lockdown;
-        ambient.color.setHex(red?0xff8672:0xffe6c5);
+        ambient.color.setHex(red?0xff8672:0xb9b2bd);
+        key.color.setHex(red?0xff9a78:0xe6d3c4);
         illuminate(red);
         fixtures.forEach((obj,i)=>{
             const b=game.boxes[i];if(b.type==='gate'||b.type==='shutter')obj.position.y=T.MathUtils.lerp(obj.position.y,b.open?-1.6:0,.23);
@@ -273,7 +308,7 @@ export function createHeistRoom(){
         fixtures.forEach((obj,i)=>{
             const b=game.boxes[i];
             obj.position.set(b.x,b.open?-1.6:0,b.z);
-            obj.rotation.y=b.type==='shelf' && b.hx>1 ? Math.PI/2 : 0;
+            if(b.type==='shelf')obj.rotation.y=b.hx>1 ? Math.PI/2 : 0;
         });
         draw(entry);
     }

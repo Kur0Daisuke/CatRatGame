@@ -4,11 +4,24 @@ import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybi
 import { createHoldRepeat, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { createWinConfetti } from '../ui/winConfetti.js';
 import { onLanguageChange, t } from '../i18n/index.js';
+import { createHuntCombo } from '../game/huntCombo.js';
 
 export const START_LIVES = 9;
 export const RATS_TO_WIN = 25;
 
-export function createHuntSession({ onEnd, getCatLabel }) {
+const BEST_POINTS = 'catrat-hunt-best-points';
+
+/** Remembers the best score on this device. Returns true for a new record. */
+function keepBestPoints(points) {
+    try {
+        if (points <= (Number(localStorage.getItem(BEST_POINTS)) || 0)) return false;
+        localStorage.setItem(BEST_POINTS, String(points));
+        return true;
+    } catch { return false; }
+}
+
+export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
+    const combo = createHuntCombo();
     let generation = 0;
     let active = false;
     let ended = false;
@@ -33,6 +46,32 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     livesEl.className = 'pounce-score hud-stat--lives';
     livesEl.setAttribute('aria-label', `Lives ${START_LIVES}`);
 
+    const comboEl = document.createElement('div');
+    comboEl.className = 'hunt-combo';
+    comboEl.innerHTML = '<b></b><span></span>';
+    function syncCombo() {
+        comboEl.hidden = mode === 'zen' || !combo.points;
+        comboEl.classList.toggle('is-on', combo.times > 1);
+        comboEl.children[0].textContent = '×' + Math.max(1, combo.times);
+        comboEl.children[1].textContent = combo.points.toLocaleString();
+        comboEl.setAttribute('aria-label', t('combo.label', { times: Math.max(1, combo.times), points: combo.points }));
+    }
+    function noteComboCatch(kind, golden) {
+        if (mode === 'zen' || !active || ended) return;
+        const { times, gained } = combo.caught(kind, golden);
+        syncCombo();
+        comboEl.animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], 320);
+        onCombo?.(t(times > 1 ? 'combo.up' : 'combo.first', { times, points: gained }), 'success');
+    }
+    /** @param {'noticed'|'missed'|'bitten'} reason */
+    function breakCombo(reason) {
+        if (mode === 'zen' || !active || ended) return;
+        const lost = combo.broken(reason);
+        if (!lost) return;
+        syncCombo();
+        if (lost > 1) onCombo?.(t('combo.' + reason), 'fail');
+    }
+
     const overlayEl = document.createElement('div');
     overlayEl.className = 'hunt-end-overlay';
     overlayEl.hidden = true;
@@ -42,8 +81,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             <h2 id="hunt-end-title">Title</h2>
             <p class="hunt-end-detail"></p>
             <div class="hunt-end-actions" role="listbox" data-i18n-aria="end.afterHunt" aria-label="After the hunt">
-                <button type="button" class="hunt-end-retry" role="option" data-i18n="end.tryAgain">Try again</button>
-                <button type="button" class="hunt-end-menu" role="option" data-i18n="end.mainMenu">Main menu</button>
+                <button type="button" class="hunt-end-retry is-go" role="option" data-i18n="end.tryAgain">Try again</button>
+                <button type="button" class="hunt-end-menu is-quit" role="option" data-i18n="end.mainMenu">Main menu</button>
             </div>
             <p class="hunt-end-keys"></p>
         </div>
@@ -208,6 +247,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         ratsRemaining = total;
         mode = options.mode === 'zen' ? 'zen' : 'hunt';
         zenMarks = progress = 0;
+        combo.reset();
+        syncCombo();
         syncRecovery();
         overlayEl.hidden = true;
         syncHud();
@@ -223,6 +264,8 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         ratsRemaining = 0;
         mode = 'hunt';
         zenMarks = progress = 0;
+        combo.reset();
+        syncCombo();
         syncRecovery();
         overlayEl.hidden = true;
         syncHud();
@@ -231,6 +274,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
     function update(delta) {
         if (!active || ended) return;
         elapsed += delta;
+        combo.update(delta);
         syncHud();
     }
 
@@ -259,6 +303,7 @@ export function createHuntSession({ onEnd, getCatLabel }) {
 
     function loseLifeFromDog() {
         if (!active || ended) return;
+        breakCombo('bitten');
         lives = Math.max(0, lives - 1);
         syncHud();
         if (lives <= 0) finish('lives');
@@ -303,6 +348,11 @@ export function createHuntSession({ onEnd, getCatLabel }) {
             openOverlay();
         }
 
+        if (mode !== 'zen' && combo.points) {
+            appendDetail(t('combo.result', { points: combo.points.toLocaleString(), best: combo.best }));
+            if (keepBestPoints(combo.points)) appendDetail(t('combo.record'));
+        }
+
         // Finish locally before any network work. A retry owns a new overlay.
         onEnd?.(result);
         if (reason !== 'win') return;
@@ -324,13 +374,18 @@ export function createHuntSession({ onEnd, getCatLabel }) {
         menuBtn.textContent = t('end.mainMenu');
         syncKeyHint();
         syncRecovery();
+        syncCombo();
     });
 
     syncHud();
     syncRecovery();
+    syncCombo();
 
     return {
         timerEl,
+        comboEl,
+        noteComboCatch,
+        breakCombo,
         livesEl,
         begin,
         reset,

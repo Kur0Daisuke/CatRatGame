@@ -1,7 +1,27 @@
 const STORAGE_KEY = 'catrat-zen-unlocked';
 
-/** Chance a quiet door appears during a normal hunt, until someone steps through. */
-export const PORTAL_CHANCE = 0.24;
+const MISSES_KEY = 'catrat-door-misses';
+
+/** Chance a quiet door appears in the first normal hunt. Each hunt without one adds a quarter. */
+export const PORTAL_CHANCE = 0.5;
+export const portalChance = (misses = 0) => Math.min(1, PORTAL_CHANCE + 0.25 * misses);
+
+/** Hunts in a row without a door, kept between visits. */
+export function doorMisses() {
+    try {
+        return Math.max(0, Number(localStorage.getItem(MISSES_KEY)) || 0);
+    } catch {
+        return 0;
+    }
+}
+
+export function setDoorMisses(count) {
+    try {
+        localStorage.setItem(MISSES_KEY, String(count));
+    } catch {
+        /* private mode */
+    }
+}
 
 export function isZenUnlocked() {
     try {
@@ -23,11 +43,11 @@ export function unlockZen() {
  * The door only shows up in the main hunt, and only while Zen is still a secret.
  * `roll` is 0..1. `force` is the dev `?portal` switch.
  */
-export function shouldOfferPortal({ unlocked = false, mode = 'hunt', roll = 1, force = false } = {}) {
+export function shouldOfferPortal({ unlocked = false, mode = 'hunt', roll = 1, misses = 0, force = false } = {}) {
     if (mode === 'zen') return false;
     if (force) return true;
     if (unlocked) return false;
-    return roll < PORTAL_CHANCE;
+    return roll < portalChance(misses);
 }
 
 /** Points for a catch in Zen. The HUD and the board use this total. */

@@ -7,7 +7,7 @@ import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { createZenPool } from './zenPool.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
 import { gameSfx } from './gameSfx.js';
-import { isZenUnlocked, shouldOfferPortal, unlockZen } from '../game/zenRules.js';
+import { doorMisses, isZenUnlocked, setDoorMisses, shouldOfferPortal, unlockZen } from '../game/zenRules.js';
 import { unlockHat } from '../game/wardrobe.js';
 import { t } from '../i18n/index.js';
 
@@ -224,12 +224,12 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
     function rollForHunt(mode) {
         hideDoor();
         captionEl.hidden = true;
-        if (!shouldOfferPortal({
-            unlocked: isZenUnlocked(),
-            mode,
-            roll: Math.random(),
-            force: portalForced()
-        })) return;
+        const unlocked = isZenUnlocked(), misses = doorMisses();
+        if (!shouldOfferPortal({ unlocked, mode, misses, roll: Math.random(), force: portalForced() })) {
+            if (!unlocked && mode !== 'zen') setDoorMisses(misses + 1);
+            return;
+        }
+        // Walking past the door keeps the odds, so it soon shows up every time.
         place();
     }
 

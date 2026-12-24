@@ -5,6 +5,7 @@ import { buildWorldBackdrop } from './backdrop.js';
 import { spawnWaterPuddles } from './puddles.js';
 import { loadTrees } from './trees.js';
 import { createSkyClouds } from './clouds.js';
+import { dropInstances } from './instances.js';
 
 function dropGroup(group) {
     if (!group) return;
@@ -37,9 +38,9 @@ export function loadWorld(scene, terrain, world = null) {
         target.token.finish?.();
     }
     // Detach shared model instances. Only generated groups own their GPU resources.
-    target.bushGroup?.removeFromParent();
+    dropInstances(target.bushGroup);
     target.treeGroup?.removeFromParent();
-    target.flowerGroup?.removeFromParent();
+    dropInstances(target.flowerGroup);
     dropGroup(target.puddleGroup);
     dropGroup(target.fenceGroup);
     dropGroup(target.backdropGroup);
@@ -73,7 +74,7 @@ export function loadWorld(scene, terrain, world = null) {
     target.token = token;
 
     target.puddleGroup = spawnWaterPuddles(scene, terrain, 24, target.puddles);
-    target.bushGroup = loadBushes(scene, terrain, target.puddles, target.bushes, target.token);
+    target.bushGroup = loadBushes(scene, terrain, target.puddles, target.bushes, target.token, (model) => { target.bushModel = model; });
     target.treeGroup = loadTrees(scene, terrain, target.puddles, target.trees, target.token);
     target.fenceGroup = buildBorderFences(scene, terrain);
     target.flowerGroup = scatterFlowers(scene, terrain, 140, target.token);

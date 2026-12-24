@@ -524,7 +524,7 @@ export class Player {
         const sneakHeld = this.sneakHeld || this.touchSneak || this.padSneak;
         const wantsRun = this.isMoving && runHeld && !sneakHeld;
         this.empLeft = Math.max(0, this.empLeft - delta);
-        const canRun = !this.empLeft && (this.underground || this.stamina > this.runMinStamina);
+        const canRun = !this.empLeft && !this.runLocked && (this.underground || this.stamina > this.runMinStamina);
         this.isRunning = wantsRun && canRun;
         this.isSneaking = this.isMoving && sneakHeld && !runHeld;
         const pace = this.isRunning

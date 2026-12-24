@@ -14,6 +14,7 @@ export function heistPanel(play,back){
     panel.setAttribute('aria-labelledby','heist-name');
     document.body.append(panel);
     const card=document.createElement('div');
+    card.className='wood-board heist-card';
     panel.append(card);
     const confetti=createWinConfetti(panel);
     let level=1;
@@ -39,7 +40,7 @@ export function heistPanel(play,back){
         const won=result==='won',gold=won&&game.bank===4;
         const heading=gold?'goldWin':result||'title';
         panel.classList.toggle('heist-gold',gold);
-        card.innerHTML='<small>'+t('heist.file')+'</small><h1 id="heist-name">'+t('heist.'+heading)+'</h1>';
+        card.innerHTML='<p class="wood-kicker">'+t('heist.file')+'</p><h1 id="heist-name">'+t('heist.'+heading)+'</h1>';
         const list=document.createElement('div');
         list.className='heist-tiers';
         if(result){
@@ -58,6 +59,7 @@ export function heistPanel(play,back){
                 card.append(rewards);
             }
             const again=document.createElement('button');
+            again.className='is-go';
             again.textContent=t(continueZen?'heist.continue':'heist.replay');
             again.onclick=()=>{close();if(continueZen)continueZen();else play(level);};
             list.append(again);
@@ -65,6 +67,7 @@ export function heistPanel(play,back){
             card.innerHTML+='<p>'+t('heist.brief')+'</p>';
             tiers.forEach(([time,count],i)=>{
                 const b=document.createElement('button');
+                b.className='is-go';
                 b.innerHTML='<b>'+t('heist.tier'+i)+'</b><span>'+t('heist.guards',{n:count})+'  ·  '+time+'s</span>';
                 b.onclick=()=>{level=i;close();play(i);};
                 list.append(b);
@@ -73,9 +76,10 @@ export function heistPanel(play,back){
         card.append(list);
         const menu=document.createElement('button');
         menu.textContent=t(continueZen?'zen.saveAndLeave':'menu.mainMenu');
+        menu.className='is-quit';
         menu.onclick=()=>{close();back();};
         if(result)list.append(menu);
-        else {menu.className='heist-back';card.append(menu);}
+        else {menu.className='heist-back is-quit';card.append(menu);}
         panel.showModal();
         list.children[result?0:level].focus();
         if(won)confetti.start();

@@ -112,9 +112,9 @@ export function createTraining({terrain,scene,camera,player,renderer,environment
             <p class="wood-kicker" data-i18n="menu.takeBreather">Take a breather</p>
             <h2 id="training-pause-title" data-i18n="train.paused">Training paused</h2>
             <div class="settings-actions">
-                <button class="resume-game wood-btn" data-resume><span data-i18n="train.resume">Resume</span> <span></span></button>
+                <button class="resume-game wood-btn is-go" data-resume><span data-i18n="train.resume">Resume</span> <span></span></button>
                 <button class="settings-secondary wood-btn wood-btn--ghost" data-again data-i18n="train.restart">Restart chapter</button>
-                <button class="settings-secondary wood-btn wood-btn--ghost" data-back data-i18n="train.chapterList">Chapter list</button>
+                <button class="settings-secondary wood-btn is-quit" data-back data-i18n="train.chapterList">Chapter list</button>
             </div>
             <p class="settings-help" data-i18n="train.saved">Completed chapters are saved.</p>
         </section></div>`;

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { getCatLabel, Player } from './player.js';
 import { prepareOfflineModels } from '../core/modelLoader.js';
 import { applyEquippedHat } from './catHats.js';
+import { Rat } from './rat.js';
 import { spawnRats, spawnReplacementRat } from './ratSpawn.js';
 import { createDumbRatTricks } from './dumbRatTricks.js';
 import { loadWorld } from '../world/loadWorld.js';
@@ -94,7 +95,7 @@ import {
     tick as tickAchievements
 } from '../systems/achievements.js';
 
-export function startSession({ scene, camera, renderer, sky, installation }) {
+export function startSession({ scene, camera, renderer, resolution, sky, installation }) {
     const terrain = createTerrain(scene, renderer);
     setTerrainSampler((x, z) => terrain.getHeightAt(x, z));
     setTerrainNormalSampler((x, z) => terrain.getNormalAt(x, z));
@@ -381,8 +382,8 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
             <h2 id="zen-leave-title" data-i18n="zen.saveMarks">Save these marks?</h2>
             <p class="hunt-end-detail"></p>
             <div class="hunt-end-actions">
-                <button type="button" class="hunt-end-retry" data-zen-leave="stay" data-i18n="zen.stay">Stay</button>
-                <button type="button" class="hunt-end-menu" data-zen-leave="save" data-i18n="zen.saveAndLeave">Save and leave</button>
+                <button type="button" class="hunt-end-retry is-go" data-zen-leave="stay" data-i18n="zen.stay">Stay</button>
+                <button type="button" class="hunt-end-menu is-quit" data-zen-leave="save" data-i18n="zen.saveAndLeave">Save and leave</button>
             </div>
         </div>
     `;
@@ -590,6 +591,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
 
     const huntSession = createHuntSession({
         getCatLabel: () => getCatLabel(player.catModelId),
+        onCombo: (text, kind) => pounce.showToast(text, kind),
         onEnd(result) {
             dog.stopBark();
             dog.feedback.hide();
@@ -637,7 +639,9 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
     }
 
     pounce.onRatEliminated = (remaining) => huntSession.setRatsRemaining(remaining);
+    Rat.onNoticed = () => huntSession.breakCombo('noticed');
     pounce.onRatCaught = (info) => {
+        huntSession.noteComboCatch(info?.kind, info?.golden);
         player.restoreCatchStamina();
         noteCatch(info);
         if (info?.golden) backyard.caught();
@@ -692,7 +696,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         },
         onEnd() {
             phase = document.body.dataset.phase = 'playing';
-            lastLookInput = performance.now();
+            look.touched = performance.now();
             if (!huntSession.isEnded() && !settings.isOpen) player.setControlsBlocked(false);
         }
     });
@@ -783,6 +787,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         dog.hear(player, 'miss');
         catTips.noteMiss(rat);
         noteMiss(rat?.kind);
+        huntSession.breakCombo('missed');
     };
     player.onStunned = () => {
         catTips.noteStun();
@@ -795,7 +800,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
     const hudTop = document.createElement('div');
     hudTop.className = 'hud-top';
     playStatus.appendChild(hudTop);
-    hudTop.append(pounce.scoreEl, huntSession.timerEl);
+    hudTop.append(pounce.scoreEl, huntSession.timerEl, huntSession.comboEl);
     const pauseButton = mountHuntHud(playStatus, hudTop);
     pauseButton.addEventListener('click', () => {
         if (phase === 'playing' && !dogCatch.isActive() && !huntSession.isEnded()) settings.setOpen(true);
@@ -926,12 +931,12 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
     treeClimb.yieldTo = () => !training.active && phase === 'playing' && !settings.isOpen &&
         (backyard.enter() || portal.tryInteract());
 
-    let lastLookInput = 0;
+    look.touched = 0;
 
     function applyLook(dx, dy, sensitivity) {
         if (training.active) return training.look(dx * (sensitivity ?? 0.004),dy * (sensitivity ?? 0.004));
         if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || portal.controlsCamera() || huntSession.isEnded()) return;
-        lastLookInput = performance.now();
+        look.touched = performance.now();
         const sens = sensitivity ?? (document.pointerLockElement === renderer.domElement ? 0.0026 : 0.004);
         look.yaw -= THREE.MathUtils.clamp(dx, -80, 80) * sens;
         look.pitch = THREE.MathUtils.clamp(look.pitch + THREE.MathUtils.clamp(dy, -80, 80) * sens, 0.22, 1.15);
@@ -944,7 +949,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
     function applyStickLook(x, y, delta) {
         if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || portal.controlsCamera() || huntSession.isEnded()) return;
         if (!x && !y) return;
-        lastLookInput = performance.now();
+        look.touched = performance.now();
         look.yaw -= x * 1.9 * delta;
         look.pitch = THREE.MathUtils.clamp(look.pitch + y * 0.95 * delta, 0.22, 1.15);
     }
@@ -953,7 +958,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         const amount = aimAssistAmount();
         if (amount <= 0) return;
         if (huntSession.isEnded() || player.isLocked) return;
-        if (performance.now() - lastLookInput < 500) return;
+        if (performance.now() - look.touched < 500) return;
         const origin = player.container.position;
         let best = null;
         let bestDist = 8.5;
@@ -1101,6 +1106,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
     renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
     const clock = new THREE.Timer();
+    let idleTime = 1;
 
     function animate(time) {
         clock.update(time);
@@ -1153,6 +1159,7 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
 
         touchControls.sync();
         const paused = settings.isOpen || !leaveZenEl.hidden;
+        if (phase !== 'menu' && !paused) resolution?.frame(wallDelta);
         if (player.underground) {
             gameSfx.syncScoutWhistles(rats,true);
             void gameMusic.update(delta,{phase,player,paused,night:1,cave:true,caveChase:backyard.caveChase});
@@ -1402,7 +1409,12 @@ export function startSession({ scene, camera, renderer, sky, installation }) {
         }
 
         updateGrass(camera, puddles, backyard.burrowPosition);
-        backyard.renderYard(renderer);
+        // The yard drifts slowly behind the menu and stands still behind a pause, so 30 frames are plenty.
+        idleTime += wallDelta;
+        if ((phase !== 'menu' && !paused) || idleTime > 0.03) {
+            idleTime = 0;
+            backyard.renderYard(renderer);
+        }
         ufo.restoreLights();
     }
 

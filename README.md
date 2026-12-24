@@ -56,6 +56,10 @@ Training loops Tuto.mp3 at 40% of the normal garden music gain and drops to a qu
 
 The paper animation adapts [React Bits Paper Crumple](https://reactbits.dev/micro/paper-crumple) by David Haz for the game's canvas UI. See the [included license](src/tutorial/ReactBits-LICENSE.md).
 
+## Hunt combo
+
+Each Hunt catch scores 100 for a dumb rat, 200 for a scout and 300 for a pouncer, plus 500 for the Golden Rat. Catches in a row multiply that, up to ×5. A rat that sees the cat and runs, a finished scout whistle, a missed skill check or the dog ends the chain. Rats that scatter within 2.5 seconds of a catch do not. The results card shows the score and best chain, and the best score stays on the device. The leaderboard still ranks by time. The rules live in `src/game/huntCombo.js`.
+
 ## Rat encounters
 
 - **Fake Stupidity** gives a dumb rat a 12% chance per visible approach to wait for the cat, then dodge sideways. Sneaking behind it avoids the trick.
@@ -107,8 +111,18 @@ A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Fol
 
 In Zen, a deployed dog can sleep once per night for up to 32 seconds when it is free to rest. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
 
-After two Zen catches, watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits alternate between Cheese Heist on Normal and the Rat Fight Club. The yard simulation pauses below ground, while Zen elapsed time continues.
+Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits alternate between Cheese Heist on Normal and the Rat Fight Club. The yard simulation pauses below ground, while Zen elapsed time continues.
 
+
+The quiet door that unlocks Zen has a 50% chance in the first hunt, 75% in the second and is certain from the third, until the cat steps through.
+
+### Performance
+
+- Bushes and flowers are drawn as instances (`src/world/instances.js`), and rat hats, chains and glasses are merged per material (`src/core/mergeParts.js`).
+- The dog and flower models are thinned out after loading (`src/core/simplifyModel.js`). Their files stay unchanged.
+- `src/core/adaptiveResolution.js` lowers the render resolution when frames stay slow, and raises it again when there is room. It gives up if lowering does not help.
+- The garden behind the menu and pause screens renders at 30 frames per second.
+- `npm run build` resizes model textures to at most 1024 pixels as WebP (`scripts/compact-assets.mjs`). Only `dist/` changes, never `public/`. Without `sharp` the build still works, with full-size textures.
 
 ### Cheese Heist
 
@@ -120,15 +134,20 @@ The skippable opening shows guard patrols and all three cheese locations before 
 
 The Thief hat unlocks after a golden escape. Three consecutive unspotted wins unlock the Midnight coat. Either difficulty counts, in standalone or Zen. A confirmed sighting or failed heist resets the streak. The five achievements cover a first delivery, any escape, a golden escape, an unspotted Normal win and the three-win streak.
 
+The storeroom props are built in `src/game/heistProps.js`. The planks, crates and beams use the shared `public/wood texture.jpg`, and stone, iron and sackcloth come from `public/heist/`. Collision comes from `layout()` in `src/game/heistRules.js`, so changing a prop does not change where the cat can walk.
+
 ### Rat Fight Club
 
 Choose Minigames on the main menu, then Rat Fight Club. It needs no Hunt unlock. Beat the Rookie, Boxer, Ninja, Tank and Twins in one run. Only knockouts advance the tournament. Time survived never does. The cat has five hearts and recovers one after each bout.
 
-- Move with the usual controls. Sprint costs no stamina here. The skill control dodges, left click swipes and the pounce control leaps at a dizzy opponent. On a controller, swipe uses the climb control. Prompts follow the saved mapping.
-- Stamina holds three dodges and refills after a short pause. A perfect dodge is free. Sprint, swipes and pounces never cost any.
-- A red ! appears before an attack and shakes once the opponent commits. A yellow shake is a bluff, with the real strike right behind it. Dodge just before the hit for a perfect dodge, which slows time and sets up a stronger counterattack.
+- Move with the usual controls. The skill control dodges, left click swipes and the pounce control leaps at a dizzy opponent. On a controller, swipe uses the climb control. Prompts follow the saved mapping.
+- Stamina holds three dodges and refills after a short pause. Sprinting drains it too, and an empty bar stops the sprint until one dodge is back. A perfect dodge is free. Swipes and pounces never cost any.
+- A perfect dodge opens a counter window of about two seconds. Swipe before the blue bar runs out and the cat dashes back in for 6 damage, through armor and guard, and stuns the opponent. Skip it to wait for the opening and a pounce for 8 instead. Values live in `RIPOSTE` in `src/game/fightRules.js`.
+- A red ! appears before an attack and shakes once the opponent commits. A yellow shake is a bluff, with the real strike right behind it. The opponent keeps turning with the cat until the strike, so an early dodge gets followed. A white ring closes on the cat and turns blue just before the hit. Dodge then for a perfect dodge, which slows time and sets up a stronger counterattack.
 - Opponents pick their moves at random and never use one three times running. The set covers lunges, jabs, leaps, charges, bluffs, tail sweeps, slams with a shockwave, thrown stars and smoke. The Champion adds more as he loses health.
 - From the second bout, one arena event joins in: falling crates, puddles, thrown cheese, blackouts, a collapsing barricade or a rogue spectator. All six appear before any repeats.
+- The Aim assist setting works here too. It turns the camera toward the opponent, bends a step that is already heading for them and adds a little reach to swipes and pounces. It never helps with dodging.
+- Touch screens show four buttons here: dodge, swipe, pounce and run.
 - After the Twins, leave as the winner or fight the Champion for the belt. The arena does not mention marks. When it is reached through a Zen burrow, a tournament win still adds 1,000 to the score and beating the Champion adds 2,000. Losing adds nothing.
 - The tournament unlocks the Boxer headband. The Champion unlocks the Champion belt, which uses the hat slot. A tournament without a hit unlocks the Battle-scarred coat.
 - Five achievements cover a first bout, a counterattack, a tournament without a hit, the Champion and all six bouts without a hit. Bouts skipped with `?fight=` do not count toward the no-hit ones.

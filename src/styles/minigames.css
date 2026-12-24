@@ -59,6 +59,7 @@ button.mini-tile:is(:hover,:focus-visible){transform:translateY(-3px) rotate(-.6
 .fight-call.is-big{color:#ffd34f;font-size:clamp(48px,7.5vw,92px)}
 .fight-call.is-live{opacity:1;animation:fight-pop .22s ease-out}
 .fight-prompt{position:absolute;bottom:17%;left:50%;transform:translateX(-50%);padding:8px 24px;color:#17300d;background:#b8ff8f;font-size:clamp(17px,1.8vw,24px);font-weight:600;letter-spacing:.05em;clip-path:polygon(3% 0,100% 0,97% 100%,0 100%)}
+.fight-prompt.is-counter{color:#06303f;background:linear-gradient(#0000 calc(100% - 6px),#0b5f7d 0) left/calc(var(--left,1)*100%) 100% no-repeat #8be9ff;font-size:clamp(21px,2.4vw,32px);padding-bottom:13px}
 .fight-keys{position:absolute;bottom:3vh;left:50%;transform:translateX(-50%);display:flex;gap:20px;font-size:14px;letter-spacing:.05em;text-shadow:0 1px 3px #000}
 .fight-keys[hidden]{display:none}
 .fight-keys kbd{display:inline-block;min-width:22px;padding:2px 7px;box-sizing:border-box;text-align:center;font:600 13px Oswald,sans-serif;color:#2b180d;background:#f1d9a9;border-radius:3px;box-shadow:0 2px 0 #7c5230}
@@ -78,10 +79,9 @@ button.mini-tile:is(:hover,:focus-visible){transform:translateY(-3px) rotate(-.6
 @keyframes fight-pop{from{transform:translateX(-50%) scale(1.7)}to{transform:translateX(-50%)}}
 body.settings-open .fight-hud,body.heist-film .fight-hud,body:not([data-phase="playing"]) .fight-hud{display:none}
 body.in-fight .play-status .game-hud{display:none}
-.fight-panel .fight-quote{margin:10px 0;font:italic 18px/1.4 Georgia,serif}
-.fight-panel .fight-quote.is-cat{margin-bottom:22px;color:#8a3b1c}
+.heist-card .fight-quote{margin:8px 0;font:italic 18px/1.4 Georgia,serif;color:var(--slab-ink)}
+.heist-card .fight-quote.is-cat{margin-bottom:20px;color:#ffb86b}
 .fight-panel .heist-stats{grid-template-columns:repeat(4,1fr);gap:6px}
-.fight-panel .heist-tiers button b{display:block}
 @media(max-width:700px){.fight-hearts{top:14vh}.fight-top{width:70vw}}
 body.touch-ui .fight-top{width:44vw}
 body.touch-ui .fight-breath{top:calc(2.2vh + 42px);bottom:auto;left:2.2vw;width:130px;transform:none;animation:none}
@@ -95,5 +95,24 @@ body.touch-ui .fight-breath{top:calc(2.2vh + 42px);bottom:auto;left:2.2vw;width:
     .fight-panel h1,.fight-panel p{margin-block:4px}
 }
 body.heist-film.in-fight .touch-controls{visibility:hidden}
-/* Keep the dodge button off the cat, next to the other thumb buttons. */
-@media(max-height:520px){body.in-fight .touch-skill{left:auto;right:calc(158px + env(safe-area-inset-right));width:130px;transform:none}}
+/* Four thumb buttons in the arena, fanned around the dodge. */
+.touch-controls.is-fight .touch-actions{display:block;right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);width:190px;height:180px;pointer-events:none}
+.touch-controls.is-fight :is(.touch-btn,.touch-skill){
+    position:absolute;left:auto;top:auto;transform:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    width:68px;height:68px;padding:0;border-radius:50%;clip-path:none;border:3px solid #1b110b;
+    font:600 10px/1 Oswald,system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;
+    box-shadow:0 5px 0 #120b07,0 9px 14px #0009,inset 0 0 0 2px #e8d4b026
+}
+.touch-controls.is-fight .touch-btn[hidden]{display:none}
+.touch-controls.is-fight .touch-skill{right:calc(14px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:86px;height:86px;font-size:13px}
+.touch-controls.is-fight [data-action="climb"]{right:110px;bottom:14px}
+.touch-controls.is-fight [data-action="pounce"]{right:97px;bottom:94px}
+.touch-controls.is-fight [data-action="run"]{right:14px;bottom:116px;width:62px;height:62px}
+.touch-controls.is-fight :is(.is-held,.is-ready){transform:translateY(3px);box-shadow:0 2px 0 #120b07,inset 0 0 0 2px #fff3d066}
+.touch-controls.is-fight .is-ready:not(.is-held){transform:none;color:#17300d;background:linear-gradient(#d3ffb0,#8fdc62);box-shadow:0 5px 0 #24401a,0 0 20px #b8ff8f99}
+.touch-controls.is-fight :is(.touch-btn,.touch-skill)::before{content:'';width:26px;height:26px;background:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat}
+.touch-controls.is-fight .touch-skill::before{width:34px;height:34px}
+.touch-controls.is-fight .touch-skill{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 18C4 9 9 6 19 7M14 2l6 5-6 5'/%3E%3Cpath d='M9 19h2M14 19h2M19 19h1'/%3E%3C/svg%3E")}
+.touch-controls.is-fight [data-action="climb"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round'%3E%3Cpath d='M9 3C8 9 6 14 3 18M15 3c-1 7-3 12-6 18M21 5c-1 6-3 11-6 15'/%3E%3C/svg%3E")}
+.touch-controls.is-fight [data-action="pounce"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='16' rx='5.4' ry='4.6'/%3E%3Cellipse cx='4.6' cy='10.6' rx='2.1' ry='2.8'/%3E%3Cellipse cx='9.2' cy='6' rx='2.2' ry='3'/%3E%3Cellipse cx='14.8' cy='6' rx='2.2' ry='3'/%3E%3Cellipse cx='19.4' cy='10.6' rx='2.1' ry='2.8'/%3E%3C/svg%3E")}
+.touch-controls.is-fight [data-action="run"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5l7 7-7 7M13 5l7 7-7 7'/%3E%3C/svg%3E")}

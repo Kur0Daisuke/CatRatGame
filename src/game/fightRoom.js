@@ -6,7 +6,7 @@ import {cheeseWheel} from './cheese.js';
 import {ratTemplate} from './rat.js';
 import {arenaRat,loadArenaRats,standing} from './arenaRats.js';
 import {ringLight} from './ringLight.js';
-import {ARENA,FOES,RADIAL} from './fightRules.js';
+import {ARENA,FOES,PERFECT_WINDOW,RADIAL} from './fightRules.js';
 
 const TAU = Math.PI*2;
 /** Height of the tunnel floor, level with the back row. */
@@ -497,6 +497,18 @@ export function createFightRoom(game) {
     }
     /** Gold confetti over the winner. */
     function confetti(at) { for (let i=0;i<3;i++) burst({x:at.x,y:1+i*.3,z:at.z},8,[gold,red,blue][i],.8); cheer = 1; }
+    // The ring closes on the cat and touches it at the moment of the blow.
+    const timer = flat(put(scene,new T.RingGeometry(.93,1,64),glow(0xffffff),0,.04,0));
+    function drawTimer(cat) {
+        const left = game.phase === 'fight' && cat ? game.warning(cat) : Infinity;
+        timer.visible = left < .85;
+        if (!timer.visible) return;
+        const now = left <= PERFECT_WINDOW;
+        timer.position.set(cat.x,.04,cat.z);
+        timer.scale.setScalar(.45+1.9*left);
+        timer.material.color.setHex(now ? 0x7ff0ff : 0xffffff);
+        timer.material.opacity = now ? 1 : .25+.6*(1-left/.85);
+    }
     const place = new T.Object3D();
     function draw(dt, cat) {
         time += dt;
@@ -533,6 +545,7 @@ export function createFightRoom(game) {
         });
         drawHazard();
         drawFighters(dt);
+        drawTimer(cat);
         slashLife = Math.max(0,slashLife-dt*6);
         slash.visible = slashLife > 0;
         slash.material.opacity = slashLife*.85; slash.scale.setScalar(1.35-slashLife*.35);

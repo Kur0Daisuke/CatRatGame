@@ -3,11 +3,12 @@ import { loadScenery } from '../core/modelLoader.js';
 import { isInsideYard, randomPointInDisk, YARD_CENTER_X, YARD_CENTER_Z, YARD_SPAWN_RADIUS } from '../core/worldBounds.js';
 import { isClearOfPuddles } from './puddles.js';
 import { applyTerrainPose } from '../core/collision.js';
+import { instanceModel } from './instances.js';
 
 const BUSH_PUDDLE_CLEARANCE = 1.85;
 const CAT_LANDING_CLEAR_RADIUS = 11;
 
-export function loadBushes(scene, terrain = null, puddles = [], bushes = [], token = null) {
+export function loadBushes(scene, terrain = null, puddles = [], bushes = [], token = null, onModel = null) {
     const group = new THREE.Group();
     group.name = 'bushes';
     scene.add(group);
@@ -16,10 +17,12 @@ export function loadBushes(scene, terrain = null, puddles = [], bushes = [], tok
         void (async () => {
             try {
                 if (token?.cancelled) return;
+                const pose = new THREE.Object3D(), matrices = [];
                 const totalBushes = 520;
                 const numberOfClusters = 34;
                 const clusterSpreadMax = 7.5;
 
+                let copies = null;
                 const clusters = [];
                 for (let c = 0; c < numberOfClusters; c++) {
                     const center = randomPointInDisk(YARD_SPAWN_RADIUS - clusterSpreadMax - 1);
@@ -55,32 +58,43 @@ export function loadBushes(scene, terrain = null, puddles = [], bushes = [], tok
                     }
                     if (!placed) continue;
 
-                    const bushInstance = gltf.scene.clone();
                     const bushYaw = Math.random() * Math.PI * 2;
-                    bushInstance.position.set(randomPosX, 0, randomPosZ);
+                    pose.position.set(randomPosX, 0, randomPosZ);
 
                     const bushSize = 0.25 + Math.random() * 0.35;
-                    bushInstance.scale.set(bushSize, bushSize, bushSize);
-                    applyTerrainPose(bushInstance, bushYaw, 0);
-
-                    bushInstance.traverse((child) => {
-                        if (child.isMesh) child.castShadow = true;
-                    });
-                    group.add(bushInstance);
-                    bushInstance.updateMatrixWorld(true);
+                    pose.scale.setScalar(bushSize);
+                    applyTerrainPose(pose, bushYaw, 0);
+                    pose.updateMatrix();
+                    const slot = matrices.push(pose.matrix.clone()) - 1;
 
                     const coverRadius = 0.22 + bushSize * 0.32;
 
+                    let visible = true;
                     bushes.push({
-                        mesh: bushInstance,
                         x: randomPosX,
                         z: randomPosZ,
-                        coverRadius
+                        coverRadius,
+                        // Cutscenes clear single bushes out of the shot.
+                        view: {
+                            get visible() { return visible; },
+                            set visible(on) {
+                                if (on === visible) return;
+                                visible = on;
+                                copies?.setCopyVisible(slot, on);
+                            }
+                        }
                     });
                     if ((i + 1) % 24 === 0) {
                         await new Promise((resolve) => setTimeout(resolve, 0));
                     }
                 }
+                if (token?.cancelled) return;
+                const model = gltf.scene.clone();
+                model.position.set(0, 0, 0); model.quaternion.identity(); model.scale.setScalar(1);
+                model.traverse((child) => { if (child.isMesh) child.castShadow = true; });
+                onModel?.(model);
+                copies = instanceModel(model, matrices);
+                group.add(copies);
             } finally {
                 token?.pieceDone?.();
             }

@@ -2,18 +2,26 @@
 export const ARENA = 5.5;
 export const MAX_HEARTS = 5;
 /** A dodge this close to the hit counts as perfect (seconds). */
-export const PERFECT_WINDOW = .28;
-/** Stamina is counted in dodges. A perfect dodge costs nothing. Sprinting is always free. */
+export const PERFECT_WINDOW = .13;
+/** An ordinary dodge protects only this long, so an early one is simply followed. */
+const DODGE_SAFE = .17;
+/** Stamina is counted in dodges. A perfect dodge costs nothing. */
 export const STAMINA = 3;
 const REGEN = .8, REGEN_DELAY = .75;
+/** Dodges' worth of stamina burned per second of sprinting, and how much must return after running dry. */
+const SPRINT = .6, SECOND_WIND = 1;
 /** Damage to an opponent caught under falling timber. */
 const CRUSH = 3;
 export const HAZARDS = ['crates','puddles','cheese','blackout','barricade','rogue'];
 
 const SWIPE_COUNTER = 4, POUNCE_COUNTER = 8;
+/** Swipe this soon after a perfect dodge and the cat dashes back in, through armor and guard (seconds, damage, metres). */
+export const RIPOSTE = {window:1.1, damage:6, range:4.5, stun:1.4};
 const TOUCH = .58;
 const SWIPE_RANGE = 1.3;
 const POUNCE_RANGE = 4.4;
+// Extra reach at full aim assist, and how far off line a step may be to get bent, in radians.
+const ASSIST_SWIPE = .45, ASSIST_POUNCE = .6, ASSIST_CONE = .75;
 
 /**
  * One entry per round. The Champion is the optional sixth bout.
@@ -78,7 +86,7 @@ export class Fight {
         Object.assign(this,{
             hearts:MAX_HEARTS, hits:0, tournamentHits:0, perfects:0, kos:0, elapsed:0,
             beatChampion:false, skipped:false, earned:[], round:-1, phase:'idle', phaseTime:0,
-            foes:[], hazard:null, bag:[], events:[], slow:0, freeze:0, yaw:0, stamina:STAMINA, rest:0
+            foes:[], hazard:null, bag:[], events:[], slow:0, freeze:0, yaw:0, stamina:STAMINA, rest:0, winded:false, assist:0
         });
         this.steady();
     }
@@ -86,7 +94,8 @@ export class Fight {
     /** Clear short-lived cat state between rounds. */
     steady() {
         this.act = null;
-        this.queued = this.cool = this.swipeCool = this.safe = this.counter = this.catSlow = this.slideX = this.slideZ = 0;
+        this.queued = this.cool = this.swipeCool = this.safe = this.counter = this.riposte = this.catSlow = this.slideX = this.slideZ = 0;
+        this.step = this.mark = null;
     }
 
     emit(type, at, extra) { this.events.push({type, x:at?.x ?? 0, z:at?.z ?? 0, ...extra}); }
@@ -97,7 +106,7 @@ export class Fight {
         const def = FOES[kind];
         const foe = {kind, def, twin, hp:def.hp, x:Math.sin(angle)*(ARENA-1.1), z:Math.cos(angle)*(ARENA-1.1),
             yaw:angle+Math.PI, state:'enter', t:0, wait:this.range(def.idle), side:this.random()<.5?-1:1,
-            recent:[], bluff:false, flat:0, boast:0, combo:0, guard:0, height:0, hidden:false, slipped:false, travel:0, pushX:0, pushZ:0};
+            recent:[], bluff:false, flat:0, boast:0, span:1, combo:0, guard:0, height:0, hidden:false, slipped:false, travel:0, pushX:0, pushZ:0};
         this.foes.push(foe);
         return foe;
     }
@@ -108,7 +117,7 @@ export class Fight {
         this.phaseTime = 0;
         this.slow = this.freeze = 0;
         this.steady();
-        this.stamina = STAMINA; this.rest = 0;
+        this.stamina = STAMINA; this.rest = 0; this.winded = false;
         this.foes = [];
         ROUNDS[index].forEach((kind,i) => this.addFoe(kind, Math.PI + (ROUNDS[index].length>1 ? (i?.7:-.7) : 0), i));
         this.hazard = null;
@@ -135,6 +144,22 @@ export class Fight {
         return Math.max(0,Math.min(1,(u-3.4)*5,(6.2-u)*3));
     }
     get canPounce() { return !!this.pounceTarget(this.last ?? {x:0,z:0}); }
+
+    /**
+     * Aim assist for walking: bend a step that already heads for an opponent onto the exact line.
+     * Moving away, or while an attack is on its way, stays in the player's hands.
+     */
+    steer(pos, old) {
+        const dx = pos.x-old.x, dz = pos.z-old.z, length = Math.hypot(dx,dz);
+        if (!this.assist || length < 1e-5) return 0;
+        const foe = this.nearest(old,4.5,f => f.state !== 'shake' && f.state !== 'strike');
+        if (!foe || gap(old,foe) < .6) return 0;
+        const off = toward(old,foe)-Math.atan2(dx,dz), turn = Math.atan2(Math.sin(off),Math.cos(off));
+        if (Math.abs(turn) > ASSIST_CONE) return 0;
+        const bend = turn*.75*this.assist, a = Math.atan2(dx,dz)+bend;
+        pos.x = old.x+Math.sin(a)*length; pos.z = old.z+Math.cos(a)*length;
+        return bend;
+    }
 
     /** Convert a real frame into simulated time: hit-stop freezes, perfect dodges stretch. */
     scale(dt) {
@@ -169,6 +194,18 @@ export class Fight {
         return wait+Math.max(0,ahead-TOUCH)/foe.def.pace;
     }
 
+    /** Seconds until the soonest blow, for the closing ring. A bluff counts down too, then stops short. */
+    warning(pos) {
+        return Math.min(...this.foes.map(foe => foe.bluff && foe.state === 'shake' ? foe.t+.3 : this.impact(foe,pos)));
+    }
+
+    sprint(dt) {
+        if (this.phase !== 'fight') return;
+        this.stamina = Math.max(0,this.stamina-SPRINT*dt);
+        this.rest = Math.max(this.rest,.4);
+        if (!this.stamina && !this.winded) { this.winded = true; this.emit('tired'); }
+    }
+
     dodge(pos, dx = 0, dz = 0) {
         if (this.phase !== 'fight' || this.act || this.cool > 0) return false;
         if (this.stamina < 1) { this.emit('tired',pos); return false; }
@@ -183,7 +220,7 @@ export class Fight {
         else { dx = -Math.sin(this.yaw); dz = -Math.cos(this.yaw); }
         this.act = {type:'dodge', t:0, len:.3, dist:2, dx, dz};
         this.cool = .62;
-        this.safe = Math.max(this.safe,.34);
+        this.safe = Math.max(this.safe,DODGE_SAFE);
         this.rest = REGEN_DELAY;
         if (!threat) this.stamina--;
         this.emit('dodge',pos);
@@ -193,6 +230,8 @@ export class Fight {
             this.perfects++;
             this.safe = Math.max(this.safe,.75);
             this.counter = 3;
+            this.riposte = RIPOSTE.window;
+            this.mark = threat;
             this.slow = 1;
             this.emit('perfect',pos);
         }
@@ -208,13 +247,40 @@ export class Fight {
         }
         return best;
     }
-    pounceTarget(pos) { return this.nearest(pos,POUNCE_RANGE,f => f.state === 'open'); }
+    pounceTarget(pos) { return this.nearest(pos,POUNCE_RANGE+ASSIST_POUNCE*this.assist,f => f.state === 'open'); }
+
+    /** Who a counterattack would hit: the rat that just missed, or the closest one. */
+    counterTarget(pos) {
+        if (this.riposte <= 0) return null;
+        const foe = this.mark;
+        return foe && foe.hp > 0 && !foe.hidden && gap(pos,foe) < RIPOSTE.range ? foe : this.nearest(pos,RIPOSTE.range);
+    }
+
+    /** Dash back at an attacker whose blow just missed. It drops whatever it was doing. */
+    counterattack(pos, foe) {
+        this.riposte = this.queued = 0;
+        this.slow = Math.min(this.slow,.06);
+        this.yaw = toward(pos,foe);
+        this.act = {type:'pounce', low:true, t:0, len:.2, foe, from:{x:pos.x,z:pos.z}, power:RIPOSTE.damage};
+        this.safe = Math.max(this.safe,.6);
+        foe.combo = 0; foe.bluff = foe.slipped = false;
+        foe.state = 'stagger'; foe.t = .6; foe.height = 0;
+        this.emit('swipe',pos,{yaw:this.yaw});
+    }
 
     swipe(pos) {
+        const target = this.phase === 'fight' && (!this.act || this.act.type === 'dodge') && this.counterTarget(pos);
+        if (target) { this.counterattack(pos,target); return true; }
         if (this.phase !== 'fight' || this.act || this.swipeCool > 0) return false;
         this.swipeCool = .36;
-        const foe = this.nearest(pos,SWIPE_RANGE);
-        if (foe) this.yaw = toward(pos,foe);
+        const reach = SWIPE_RANGE+ASSIST_SWIPE*this.assist;
+        // Aim assist picks the opponent worth hitting and steps the cat into range.
+        const foe = (this.assist > 0 && this.nearest(pos,reach,f => f.state === 'open' || f.state === 'stagger')) || this.nearest(pos,reach);
+        if (foe) {
+            this.yaw = toward(pos,foe);
+            const short = gap(pos,foe)-SWIPE_RANGE;
+            if (short > 0) this.step = {t:.12, x:Math.sin(this.yaw)*short/.12, z:Math.cos(this.yaw)*short/.12};
+        }
         this.emit('swipe',pos,{yaw:this.yaw});
         if (!foe) return true;
         const soft = foe.state === 'open' || foe.state === 'stagger';
@@ -251,12 +317,12 @@ export class Fight {
 
     strike(foe, damage, from) {
         const strong = damage >= 4;
-        if (strong) this.counter = 0;
+        if (strong) this.counter = this.riposte = 0;
         foe.hp = Math.max(0,foe.hp-damage);
         const a = toward(from,foe), push = strong ? 6 : 2.6;
         foe.pushX = Math.sin(a)*push; foe.pushZ = Math.cos(a)*push;
         this.freeze = strong ? .11 : .045;
-        this.emit('hit',foe,{damage,strong,foe,counter:damage === SWIPE_COUNTER || damage === POUNCE_COUNTER});
+        this.emit('hit',foe,{damage,strong,foe,counter:[SWIPE_COUNTER,POUNCE_COUNTER,RIPOSTE.damage].includes(damage)});
         if (foe.hp > 0) return;
         foe.state = 'ko'; foe.t = 0; foe.hidden = false; foe.height = 0;
         this.emit('ko',foe,{kind:foe.kind});
@@ -270,7 +336,7 @@ export class Fight {
         const a = gap(pos,from) > .01 ? toward(from,pos) : this.yaw+Math.PI;
         this.act = {type:'knock', t:0, len:.32, dist:1.25, dx:Math.sin(a), dz:Math.cos(a)};
         this.safe = 1.35;
-        this.counter = 0;
+        this.counter = this.riposte = 0;
         this.freeze = .1;
         this.queued = 0;
         this.emit('hurt',pos);
@@ -290,7 +356,8 @@ export class Fight {
             if (u === 1) {
                 this.act = null;
                 if (foe.hp > 0) {
-                    foe.state = 'stagger'; foe.t = .55;
+                    if (act.low) this.recover(foe,RIPOSTE.stun);
+                    else { foe.state = 'stagger'; foe.t = .55; }
                     this.strike(foe,act.power,pos);
                 }
             }
@@ -355,12 +422,17 @@ export class Fight {
         }
     }
 
-    /** Commit to a heading. The cat can sidestep from here on. */
-    aim(foe, pos) {
-        foe.state = 'shake'; foe.t = foe.def.shake;
+    /** Get set to strike. The pause varies, so the red ! alone never gives the timing away. */
+    aim(foe, pos, pause = [1,2.1]) {
+        foe.state = 'shake'; foe.t = foe.span = foe.def.shake*this.range(pause);
+        this.track(foe,pos);
+    }
+
+    /** Keep facing the cat. The heading is only fixed once the strike starts. */
+    track(foe, pos) {
         foe.yaw = toward(foe,pos);
         const d = gap(foe,pos);
-        const [extra,limit] = {combo:[.55,2.3], charge:[3.2,12], leaps:[1.2,6], throw:[9,9]}[foe.move] ?? [1.1,4.6];
+        const [extra,limit] = {combo:[.55,2.8], charge:[3.2,12], leaps:[1.2,6], throw:[9,9]}[foe.move] ?? [1.1,6];
         foe.reach = RADIAL[foe.move]?.reach ?? Math.min(limit,d+extra);
     }
 
@@ -432,7 +504,10 @@ export class Fight {
                 // Close in before a tail sweep.
                 if (foe.move === 'spin' && gap(foe,pos) > 1.1) { foe.x += Math.sin(foe.yaw)*2.8*dt; foe.z += Math.cos(foe.yaw)*2.8*dt; }
             }
-            if (foe.state === 'shake' && foe.move === 'slam') foe.height = .95*Math.sin(Math.PI*(1-Math.max(0,foe.t)/foe.def.shake));
+            if (foe.state === 'shake') {
+                this.track(foe,pos);
+                if (foe.move === 'slam') foe.height = .95*Math.sin(Math.PI*(1-Math.max(0,foe.t)/foe.span));
+            }
             if (foe.state === 'strike') this.lunge(foe,dt,pos);
             else if (foe.t <= 0) {
                 if (foe.state === 'vanish') {
@@ -448,8 +523,7 @@ export class Fight {
                 else if (foe.state === 'shake' && foe.bluff) {
                     // The real strike follows right behind the fake one.
                     foe.bluff = false;
-                    this.aim(foe,pos);
-                    foe.t = .3;
+                    this.aim(foe,pos,[.8,1.5]);
                     this.emit('shake',foe);
                 } else if (foe.state === 'shake') {
                     foe.state = 'strike'; foe.travel = foe.reach; foe.landed = false; foe.height = 0;
@@ -483,8 +557,7 @@ export class Fight {
         if (foe.combo > 0) {
             foe.combo--;
             foe.height = 0;
-            this.aim(foe,pos);
-            foe.t = foe.def.shake*this.range([.75,1.2]);
+            this.aim(foe,pos,[.7,1.7]);
             this.emit('shake',foe);
         } else if (foe.def.armored || foe.move === 'charge') this.recover(foe,0);
         else this.recover(foe,foe.landed ? foe.def.open*.6 : foe.def.open);
@@ -574,9 +647,15 @@ export class Fight {
         this.last = pos;
         this.phaseTime += dt;
         if (this.phase === 'fight') this.elapsed += dt;
-        for (const key of ['queued','cool','swipeCool','safe','counter','catSlow']) this[key] = Math.max(0,this[key]-dt);
+        for (const key of ['queued','cool','swipeCool','safe','counter','riposte','catSlow']) this[key] = Math.max(0,this[key]-dt);
         if ((this.rest -= dt) <= 0) this.stamina = Math.min(STAMINA,this.stamina+REGEN*dt);
+        if (this.stamina >= SECOND_WIND) this.winded = false;
         if (this.phase === 'enter' && this.phaseTime >= 2.6) { this.phase = 'fight'; this.phaseTime = 0; this.emit('bell',pos); }
+        if (this.step) {
+            const t = Math.min(dt,this.step.t);
+            pos.x += this.step.x*t; pos.z += this.step.z*t;
+            if ((this.step.t -= dt) <= 0 || this.act) this.step = null;
+        }
         this.moveCat(dt,pos);
         for (const foe of [...this.foes]) {
             // Opponents stand down once the bout is decided.

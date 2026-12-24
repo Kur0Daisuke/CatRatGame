@@ -40,5 +40,5 @@ function installGame() {
 }
 
 const installation = installGame();
-const { scene, camera, renderer, sky } = setupScene();
-startSession({ scene, camera, renderer, sky, installation });
+const { scene, camera, renderer, resolution, sky } = setupScene();
+startSession({ scene, camera, renderer, resolution, sky, installation });

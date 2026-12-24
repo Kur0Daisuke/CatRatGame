@@ -39,9 +39,9 @@ export function createSettings({ onChange, onRestart, onMenu }) {
             <div class="achievements-mount wood-body"></div>
         </div>
         <div class="settings-actions">
-            <button class="resume-game wood-btn" type="button"><span data-i18n="settings.resume">RESUME</span> <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
+            <button class="resume-game wood-btn is-go" type="button"><span data-i18n="settings.resume">RESUME</span> <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
             <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="restart" data-i18n="settings.restart">RESTART HUNT</button>
-            <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="menu" data-i18n="settings.menu">MAIN MENU</button>
+            <button class="settings-secondary wood-btn is-quit" type="button" data-settings="menu" data-i18n="settings.menu">MAIN MENU</button>
         </div>
         <p class="settings-help">${help}</p>
     </section>`;

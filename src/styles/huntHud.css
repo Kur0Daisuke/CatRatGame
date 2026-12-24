@@ -32,6 +32,12 @@ body:not([data-mode="zen"]) .hud-emblem svg:last-child,body[data-mode="zen"] .hu
     border-left:1px solid #fff4;margin-left:16px;padding-left:15px;font-size:16px;
     letter-spacing:.035em;gap:7px;min-width:66px;
 }
+.hunt-combo {display:flex;align-items:baseline;gap:7px;margin-left:15px;padding-left:15px;border-left:1px solid #fff4;font:500 16px/1.1 "Oswald",sans-serif;color:#dccdb6}
+.hunt-combo[hidden] {display:none}
+.hunt-combo b {font-size:20px;font-weight:600}
+.hunt-combo.is-on b {color:var(--hud-gold)}
+body.touch-ui .hunt-combo {margin-left:7px;padding-left:7px;gap:4px;font-size:11px}
+body.touch-ui .hunt-combo b {font-size:13px}
 .play-status .hud-hourglass {color:#dccdb6}
 .play-status .game-hud{
     bottom:var(--hud-edge);left:var(--hud-edge);grid-template-columns:clamp(252px,22vw,316px);
@@ -132,9 +138,35 @@ body.using-pad :is(.settings,.menu-popup,.handbook,.lesson-window) :is(button,in
 body.using-pad :is(.wood-toggle,.wood-slider):focus-within,
 body.using-pad .settings-tab:focus,
 body.using-pad .cat-option:focus{color:#ffeab7;background-color:#ffcb6229}
-body.using-pad .settings-actions .resume-game:not(:focus),
 body.using-pad .pad-setup button:not(:focus){background:linear-gradient(#43382f,#221b17);color:#f4e4c9}
-body.using-pad .settings-actions button:focus,
-body.using-pad .pad-setup button:focus {background:#ffdf96;color:#2d1e10;text-shadow:none}
 body.using-pad .menu-nav .menu-item.is-active{color:#fff4cf;background:linear-gradient(90deg,#e9bc594d,transparent)}
 body.using-pad .menu-nav .menu-item.is-active::after{content:"";position:absolute;left:-8px;top:17%;height:66%;width:3px;background:#ffdc8b}
+
+/* Gold carries on, red quits. The same pair is used by every popup. */
+:is(.settings,.heist-card,.hunt-end-actions) button.is-go{background:linear-gradient(180deg,#f3d58c,#c8923a);color:#2a1a0c;text-shadow:none}
+:is(.settings,.heist-card,.hunt-end-actions) button.is-quit{background:linear-gradient(180deg,#a33d31,#651d18);color:#ffeade;text-shadow:0 1px 0 #3a0c09}
+/* These buttons are cut to shape, which also cuts off an outline. Draw the focus ring inside instead. */
+:is(.settings-actions,.heist-card,.hunt-end-actions,.pad-setup,.controller-wizard,.settings-reset) button{position:relative;transition:transform .12s ease-out,filter .12s}
+:is(.settings-actions,.heist-card,.hunt-end-actions,.settings-reset) button:hover{filter:brightness(1.1)}
+:is(.settings-actions,.heist-card,.hunt-end-actions,.pad-setup,.controller-wizard,.settings-reset) button:is(:focus-visible,.is-chosen),
+body.using-pad :is(.settings-actions,.heist-card,.hunt-end-actions,.pad-setup,.controller-wizard,.settings-reset) button:focus{
+    outline:none;transform:scale(1.035);filter:brightness(1.12);
+    box-shadow:inset 0 0 0 3px #fffbe9,inset 0 0 0 5px #1c0f07c9,inset 0 0 22px #fff3b45c;
+}
+:is(.settings-actions,.heist-card,.hunt-end-actions,.controller-wizard,.settings-reset) button:is(:focus-visible,.is-chosen)::before,
+body.using-pad :is(.settings-actions,.heist-card,.hunt-end-actions,.controller-wizard,.settings-reset) button:focus::before{
+    content:"";position:absolute;left:14px;top:50%;translate:0 -50%;border:6px solid transparent;border-left:9px solid currentColor;border-right:0
+}
+/* With a controller, everything that is not selected steps back. */
+body.using-pad :is(.settings-actions,.heist-card,.hunt-end-actions,.settings-reset):has(button:focus) button:not(:focus){filter:brightness(.66) saturate(.85)}
+body.using-pad .wood-close:focus,body.using-pad .book-close:focus{outline-offset:-3px;border-radius:6px;background:#a33d31;color:#fff3e2}
+body.using-pad button.mini-tile:focus{transform:translateY(-3px) rotate(-.6deg);outline:4px solid #ffd77d;outline-offset:3px}
+body.using-pad .mini-grid:has(.mini-tile:focus) .mini-tile:not(:focus){filter:brightness(.62) saturate(.8)}
+@media(prefers-reduced-motion:reduce){:is(.settings-actions,.heist-card,.hunt-end-actions,.pad-setup,.controller-wizard,.settings-reset) button{transition:none;transform:none!important}}
+/* Pale outlines vanish on paper, so pages use red pencil instead. */
+.training-paper button:focus-visible,body.using-pad .training-paper button:focus{outline:3px solid #ae452e;outline-offset:3px;border-radius:6px}
+body.using-pad .training-paper .book-close:focus{outline-offset:-3px}
+.handbook .book-go{background:linear-gradient(180deg,#f3d58c,#d09a40);border-color:#8a5a22;color:#2a1a0c}
+.handbook .book-go:hover{background:linear-gradient(180deg,#ffe6a8,#dca94c)}
+.settings .settings-actions .resume-game{padding-inline:32px 18px}
+body.using-pad .playtest-sheet :is(button,input,select,textarea):focus{outline:3px solid #ae452e;outline-offset:3px}

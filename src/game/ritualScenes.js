@@ -38,14 +38,15 @@ export function createRitualScenes({ camera, player, dog, visitors, ritual, coun
     function clearForeground() {
         // Hide only foliage crossing this short camera shot, restoring it on exit.
         for (const item of [...environment.trees,...environment.bushes]) {
-            if (!item.mesh?.visible) continue;
+            const view = item.mesh ?? item.view;
+            if (!view?.visible) continue;
             const dx = item.x-focus.x, dz = item.z-focus.z;
             const along = dx*direction.x + dz*direction.z;
             const across = Math.abs(dx*direction.z - dz*direction.x);
             if (along > -0.4 && along < camera.position.distanceTo(focus)+1 &&
                 across < 1.8 + (item.coverRadius ?? item.trunkRadius)) {
-                item.mesh.visible = false;
-                hidden.push(item.mesh);
+                view.visible = false;
+                hidden.push(view);
             }
         }
     }

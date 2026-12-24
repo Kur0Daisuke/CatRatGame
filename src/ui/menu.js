@@ -1,5 +1,7 @@
 import { mountControllerSetup } from '../core/padSetup.js';
 import { progress, chapters } from '../tutorial/progress.js';
+import { gameSfx } from '../systems/gameSfx.js';
+import { crumple, warmPaper } from '../tutorial/paper.js';
 import { loadLeaderboard, renderHighScoresHtml } from '../systems/highScores.js';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -83,17 +85,17 @@ export function createMenu({ player, onHeist, onFight, onTraining, handbookOpen,
             ${minigameSheetHtml()}
         </div>
         <div class="menu-popup" hidden data-popup="leaderboard">
-            <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-leaderboard-title">
-                <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
-                <p class="wood-kicker" data-i18n="menu.fieldNotes">Field notes</p>
+            <section class="training-paper score-page" role="dialog" aria-modal="true" aria-labelledby="board-leaderboard-title">
+                <button type="button" class="book-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
+                <div class="book-kicker" data-i18n-html="handbook.kicker">GATO RATO &nbsp; / &nbsp; FIELD NOTES</div>
                 <h2 id="board-leaderboard-title" data-i18n="menu.leaderboard">Leaderboard</h2>
-                <div class="settings-tabs" role="tablist" aria-label="Leaderboard boards">
-                    <button type="button" class="settings-tab is-active" role="tab" aria-selected="true" data-board-tab="hunt" data-i18n="menu.huntTab">Hunt</button>
-                    <button type="button" class="settings-tab" role="tab" aria-selected="false" data-board-tab="zen" data-i18n="menu.zenTab">Zen</button>
+                <div class="score-tabs" role="tablist" aria-label="Leaderboard boards">
+                    <button type="button" class="is-active" role="tab" aria-selected="true" data-board-tab="hunt" data-i18n="menu.huntTab">Hunt</button>
+                    <button type="button" role="tab" aria-selected="false" data-board-tab="zen" data-i18n="menu.zenTab">Zen</button>
                 </div>
-                <div class="high-scores-body wood-body"></div>
+                <div class="high-scores-body"></div>
                 <p class="wood-foot" data-board-foot>Hunt clears rank by time. More lives break a tie.</p>
-            </div>
+            </section>
         </div>
         <div class="menu-popup" hidden data-popup="achievements">
             <div class="wood-board wood-board--wide" role="dialog" aria-modal="true" aria-labelledby="board-achievements-title">
@@ -531,11 +533,12 @@ export function createMenu({ player, onHeist, onFight, onTraining, handbookOpen,
         if (isPopupOpen()) {
             heldSpin.padLeft = false;
             heldSpin.padRight = false;
+            if (crumpling) return;
             if (pad.just.b || pad.just.start) {
                 closePopups();
                 return;
             }
-            const board = root.querySelector('.menu-popup:not([hidden]) .wood-board, .menu-popup:not([hidden]) .playtest-sheet');
+            const board = root.querySelector('.menu-popup:not([hidden]) :is(.wood-board, .playtest-sheet, .score-page)');
             if (board) navigateDialog(board, pad, delta, repeatMenuY, repeatMenuX);
             return;
         }
@@ -718,8 +721,8 @@ export function createMenu({ player, onHeist, onFight, onTraining, handbookOpen,
             if (!popup) return;
             popup.hidden = id !== name;
         });
-        const dialog = root.querySelector(`[data-popup="${name}"] .wood-board, [data-popup="${name}"] .playtest-sheet`);
-        dialog?.querySelector('.wood-close')?.focus();
+        const dialog = root.querySelector(`[data-popup="${name}"] :is(.wood-board, .playtest-sheet, .score-page)`);
+        dialog?.querySelector('[data-close]')?.focus();
         if (name === 'achievements') refreshAchievements();
         if (name === 'minigames') {
             refreshMinigames(root);
@@ -727,7 +730,13 @@ export function createMenu({ player, onHeist, onFight, onTraining, handbookOpen,
         }
         acknowledge(name);
         if (name === 'customize') placeCustomize();
-        if (name === 'leaderboard') void refreshHighScores();
+        if (name === 'leaderboard') {
+            void refreshHighScores();
+            void gameSfx.unlock().then(() => gameSfx.paper());
+            warmPaper();
+            dialog.scrollTop = 0;
+            boardTabs.find((tab) => tab.classList.contains('is-active'))?.focus({ preventScroll: true });
+        }
         if (name === 'settings') {
             menuSettingsTabs.show('general');
             if (document.body.classList.contains('using-pad')) dialog.querySelector('[data-settings-tab="general"]')?.focus();
@@ -758,10 +767,25 @@ export function createMenu({ player, onHeist, onFight, onTraining, handbookOpen,
 
     window.addEventListener('resize', placeCustomize);
 
+    const scorePopup = root.querySelector('[data-popup="leaderboard"]');
+    const scorePage = scorePopup.querySelector('.score-page');
+    let crumpling = false;
+    /** The score page is crumpled up and thrown away, like the handbook. */
+    async function tossScores() {
+        crumpling = true;
+        await crumple(scorePage);
+        crumpling = false;
+        scorePopup.hidden = true;
+        scorePage.hidden = false;
+        if (!root.hidden) root.querySelector('[data-menu="leaderboard"]').focus({ preventScroll: true });
+    }
     function closePopups() {
+        if (crumpling) return;
         POPUPS.forEach((id) => {
             const popup = root.querySelector(`[data-popup="${id}"]`);
-            if (popup) popup.hidden = true;
+            if (!popup || popup.hidden) return;
+            if (popup === scorePopup && !root.hidden) void tossScores();
+            else popup.hidden = true;
         });
     }
 

@@ -10,6 +10,7 @@ export function fightPanel() {
     panel.setAttribute('aria-labelledby','fight-title');
     document.body.append(panel);
     const card = document.createElement('div');
+    card.className = 'wood-board heist-card';
     panel.append(card);
     const confetti = createWinConfetti(panel);
     const vertical = createHoldRepeat(), horizontal = createHoldRepeat();
@@ -20,8 +21,8 @@ export function fightPanel() {
         el.textContent = text;
         return el;
     }
-    function button(label, detail, action) {
-        const el = element('button','','');
+    function button(kind, label, detail, action) {
+        const el = element('button',kind,'');
         el.type = 'button';
         el.append(element('b','',label));
         if (detail) el.append(element('span','',detail));
@@ -33,7 +34,7 @@ export function fightPanel() {
         heading.id = 'fight-title';
         const row = element('div','heist-tiers','');
         row.append(...buttons);
-        card.replaceChildren(element('small','',kicker),heading,...body,row);
+        card.replaceChildren(element('p','wood-kicker',kicker),heading,...body,row);
         panel.showModal();
         buttons[0].focus();
     }
@@ -55,8 +56,8 @@ export function fightPanel() {
                 element('p','fight-quote',t('fight.offerRat')),
                 element('p','fight-quote is-cat',t('fight.offerCat'))
             ],[
-                button(t('fight.take'),t('fight.takeDetail'),() => choose(false)),
-                button(t('fight.risk'),t('fight.riskDetail'),() => choose(true))
+                button('is-quit',t('fight.take'),t('fight.takeDetail'),() => choose(false)),
+                button('is-go',t('fight.risk'),t('fight.riskDetail'),() => choose(true))
             ]);
             confetti.start();
         },
@@ -77,8 +78,8 @@ export function fightPanel() {
             ];
             if (titles.length) body.push(element('div','heist-awards',t('fight.unlocked',{list:titles.join('  ★  ')})));
             open(t('fight.kicker'),t('fight.'+result),body,[
-                button(t(zen ? 'heist.continue' : 'heist.replay'),'',again),
-                button(t(zen ? 'zen.saveAndLeave' : 'menu.mainMenu'),'',leave)
+                button('is-go',t(zen ? 'heist.continue' : 'heist.replay'),'',again),
+                button('is-quit',t(zen ? 'zen.saveAndLeave' : 'menu.mainMenu'),'',leave)
             ]);
             if (result !== 'lost') confetti.start();
         },

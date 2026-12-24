@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { adaptiveResolution } from '../core/adaptiveResolution.js';
 
 export function setupScene() {
     const scene = new THREE.Scene();
@@ -34,7 +35,10 @@ export function setupScene() {
     camera.position.set(0, 3.4, 5.6);
 
     const renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: mobile ? 'low-power' : 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
+    renderer.setPixelRatio(pixelRatio);
+    // Slower devices settle on a slightly softer picture instead of a stutter.
+    const resolution = adaptiveResolution(pixelRatio, (ratio) => renderer.setPixelRatio(ratio));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.toneMappingExposure = 1;
@@ -89,6 +93,7 @@ export function setupScene() {
         scene,
         camera,
         renderer,
+        resolution,
         sky: {
             sunVisual,
             sunGlow: sunGlow.material,

@@ -9,9 +9,13 @@ import { updateRatConversations, resetConversations } from '../src/game/ratConve
 import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src/game/gardenContact.js';
 import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territorialBark } from '../src/game/dogPursuit.js';
 import assert from 'node:assert/strict';
-import { burrowSchedule, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
+import { createHuntCombo } from '../src/game/huntCombo.js';
+import { adaptiveResolution } from '../src/core/adaptiveResolution.js';
+import { instanceModel } from '../src/world/instances.js';
+import { mergeParts } from '../src/core/mergeParts.js';
+import { burrowChance, burrowSchedule, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
-import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
+import {RIPOSTE, Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
 import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
 import { describe, it } from 'node:test';
 
@@ -459,6 +463,12 @@ describe('zen door', () => {
     it('offers the door on a lucky roll in a normal hunt', () => {
         assert.equal(shouldOfferPortal({ roll: PORTAL_CHANCE - 0.001 }), true);
         assert.equal(shouldOfferPortal({ roll: 0, force: true, unlocked: true }), true);
+    });
+
+    it('raises the odds after each hunt without a door', () => {
+        assert.equal(shouldOfferPortal({ roll: 0.7 }), false);
+        assert.equal(shouldOfferPortal({ roll: 0.7, misses: 1 }), true);
+        assert.equal(shouldOfferPortal({ roll: 0.999, misses: 2 }), true);
     });
 
     it('restores one missing heart on the tenth and twentieth successful Zen catches', () => {
@@ -1927,32 +1937,43 @@ it('dropped gold stays recoverable through shutter closure without restarting lo
     assert.equal(game.bank,4);
 });
 
-it('burrows use five-minute outdoor time slots even after a delayed spawn',()=>{
-    const tick=burrowSchedule();
+it('burrows get a check every two outdoor minutes, even after a delayed spawn',()=>{
+    const tick=burrowSchedule(()=>0);
     let openings=0;
     const spawn=()=>++openings;
-    tick(299,true,spawn);
+    tick(119,true,spawn);
     assert.equal(openings,0);
     tick(1,false,spawn);
     assert.equal(openings,0);
     tick(10,true,spawn);
     assert.equal(openings,1);
-    tick(289,true,spawn);
+    tick(109,true,spawn);
     assert.equal(openings,1);
     tick(1,true,spawn);
     assert.equal(openings,2);
 });
 
-it('a blocked burrow location retries after three seconds',()=>{
-    const tick=burrowSchedule();
-    let attempts=0;
+it('burrow odds start even, climb after each miss and reset after an opening',()=>{
+    assert.deepEqual([0,1,2,3,9].map(n=>Math.round(burrowChance(n)*100)),[50,70,90,100,100]);
+    const rolls=[.6,.75,.95,.99,.55];
+    const tick=burrowSchedule(()=>rolls.shift());
+    let openings=0;
+    const counts=[];
+    for(let i=0;i<5;i++){tick(120,true,()=>++openings);counts.push(openings);}
+    assert.deepEqual(counts,[0,0,0,1,1]);
+});
+
+it('a blocked burrow location retries after three seconds without rolling again',()=>{
+    let rolls=0,attempts=0;
+    const tick=burrowSchedule(()=>{rolls++;return 0;});
     const spawn=()=>++attempts>1;
-    tick(300,true,spawn);
+    tick(120,true,spawn);
     tick(2,true,spawn);
     assert.equal(attempts,1);
     tick(1,true,spawn);
     tick(5,true,spawn);
     assert.equal(attempts,2);
+    assert.equal(rolls,1);
 });
 
 describe('Rat Fight Club',()=>{
@@ -1987,7 +2008,7 @@ describe('Rat Fight Club',()=>{
     });
     it('a last-moment dodge slows time and opens the opponent for a stronger pounce',()=>{
         const {fight,cat}=bout(0),[foe]=fight.foes;
-        assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.2));
+        assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.12));
         assert.ok(fight.dodge(cat));
         assert.equal(fight.perfects,1);
         assert.ok(fight.scale(1/60)<1/60);
@@ -1997,6 +2018,31 @@ describe('Rat Fight Club',()=>{
         assert.equal(fight.hits,0);
         until(fight,cat,()=>!fight.act,1);
         assert.equal(foe.hp,foe.def.hp-8);
+    });
+    it('a swipe right after a perfect dodge counters through armor and guard',()=>{
+        for(const round of [0,3]){
+            const {fight,cat}=bout(round),[foe]=fight.foes;
+            fight.pick=()=>'lunge';
+            assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.12));
+            assert.ok(fight.dodge(cat));
+            foe.guard=1;
+            assert.equal(fight.counterTarget(cat),foe);
+            assert.ok(fight.swipe(cat));
+            until(fight,cat,()=>!fight.act,1);
+            assert.equal(foe.hp,foe.def.hp-RIPOSTE.damage);
+            assert.equal(foe.state,'open');
+            assert.equal(fight.hits,0);
+            assert.equal(fight.counterTarget(cat),null);
+        }
+    });
+    it('the counter window closes and an ordinary dodge never opens it',()=>{
+        const {fight,cat}=bout(0),[foe]=fight.foes;
+        fight.dodge(cat,1,0);
+        assert.equal(fight.counterTarget(cat),null);
+        assert.ok(until(fight,cat,()=>!fight.act&&!fight.cool&&fight.impact(foe,cat)<.12,40));
+        assert.ok(fight.dodge(cat));
+        for(let i=0;i<RIPOSTE.window*60+2;i++)fight.update(1/60,cat);
+        assert.equal(fight.counterTarget(cat),null);
     });
     it('an early dodge is not perfect',()=>{
         const {fight,cat}=bout(0),[foe]=fight.foes;
@@ -2026,9 +2072,54 @@ describe('Rat Fight Club',()=>{
         assert.ok(fight.drain().some(event=>event.type==='tired'));
         assert.ok(until(fight,cat,()=>fight.dodge(cat,1,0),3));
     });
+    it('follows a cat that dodges the moment the warning turns red',()=>{
+        let hits=0;
+        for(let seed=1;seed<=30;seed++){
+            let s=seed*7919;
+            const fight=new Fight(()=>(s=(s*16807)%2147483647)/2147483647),cat={x:0,z:2.4};
+            fight.startRound(0);
+            const [foe]=fight.foes;
+            fight.pick=()=>'lunge';
+            until(fight,cat,()=>foe.state==='shake');
+            fight.dodge(cat,1,0);
+            until(fight,cat,()=>foe.state==='open',3);
+            hits+=fight.hits;
+        }
+        assert.ok(hits>=20,`${hits} of 30 early dodges were punished`);
+    });
+    it('aim assist steps a swipe into range and bends a step toward the opponent',()=>{
+        const {fight,cat}=bout(0),[foe]=fight.foes;
+        Object.assign(cat,{x:0,z:0});
+        Object.assign(foe,{x:0,z:1.6,state:'open',t:9,height:0,pushX:0,pushZ:0});
+        fight.act=null;fight.swipeCool=0;
+        const hp=foe.hp;
+        fight.assist=0;fight.swipe(cat);
+        assert.equal(foe.hp,hp);
+        fight.swipeCool=0;fight.assist=1;fight.swipe(cat);
+        assert.ok(foe.hp<hp);
+        for(let i=0;i<10;i++)fight.update(1/60,cat);
+        assert.ok(cat.z>.05);
+        Object.assign(foe,{x:0,z:3,state:'stalk'});
+        const walk=(assist,dx,dz)=>{const p={x:dx,z:dz};fight.assist=assist;fight.steer(p,{x:0,z:0});return Math.atan2(p.x,p.z);};
+        assert.equal(walk(0,.05,.1),Math.atan2(.05,.1));
+        assert.ok(Math.abs(walk(1,.05,.1))<.2);
+        assert.equal(walk(1,.05,-.1),Math.atan2(.05,-.1));
+        foe.state='shake';
+        assert.equal(walk(1,.05,.1),Math.atan2(.05,.1));
+    });
+    it('sprinting drains stamina until the cat needs a second wind',()=>{
+        const {fight,cat}=bout(0);
+        fight.foes[0].wait=99;
+        for(let i=0;i<6*60;i++)fight.sprint(1/60);
+        assert.equal(fight.stamina,0);
+        assert.ok(fight.winded);
+        assert.equal(fight.dodge(cat),false);
+        assert.ok(until(fight,cat,()=>!fight.winded,3));
+        assert.ok(fight.stamina>=1);
+    });
     it('charges no stamina for a perfect dodge',()=>{
         const {fight,cat}=bout(0),[foe]=fight.foes;
-        assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.2));
+        assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.12));
         const before=fight.stamina;
         assert.ok(fight.dodge(cat));
         assert.equal(fight.stamina,before);
@@ -2060,7 +2151,7 @@ describe('Rat Fight Club',()=>{
             fight.pick=()=>'slam';
             assert.ok(until(fight,cat,()=>foe.state==='strike'));
             if(dodge){
-                until(fight,cat,()=>fight.impact(foe,cat)<.2,2);
+                until(fight,cat,()=>fight.impact(foe,cat)<.1,2);
                 fight.dodge(cat);
             }
             until(fight,cat,()=>foe.state!=='strike',2);
@@ -2117,5 +2208,81 @@ describe('Rat Fight Club',()=>{
         assert.deepEqual(fightAwards({kos:4,tournamentHits:0,beatChampion:false}),{headband:false,scarred:false,belt:false});
         assert.deepEqual(fightAwards({kos:5,tournamentHits:1,beatChampion:false}),{headband:true,scarred:false,belt:false});
         assert.deepEqual(fightAwards({kos:6,tournamentHits:0,beatChampion:true}),{headband:true,scarred:true,belt:true});
+    });
+});
+
+describe('adaptive resolution',()=>{
+    const run=(screen,seconds,time)=>{for(let t=0;t<seconds;){const dt=time(screen.ratio);screen.frame(dt);t+=dt;}};
+    it('stays sharp on a fast device',()=>{
+        const screen=adaptiveResolution(2,()=>{});
+        run(screen,60,()=>1/60);
+        assert.equal(screen.ratio,2);
+    });
+    it('lowers the resolution until a slow device keeps up, then holds steady',()=>{
+        let changes=0;
+        const screen=adaptiveResolution(2,()=>changes++);
+        const load=ratio=>Math.max(1/60,.0125*ratio*ratio);
+        run(screen,40,load);
+        assert.ok(screen.ratio<1.5 && screen.ratio>=.8);
+        const settled=changes;
+        run(screen,20,load);
+        assert.ok(changes-settled<=1);
+    });
+    it('returns to full sharpness when a drop does not help',()=>{
+        const screen=adaptiveResolution(1.5,()=>{});
+        run(screen,60,()=>1/30);
+        assert.equal(screen.ratio,1.5);
+    });
+    it('ignores loading hitches',()=>{
+        const screen=adaptiveResolution(2,()=>{});
+        for(let i=0;i<300;i++)screen.frame(.4);
+        assert.equal(screen.ratio,2);
+    });
+});
+
+describe('shared drawing',()=>{
+    it('hides and restores one copy of an instanced plant',()=>{
+        const plant=new THREE.Group(),leaf=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+        leaf.position.y=.5;plant.add(leaf);
+        const places=[1,2,3].map(x=>new THREE.Matrix4().makeTranslation(x,0,0));
+        const copies=instanceModel(plant,places),mesh=copies.children[0],at=new THREE.Matrix4();
+        copies.setCopyVisible(1,false);
+        mesh.getMatrixAt(1,at);assert.equal(at.elements[0],0);
+        mesh.getMatrixAt(2,at);assert.equal(at.elements[12],3);
+        copies.setCopyVisible(1,true);
+        mesh.getMatrixAt(1,at);
+        assert.deepEqual([at.elements[0],at.elements[12],at.elements[13]],[1,2,.5]);
+    });
+    it('merges parts by material without moving them',()=>{
+        const parent=new THREE.Group(),chain=new THREE.Group(),gold=new THREE.MeshBasicMaterial(),red=new THREE.MeshBasicMaterial();
+        parent.position.x=9;parent.add(chain);
+        for(let i=0;i<4;i++){const link=new THREE.Mesh(new THREE.BoxGeometry(),i<3?gold:red);link.position.x=i;chain.add(link);}
+        const before=new THREE.Box3().setFromObject(parent);
+        mergeParts(chain);
+        assert.equal(chain.children.length,2);
+        const after=new THREE.Box3().setFromObject(parent);
+        assert.deepEqual([after.min.x,after.max.x],[before.min.x,before.max.x]);
+    });
+});
+
+describe('hunt combo',()=>{
+    it('multiplies each catch in a chain up to five times',()=>{
+        const combo=createHuntCombo();
+        const gained=Array.from({length:6},()=>combo.caught('dumb').gained);
+        assert.deepEqual(gained,[100,200,300,400,500,500]);
+        assert.equal(combo.points,2000);
+        assert.equal(combo.best,6);
+    });
+    it('ends when a rat notices the cat, but forgives the scatter after a catch',()=>{
+        const combo=createHuntCombo();
+        combo.caught('scout');combo.caught('pouncer');
+        assert.equal(combo.broken('noticed'),0);
+        assert.equal(combo.times,2);
+        combo.update(3);
+        assert.equal(combo.broken('noticed'),2);
+        assert.equal(combo.times,0);
+        assert.equal(combo.points,800);
+        combo.caught('dumb');
+        assert.equal(combo.broken('missed'),1);
     });
 });

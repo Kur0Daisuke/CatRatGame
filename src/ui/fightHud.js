@@ -1,7 +1,7 @@
 import {t} from '../i18n/index.js';
 import {bindLabel,getBind} from '../core/keybinds.js';
 import {PAD_BINDS,usingGamepad} from '../core/gamepad.js';
-import {FOES,MAX_HEARTS,REQUIRED_ROUNDS,STAMINA,TITLES} from '../game/fightRules.js';
+import {FOES,MAX_HEARTS,REQUIRED_ROUNDS,RIPOSTE,STAMINA,TITLES} from '../game/fightRules.js';
 import {createSpeechBubbles} from './speechBubbles.js';
 
 /** Hearts, opponent health, announcer banner and control prompts for the arena. */
@@ -62,7 +62,7 @@ export function createFightHud({skip}) {
         breath.setAttribute('aria-label',t('fight.stamina'));
         bubbles.clear();
     }
-    function event({type,strong,foe}, game) {
+    function event({type,strong,damage,foe}, game) {
         if (type === 'alert' || (type === 'hit' && foe.hp <= 0)) bubbles.hush(foe);
         if (type === 'perfect') shout(t('fight.perfect'),'is-perfect');
         else if (type === 'tired') {
@@ -73,11 +73,11 @@ export function createFightHud({skip}) {
         else if (type === 'block') shout(t('fight.block'));
         else if (type === 'closed') shout(t('fight.closed'));
         else if (type === 'ko') shout(t('fight.ko'),'is-big');
-        else if (type === 'hit' && strong) shout(t('fight.counter'),'is-perfect');
+        else if (type === 'hit' && strong) shout(t('fight.counter'),damage === RIPOSTE.damage ? 'is-big' : 'is-perfect');
         else if (type === 'snack') shout(t('fight.snack'),'is-perfect');
         else if (type === 'bell') note.textContent = t('fight.tip.'+TITLES[game.round]);
     }
-    function update(dt, game, ready, camera) {
+    function update(dt, game, ready, camera, counter) {
         bubbles.update(dt,camera);
         [...breath.children].forEach((pip,i) => pip.style.setProperty('--left',Math.max(0,Math.min(1,game.stamina-i)).toFixed(3)));
         breath.classList.toggle('is-low',game.stamina < 1);
@@ -104,8 +104,12 @@ export function createFightHud({skip}) {
             }));
             keys.hidden = touch();
         }
-        prompt.hidden = !ready || game.phase !== 'fight';
-        if (!prompt.hidden) prompt.textContent = key('pounce')+'  '+t(game.counter > 0 ? 'fight.counterNow' : 'fight.pounceNow');
+        prompt.hidden = !(ready || counter) || game.phase !== 'fight';
+        prompt.classList.toggle('is-counter',counter);
+        if (counter) {
+            prompt.style.setProperty('--left',(game.riposte/RIPOSTE.window).toFixed(3));
+            prompt.textContent = key('climb')+'  '+t('fight.counterNow');
+        } else if (!prompt.hidden) prompt.textContent = key('pounce')+'  '+t(game.counter > 0 ? 'fight.counterNow' : 'fight.pounceNow');
         dim.className = 'fight-dim'+(game.slow > 0 && game.phase === 'fight' ? ' is-slow' : '');
     }
     return {round,event,update,

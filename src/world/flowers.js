@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { loadScenery } from '../core/modelLoader.js';
 import { PLAY_RADIUS } from '../core/worldBounds.js';
 import { applyTerrainPose } from '../core/collision.js';
+import { simplifyModel } from '../core/simplifyModel.js';
+import { instanceModel } from './instances.js';
 
+let thin = null;
 const FLOWER_MODEL = '/models/purple_flower_patch.glb';
 
 export function scatterFlowers(scene, terrain, count = 140, token = null) {
@@ -16,13 +19,13 @@ export function scatterFlowers(scene, terrain, count = 140, token = null) {
             void (async () => {
                 try {
                     if (token?.cancelled) return;
-                    const template = gltf.scene;
-                    template.traverse((child) => {
-                        if (child.isMesh) {
-                            child.castShadow = true;
-                            child.receiveShadow = true;
-                        }
-                    });
+                    // One patch has 12,000 triangles, far more than its size on screen can show.
+                    thin ??= simplifyModel(gltf.scene, { keep: 0.2, error: 0.1, normals: 0.3 });
+                    const template = await thin;
+                    if (token?.cancelled) return;
+                    const base = template.clone(true);
+                    base.position.set(0, 0, 0); base.quaternion.identity(); base.scale.setScalar(1);
+                    const flower = new THREE.Object3D(), matrices = [];
 
                     const playLimit = PLAY_RADIUS - 2.5;
                     let placed = 0;
@@ -41,18 +44,27 @@ export function scatterFlowers(scene, terrain, count = 140, token = null) {
                         const slope = Math.abs(terrain.getHeightAt(x + 0.3, z) - terrain.getHeightAt(x - 0.3, z));
                         if (slope > 0.42) continue;
 
-                        const flower = template.clone(true);
                         const scale = 0.35 + Math.random() * 0.45;
                         flower.scale.setScalar(scale);
                         const flowerYaw = Math.random() * Math.PI * 2;
                         flower.position.set(x, 0, z);
                         applyTerrainPose(flower, flowerYaw, 0);
-                        group.add(flower);
+                        flower.updateMatrix();
+                        matrices.push(flower.matrix.clone());
                         placed++;
                         if (placed % 28 === 0) {
                             await new Promise((resolve) => setTimeout(resolve, 0));
                         }
                     }
+                    if (token?.cancelled) return;
+                    // Grouped by area, so patches behind the camera are skipped.
+                    const areas = new Map(), side = (playLimit * 2) / 3;
+                    for (const place of matrices) {
+                        const key = [12, 14].map((i) => Math.floor((place.elements[i] + playLimit) / side)).join();
+                        if (!areas.has(key)) areas.set(key, []);
+                        areas.get(key).push(place);
+                    }
+                    for (const places of areas.values()) group.add(instanceModel(base, places, { receiveShadow: true }));
                 } finally {
                     token?.pieceDone?.();
                 }
