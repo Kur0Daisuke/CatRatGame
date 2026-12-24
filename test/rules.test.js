@@ -11,6 +11,8 @@ import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territoria
 import assert from 'node:assert/strict';
 import { burrowSchedule, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
+import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
+import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
 import { describe, it } from 'node:test';
 
 it('shows actual mapped inputs for tutorial and HUD prompts', () => {
@@ -1951,4 +1953,169 @@ it('a blocked burrow location retries after three seconds',()=>{
     tick(1,true,spawn);
     tick(5,true,spawn);
     assert.equal(attempts,2);
+});
+
+describe('Rat Fight Club',()=>{
+    const seeded=()=>{let s=7;return ()=>(s=(s*16807)%2147483647)/2147483647;};
+    function bout(round){
+        const fight=new Fight(seeded()),cat={x:0,z:2.4};
+        fight.startRound(round);
+        fight.hazard=null;
+        for(let i=0;i<200;i++)fight.update(1/60,cat);
+        return {fight,cat};
+    }
+    function until(fight,cat,test,seconds=20){
+        for(let i=0;i<seconds*60;i++){
+            if(test())return true;
+            fight.update(1/60,cat);
+        }
+        return false;
+    }
+
+    it('never counts survived time or landed hits as progress',()=>{
+        const {fight,cat}=bout(0);
+        for(let i=0;i<120*60;i++){fight.hearts=MAX_HEARTS;fight.update(1/60,cat);}
+        assert.ok(fight.hits>10);
+        assert.equal(fight.kos,0);
+        assert.equal(fight.phase,'fight');
+    });
+    it('ends the run when the hearts are gone',()=>{
+        const {fight,cat}=bout(0);
+        assert.ok(until(fight,cat,()=>fight.phase==='lost',90));
+        assert.equal(fight.hits,MAX_HEARTS);
+        assert.equal(fight.kos,0);
+    });
+    it('a last-moment dodge slows time and opens the opponent for a stronger pounce',()=>{
+        const {fight,cat}=bout(0),[foe]=fight.foes;
+        assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.2));
+        assert.ok(fight.dodge(cat));
+        assert.equal(fight.perfects,1);
+        assert.ok(fight.scale(1/60)<1/60);
+        // Pressed too early, the pounce waits for the opening and then interrupts the dodge.
+        assert.equal(fight.pounce(cat),false);
+        assert.ok(until(fight,cat,()=>fight.act?.type==='pounce',2));
+        assert.equal(fight.hits,0);
+        until(fight,cat,()=>!fight.act,1);
+        assert.equal(foe.hp,foe.def.hp-8);
+    });
+    it('an early dodge is not perfect',()=>{
+        const {fight,cat}=bout(0),[foe]=fight.foes;
+        assert.ok(until(fight,cat,()=>foe.state==='windup'));
+        fight.dodge(cat,1,0);
+        assert.equal(fight.perfects,0);
+        assert.equal(fight.slow,0);
+    });
+    it('armor stops swipes until the Tank hits the wall',()=>{
+        const {fight,cat}=bout(3),[foe]=fight.foes;
+        cat.x=foe.x;cat.z=foe.z+.8;
+        fight.swipe(cat);
+        assert.equal(foe.hp,foe.def.hp);
+        assert.equal(fight.pounce(cat),false);
+        Object.assign(foe,{state:'strike',move:'charge',yaw:0,x:0,z:0,reach:12,travel:12});
+        cat.x=4;cat.z=0;
+        assert.ok(until(fight,cat,()=>foe.state==='open',3));
+        assert.ok(fight.drain().some(event=>event.type==='crash'));
+    });
+    it('runs out of breath after three early dodges and recovers',()=>{
+        const {fight,cat}=bout(0);
+        fight.foes[0].wait=99;
+        const spam=()=>{fight.dodge(cat,1,0);until(fight,cat,()=>!fight.cool,1);};
+        for(let i=0;i<3;i++)spam();
+        fight.drain();
+        assert.equal(fight.dodge(cat,1,0),false);
+        assert.ok(fight.drain().some(event=>event.type==='tired'));
+        assert.ok(until(fight,cat,()=>fight.dodge(cat,1,0),3));
+    });
+    it('charges no stamina for a perfect dodge',()=>{
+        const {fight,cat}=bout(0),[foe]=fight.foes;
+        assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.2));
+        const before=fight.stamina;
+        assert.ok(fight.dodge(cat));
+        assert.equal(fight.stamina,before);
+    });
+    it('mixes moves without using one three times running',()=>{
+        const {fight}=bout(5),[foe]=fight.foes,seen=new Set();
+        let last=[];
+        for(const health of [1,.5,.2]){
+            foe.hp=foe.def.hp*health;
+            for(let i=0;i<120;i++){
+                const move=fight.pick(foe);
+                assert.ok(!(last[0]===move&&last[1]===move));
+                last=[move,last[0]];seen.add(move);
+            }
+        }
+        assert.equal(seen.size,9);
+    });
+    it('a bluff cannot be dodged perfectly and a real strike follows',()=>{
+        const {fight,cat}=bout(1),[foe]=fight.foes;
+        fight.pick=()=>'feint';
+        assert.ok(until(fight,cat,()=>foe.state==='shake'));
+        assert.equal(fight.impact(foe,cat),Infinity);
+        assert.ok(until(fight,cat,()=>foe.state==='strike',2));
+        assert.ok(until(fight,cat,()=>fight.hits===1,2));
+    });
+    it('a slam reaches the whole ring but passes a dodging cat',()=>{
+        for(const dodge of [false,true]){
+            const {fight,cat}=bout(5),[foe]=fight.foes;
+            fight.pick=()=>'slam';
+            assert.ok(until(fight,cat,()=>foe.state==='strike'));
+            if(dodge){
+                until(fight,cat,()=>fight.impact(foe,cat)<.2,2);
+                fight.dodge(cat);
+            }
+            until(fight,cat,()=>foe.state!=='strike',2);
+            assert.equal(fight.hits,dodge?0:1);
+        }
+    });
+    it('falling timber crushes a rat and one spectator reacts',()=>{
+        const {fight,cat}=bout(3),[foe]=fight.foes,said=[];
+        const chatter=fightChatter((who,key)=>said.push([who,key]),seeded());
+        cat.x=-3;foe.x=3;foe.z=0;
+        fight.blast(3,0,1,cat);
+        for(const event of fight.drain())chatter.event(event,fight);
+        assert.equal(foe.hp,foe.def.hp-3);
+        assert.deepEqual(said.filter(([who])=>who==='crowd'),[['crowd','fight.caesar']]);
+    });
+    it('has text for every taunt and entrance',async()=>{
+        const {default:text}=await import('../src/i18n/en.js');
+        for(let i=0;i<FILM_SETS;i++)for(let j=0;j<3;j++)assert.ok(text[`fight.film.${i}.${j}`]);
+        for(let i=0;i<DUEL_SETS;i++)for(let j=0;j<3;j++)assert.ok(text[`fight.duel.${i}.${j}`]);
+        for(const [who,count] of Object.entries(TAUNTS))for(let i=0;i<count;i++)
+            for(const part of who==='twins'?['.a','.b']:[''])assert.ok(text[`fight.taunt.${who}.${i}${part}`],who+i);
+        for(let i=0;i<HURT_TAUNTS;i++)assert.ok(text['fight.hurtTaunt.'+i]);
+        const next=shuffled(FILM_SETS,seeded()),drawn=Array.from({length:FILM_SETS},next);
+        assert.equal(new Set(drawn).size,FILM_SETS);
+        assert.notEqual(next(),drawn.at(-1));
+    });
+    it('shows every arena event once before repeating',()=>{
+        const fight=new Fight(seeded()),seen=new Set();
+        fight.startRound(0);
+        assert.equal(fight.hazard,null);
+        for(let i=0;i<HAZARDS.length;i++){fight.startRound(1);seen.add(fight.hazard.type);}
+        assert.equal(seen.size,HAZARDS.length);
+    });
+    it('grants each achievement for the right moment',()=>{
+        const won=(round,more)=>fightFeats({type:'cleared'},{round,hits:0,skipped:false,beatChampion:round===5,...more});
+        assert.deepEqual(won(0),['opening-bell']);
+        assert.deepEqual(won(1),[]);
+        assert.deepEqual(won(4),['not-a-scratch']);
+        assert.deepEqual(won(4,{hits:1}),[]);
+        assert.deepEqual(won(5),['fries-included','twelve-times']);
+        assert.deepEqual(won(5,{hits:1}),['fries-included']);
+        assert.deepEqual(won(5,{skipped:true}),['fries-included']);
+        assert.deepEqual(fightFeats({type:'hit',strong:true,counter:false},{}),[]);
+        assert.deepEqual(fightFeats({type:'hit',strong:true,counter:true},{}),['counter-offer']);
+    });
+    it('never mentions Zen marks inside the arena',async()=>{
+        for(const lang of ['en','ja','my']){
+            const text=(await import(`../src/i18n/${lang}.js`)).default;
+            for(const [key,value] of Object.entries(text))if(key.startsWith('fight.'))assert.doesNotMatch(value,/zen|marks|禅|マーク|ဇင်/i,lang+' '+key);
+        }
+    });
+    it('pays for wins only and ignores Champion hits for the scarred coat',()=>{
+        assert.deepEqual(PURSE,{won:1000,champion:2000,lost:0});
+        assert.deepEqual(fightAwards({kos:4,tournamentHits:0,beatChampion:false}),{headband:false,scarred:false,belt:false});
+        assert.deepEqual(fightAwards({kos:5,tournamentHits:1,beatChampion:false}),{headband:true,scarred:false,belt:false});
+        assert.deepEqual(fightAwards({kos:6,tournamentHits:0,beatChampion:true}),{headband:true,scarred:true,belt:true});
+    });
 });

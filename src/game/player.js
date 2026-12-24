@@ -12,6 +12,7 @@ import { gameSfx } from '../systems/gameSfx.js';
 import { codeMatchesBind, getBind, onKeybindsChange } from '../core/keybinds.js';
 import { applyEquippedHat } from './catHats.js';
 import { equippedCoatId } from './wardrobe.js';
+import { wearScars } from './catScars.js';
 
 export const CAT_MODELS = [
     { id: 'original', label: 'Original', url: '/models/cat-original.glb', swatch: '#75695d' },
@@ -21,6 +22,7 @@ export const CAT_MODELS = [
     { id: 'green', label: 'Alien Green', url: '/models/cat-original.glb', swatch: '#3caf62', tint: 0x3dcc6a },
     { id: 'nebula', label: 'Nebula', url: '/models/cat-original.glb', swatch: '#bc63ff', tint: 0xbc63ff },
     { id: 'midnight', label: 'Midnight', url: '/models/cat-original.glb', swatch: '#202336', tint: 0x575c73 },
+    { id: 'scarred', label: 'Battle-scarred', url: '/models/cat-original.glb', swatch: '#8d5a4c', scars: true },
     { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', swatch: '#52fff1', tint: 0x52fff1 }
 ];
 
@@ -146,7 +148,7 @@ export class Player {
         if (!variant) throw new Error(`Unknown cat model: ${id}`);
         const request = ++this.modelRequest;
         if (!this.modelCache.has(id)) {
-            const pending = new ModelLoader().loadAsync(variant.url).then(({ scene }) => {
+            const pending = new ModelLoader().loadAsync(variant.url).then(async ({ scene }) => {
                 const tint = variant.tint != null ? new THREE.Color(variant.tint) : null;
                 scene.traverse((child) => {
                     if (!child.isMesh) return;
@@ -165,6 +167,7 @@ export class Player {
                     if (!next.length) return;
                     child.material = Array.isArray(child.material) ? next : next[0];
                 });
+                if (variant.scars) await wearScars(scene);
                 return scene;
             }).catch((error) => {
                 this.modelCache.delete(id);

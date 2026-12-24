@@ -1,3 +1,4 @@
+import { ringLight } from './ringLight.js';
 import * as THREE from 'three';
 import { ModelLoader } from '../core/modelLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -39,7 +40,31 @@ function graduationCap() {
     return cap;
 }
 
+// Tailored to the cat's body and exported in its mesh space, so these need no seating.
+const FITTED_URL = '/models/cat-fight-gear.glb';
+const FITTED = new Set(['headband', 'belt']);
+let fittedGear = null;
+
+function loadFitted(id) {
+    fittedGear ??= new ModelLoader().loadAsync(FITTED_URL).then(({ scene }) => {
+        scene.traverse((child) => {
+            if (!child.isMesh) return;
+            child.castShadow = true;
+            if (child.material.metalness > 0.1 || child.material.metalnessMap) {
+                child.material.envMap = ringLight();
+                child.material.envMapIntensity = 1.8;
+            }
+        });
+        return scene;
+    }).catch((error) => {
+        fittedGear = null;
+        throw error;
+    });
+    return fittedGear.then((scene) => scene.getObjectByName(id));
+}
+
 function loadTemplate(id) {
+    if (FITTED.has(id)) return loadFitted(id);
     if (id === 'graduate' && !templates.has(id)) templates.set(id,Promise.resolve(graduationCap()));
     if (!templates.has(id)) {
         const pending = new ModelLoader().loadAsync(HAT_URL[id]).then(({ scene }) => {
@@ -147,12 +172,18 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
     const previous = model.getObjectByName('cat-hat');
     if (previous) previous.removeFromParent();
     const id = equippedHatId();
-    if (!id || (id !== 'graduate' && !HAT_URL[id])) return Promise.resolve(true);
+    if (!id || (id !== 'graduate' && !FITTED.has(id) && !HAT_URL[id])) return Promise.resolve(true);
 
     return loadTemplate(id).then((template) => {
         if (model.userData.hatReq !== req || equippedHatId() !== id) return false;
         const mesh = bodyMesh(model);
         if (!mesh?.geometry) return;
+        if (FITTED.has(id)) {
+            const gear = template.clone();
+            gear.name = 'cat-hat';
+            mesh.add(gear);
+            return true;
+        }
         const { box, toModel } = boundsInModel(model, mesh);
         if (box.isEmpty()) return;
         const size = box.getSize(new THREE.Vector3());

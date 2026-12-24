@@ -1,4 +1,6 @@
 import victoryUrl from '../music/Victory.mp3';
+import loseUrl from '../music/Lose.mp3';
+import fightUrl from '../music/FightClub.mp3';
 import tutorialUrl from '../music/Tuto.mp3';
 import ritualUrl from '../music/summoning.mp3';
 import bossUrl from '../music/UFOBoss.mp3';
@@ -50,7 +52,10 @@ function makeLoopingAudio(url) {
 export function createGameMusic() {
     const victoryEl = makeLoopingAudio(victoryUrl);
     victoryEl.loop = false;
-    let victoryActive = false;
+    const loseEl = makeLoopingAudio(loseUrl);
+    loseEl.loop = false;
+    // The victory or defeat track that owns the speakers right now.
+    let ending = null;
     const tutorialEl = makeLoopingAudio(tutorialUrl);
     let tutorialGain = null;
     const ritualEl = makeLoopingAudio(ritualUrl);
@@ -62,7 +67,7 @@ export function createGameMusic() {
     const nightEl = makeLoopingAudio(nightUrl);
     const chaseEl = makeLoopingAudio(chaseUrl);
     const sugarEl = makeLoopingAudio(sugarUrl);
-    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url),makeLoopingAudio(caveChaseUrl)];
+    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url),makeLoopingAudio(caveChaseUrl), makeLoopingAudio(fightUrl)];
 
     let ctx = null;
     let unlocked = false;
@@ -100,6 +105,7 @@ export function createGameMusic() {
         const victoryGain = ctx.createGain();
         victoryGain.gain.value = BG_VOLUME;
         ctx.createMediaElementSource(victoryEl).connect(victoryGain).connect(masterGain);
+        ctx.createMediaElementSource(loseEl).connect(victoryGain);
         tutorialGain = ctx.createGain();
         tutorialGain.gain.value = 0;
         ctx.createMediaElementSource(tutorialEl).connect(tutorialGain).connect(masterGain);
@@ -241,9 +247,11 @@ export function createGameMusic() {
         }
     }
 
-    function playVictory() {
-        if (!unlocked || !ctx || victoryActive) return;
-        victoryActive = true;
+    const playVictory = () => playEnding(victoryEl);
+    const playLose = () => playEnding(loseEl);
+    function playEnding(el) {
+        if (!unlocked || !ctx || ending) return;
+        ending = el;
         stopCaves();
         stopSugar();
         stopBed(bgEl, bgGain);
@@ -253,15 +261,15 @@ export function createGameMusic() {
         stopBed(bossEl, bossGain);
         stopBed(ritualEl, ritualGain);
         stopBed(tutorialEl, tutorialGain);
-        victoryEl.currentTime = 0;
-        playIfPaused(victoryEl);
+        el.currentTime = 0;
+        playIfPaused(el);
     }
 
     function stopVictory() {
-        if (!victoryActive) return;
-        victoryActive = false;
-        victoryEl.pause();
-        victoryEl.currentTime = 0;
+        if (!ending) return;
+        ending.pause();
+        ending.currentTime = 0;
+        ending = null;
     }
 
     function onMenu() {
@@ -380,7 +388,7 @@ export function createGameMusic() {
         if (!unlocked) return;
         await ensureRunning();
 
-        if (victoryActive) return;
+        if (ending) return;
         if (phase === 'training') {
             playBed(tutorialEl, tutorialGain, paused ? TUTORIAL_VOLUME * 0.25 : TUTORIAL_VOLUME, delta);
         } else if (!tutorialEl.paused) {
@@ -450,8 +458,10 @@ export function createGameMusic() {
         }
 
         if (inGame && cave) {
-            if (!caveOn || (caveIndex === 2) !== caveChase) {
-                caveIndex = caveChase ? 2 : pickCaveTrack();
+            // 2 is the heist chase and 3 the fight club. Anything lower is a quiet cave track.
+            const track = caveChase === 'fight' ? 3 : caveChase ? 2 : 0;
+            if (!caveOn || (caveIndex > 1 ? caveIndex : 0) !== track) {
+                caveIndex = track || pickCaveTrack();
                 caveEls[caveIndex].currentTime = 0;
                 caveOn = true;
             }
@@ -518,6 +528,7 @@ export function createGameMusic() {
         },
         unlock,
         playVictory,
+        playLose,
         stopVictory,
         stopCaves,
         onMenu,

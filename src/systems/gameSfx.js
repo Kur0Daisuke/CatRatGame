@@ -531,6 +531,22 @@ export function createGameSfx() {
         },
 
         heistSound(name) { playNamed(name); },
+        /** Ringside bell: one strike opens a round, three close it. */
+        fightBell(strikes = 1) {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            for (let i = 0; i < strikes; i++) {
+                const start = ctx.currentTime + i * 0.24;
+                for (const [frequency, level] of [[1240, 0.13], [1873, 0.07], [2960, 0.035]]) {
+                    const tone = ctx.createOscillator(), gain = ctx.createGain();
+                    tone.frequency.value = frequency;
+                    gain.gain.setValueAtTime(level, start);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.9);
+                    tone.connect(gain).connect(masterGain);
+                    tone.start(start);
+                    tone.stop(start + 0.95);
+                }
+            }
+        },
         heistCountdown(seconds) {
             // Reuse the short UI click, lifting pitch and level toward the deadline.
             const urgency=(10-seconds)/10;

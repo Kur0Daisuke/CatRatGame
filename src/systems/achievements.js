@@ -1,4 +1,5 @@
 import {heistProgress} from '../game/heistRules.js';
+import {fightFeats} from '../game/fightRules.js';
 import { dbToMeterFill } from './catSound.js';
 import { qteRankInfo, qteSkill } from './qteDifficulty.js';
 import { t } from '../i18n/index.js';
@@ -37,6 +38,11 @@ export const ACHIEVEMENTS = [
     {id:'gold-thief',name:'The Big Cheese',detail:'Escape with the golden wheel.'},
     {id:'silent-paws',name:'Silent Paws',detail:'Win on Normal without being spotted.'},
     {id:'vault-ghost',name:'Ghost of the Vault',detail:'Three consecutive unspotted wins.',goal:3,stat:'cleanHeists'},
+    {id:'opening-bell',name:'First Rule of Fight Club',detail:'Win your first bout in Rat Fight Club.'},
+    {id:'counter-offer',name:'Counter Offer',detail:'Land a counterattack after a perfect dodge.'},
+    {id:'not-a-scratch',name:'Not a Scratch',detail:'Win the Fight Club tournament without taking a hit.'},
+    {id:'fries-included',name:'Fries Included',detail:'Defeat the Fight Club Champion.'},
+    {id:'twelve-times',name:'Twelve Times Better',detail:'Win all six bouts in one run without taking a hit.'},
 ];
 
 const listeners = new Set();
@@ -346,6 +352,13 @@ export function noteHeist(result,game){
     for(const id of awards)grant(titles,id);
     persist();
     return {streak,titles};
+}
+
+/** Returns the names of achievements this Fight Club event unlocked. */
+export function noteFightEvent(event,game){
+    const titles=[];
+    for(const id of fightFeats(event,game))grant(titles,id);
+    return titles;
 }
 
 export function noteZenScore(marks) {

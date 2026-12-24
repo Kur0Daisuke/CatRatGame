@@ -1,0 +1,126 @@
+import {t} from '../i18n/index.js';
+import {bindLabel,getBind} from '../core/keybinds.js';
+import {PAD_BINDS,usingGamepad} from '../core/gamepad.js';
+import {FOES,MAX_HEARTS,REQUIRED_ROUNDS,STAMINA,TITLES} from '../game/fightRules.js';
+import {createSpeechBubbles} from './speechBubbles.js';
+
+/** Hearts, opponent health, announcer banner and control prompts for the arena. */
+export function createFightHud({skip}) {
+    const root = document.createElement('div');
+    root.className = 'fight-hud';
+    root.hidden = true;
+    root.innerHTML = `
+        <div class="fight-top"><p class="fight-name"></p><div class="fight-bars"></div><p class="fight-event"></p></div>
+        <div class="fight-hearts" role="img"></div>
+        <div class="fight-banner" role="status"><small></small><strong></strong><em></em></div>
+        <p class="fight-call" aria-hidden="true"></p>
+        <p class="fight-prompt" hidden></p>
+        <div class="fight-breath" role="img"></div>
+        <div class="fight-keys"></div>
+        <div class="fight-dim"></div>`;
+    document.body.append(root);
+    const find = name => root.querySelector('.fight-'+name);
+    const name = find('name'), bars = find('bars'), note = find('event'), hearts = find('hearts');
+    const banner = find('banner'), call = find('call'), prompt = find('prompt'), keys = find('keys'), dim = find('dim'), breath = find('breath');
+    const bubbles = createSpeechBubbles(root);
+    breath.append(...Array.from({length:STAMINA},() => document.createElement('i')));
+    // The film reuses the heist's letterbox subtitle.
+    const subtitles = document.querySelector('.heist-subtitle');
+    const skipButton = document.createElement('button');
+    skipButton.type = 'button';
+    skipButton.className = 'heist-skip fight-skip';
+    skipButton.hidden = true;
+    skipButton.onclick = skip;
+    document.body.append(skipButton);
+    let bannerTime = 0, callTime = 0, painted = '';
+
+    const touch = () => document.body.classList.contains('touch-ui') && !usingGamepad();
+    function key(action) {
+        if (usingGamepad()) return PAD_BINDS[action];
+        if (touch()) return {skill:t('touch.dodge'),climb:t('touch.swipe'),pounce:t('touch.pounce')}[action];
+        return action === 'climb' ? t('fight.click') : bindLabel(getBind(action));
+    }
+    function shout(text, tone = '') {
+        call.textContent = text;
+        call.className = 'fight-call '+tone;
+        // Restart the pop animation for back-to-back calls.
+        void call.offsetWidth;
+        call.classList.add('is-live');
+        callTime = .95;
+    }
+    function round(game) {
+        const title = TITLES[game.round], champion = game.round === REQUIRED_ROUNDS;
+        root.hidden = false;
+        banner.children[0].textContent = champion ? t('fight.titleBout') : t('fight.round',{n:game.round+1,total:REQUIRED_ROUNDS});
+        banner.children[1].textContent = t('fight.foe.'+title);
+        banner.children[2].textContent = t('fight.line.'+title);
+        banner.classList.add('is-live');
+        bannerTime = 3.2;
+        name.textContent = t('fight.foe.'+title);
+        note.textContent = game.hazard ? t('fight.event.'+game.hazard.type) : t('fight.tip.'+title);
+        painted = '';
+        breath.setAttribute('aria-label',t('fight.stamina'));
+        bubbles.clear();
+    }
+    function event({type,strong,foe}, game) {
+        if (type === 'alert' || (type === 'hit' && foe.hp <= 0)) bubbles.hush(foe);
+        if (type === 'perfect') shout(t('fight.perfect'),'is-perfect');
+        else if (type === 'tired') {
+            shout(t('fight.tired'),'is-tired');
+            breath.classList.remove('is-empty'); void breath.offsetWidth; breath.classList.add('is-empty');
+        } else if (type === 'crash') shout(t('fight.crash'),'is-perfect');
+        else if (type === 'clang') shout(t('fight.clang'));
+        else if (type === 'block') shout(t('fight.block'));
+        else if (type === 'closed') shout(t('fight.closed'));
+        else if (type === 'ko') shout(t('fight.ko'),'is-big');
+        else if (type === 'hit' && strong) shout(t('fight.counter'),'is-perfect');
+        else if (type === 'snack') shout(t('fight.snack'),'is-perfect');
+        else if (type === 'bell') note.textContent = t('fight.tip.'+TITLES[game.round]);
+    }
+    function update(dt, game, ready, camera) {
+        bubbles.update(dt,camera);
+        [...breath.children].forEach((pip,i) => pip.style.setProperty('--left',Math.max(0,Math.min(1,game.stamina-i)).toFixed(3)));
+        breath.classList.toggle('is-low',game.stamina < 1);
+        if (bannerTime > 0 && (bannerTime -= dt) <= 0) banner.classList.remove('is-live');
+        if (callTime > 0 && (callTime -= dt) <= 0) call.classList.remove('is-live');
+        const labels = ['skill','climb','pounce'].map(key);
+        const state = [game.hearts,...game.foes.map(f => f.hp),...labels].join();
+        if (state !== painted) {
+            painted = state;
+            hearts.textContent = '♥'.repeat(game.hearts)+'♡'.repeat(MAX_HEARTS-game.hearts);
+            hearts.setAttribute('aria-label',t('fight.hearts',{n:game.hearts,total:MAX_HEARTS}));
+            hearts.classList.toggle('is-low',game.hearts === 1);
+            bars.replaceChildren(...game.rivals.map(foe => {
+                const bar = document.createElement('span');
+                bar.className = 'fight-bar';
+                bar.style.setProperty('--left',foe.hp/FOES[foe.kind].hp);
+                return bar;
+            }));
+            keys.replaceChildren(...[['skill','dodge'],['climb','swipe'],['pounce','pounce']].map(([action,verb],i) => {
+                const item = document.createElement('span'), cap = document.createElement('kbd');
+                cap.textContent = labels[i];
+                item.append(cap,' '+t('fight.'+verb));
+                return item;
+            }));
+            keys.hidden = touch();
+        }
+        prompt.hidden = !ready || game.phase !== 'fight';
+        if (!prompt.hidden) prompt.textContent = key('pounce')+'  '+t(game.counter > 0 ? 'fight.counterNow' : 'fight.pounceNow');
+        dim.className = 'fight-dim'+(game.slow > 0 && game.phase === 'fight' ? ' is-slow' : '');
+    }
+    return {round,event,update,
+        say(who, id, where) { bubbles.say(who,t(id),where,2.7,who === 'crowd' ? 'is-crowd' : ''); },
+        subtitle(id) { subtitles.textContent = id ? t(id) : ''; },
+        film(on, label = 'heist.skip') {
+            skipButton.hidden = !on;
+            skipButton.textContent = t(label);
+            subtitles.textContent = '';
+            if (on) root.hidden = true;
+        },
+        hide() {
+            root.hidden = skipButton.hidden = true;
+            subtitles.textContent = '';
+            banner.classList.remove('is-live'); call.classList.remove('is-live');
+            bubbles.clear();
+        }};
+}

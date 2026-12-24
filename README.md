@@ -107,15 +107,36 @@ A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Fol
 
 In Zen, a deployed dog can sleep once per night for up to 32 seconds when it is free to rest. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
 
-After two Zen catches, watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits cycle through Cheese Heist on Normal, a UFO lab and a fight club. In the lab, hold sneak beside three power cells. In the club, survive six lunges. The lab and club allow 55 seconds and end on the third alarm. Return to the blue ring and use the climb control to leave. A successful run draws out a Golden Rat. The yard simulation pauses below ground, while Zen elapsed time continues.
+After two Zen catches, watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits alternate between Cheese Heist on Normal and the Rat Fight Club. The yard simulation pauses below ground, while Zen elapsed time continues.
 
 
 ### Cheese Heist
 
-Choose Cheese Heist directly from the main menu to play Easy or Normal without unlocking Hunt. Aisles, crates, vent pairs and cheese locations are shuffled each run. Walk up to one cheese wheel at a time and bring it back to the blue ring. Carrying a wheel slows the cat. Crates and shelves block sight. Sneak across wooden boards to avoid drawing guards, use bottles to distract them, and use the paired vents to cross the storeroom. Interactions use the mapped climb control.
+Choose Minigames on the main menu, then Cheese Heist, to play Easy or Normal without unlocking Hunt. Aisles, crates, vent pairs and cheese locations are shuffled each run. Walk up to one cheese wheel at a time and bring it back to the blue ring. Carrying a wheel slows the cat. Crates and shelves block sight. Sneak across wooden boards to avoid drawing guards, use bottles to distract them, and use the paired vents to cross the storeroom. Interactions use the mapped climb control.
 
 After three deliveries, use the blue ring to escape or enter the vault. Taking the gold gives you at most 24 seconds to get back. The central shutter closes after 2.6 seconds, so look for a side aisle. Getting spotted with the gold ends the run. A successful Zen escape earns 500 marks, or 1,000 total with the gold. Delivery times exclude the vault cinematic and vent travel. Standalone runs can be retried from the results card and do not submit Hunt or Zen scores.
 
 The skippable opening shows guard patrols and all three cheese locations before the cat drops in. A confirmed sighting triggers a whistle and smoke escape back to the blue ring. Delivered wheels stay banked. A lost alarm budget or getting caught carrying gold still ends the run.
 
 The Thief hat unlocks after a golden escape. Three consecutive unspotted wins unlock the Midnight coat. Either difficulty counts, in standalone or Zen. A confirmed sighting or failed heist resets the streak. The five achievements cover a first delivery, any escape, a golden escape, an unspotted Normal win and the three-win streak.
+
+### Rat Fight Club
+
+Choose Minigames on the main menu, then Rat Fight Club. It needs no Hunt unlock. Beat the Rookie, Boxer, Ninja, Tank and Twins in one run. Only knockouts advance the tournament. Time survived never does. The cat has five hearts and recovers one after each bout.
+
+- Move with the usual controls. Sprint costs no stamina here. The skill control dodges, left click swipes and the pounce control leaps at a dizzy opponent. On a controller, swipe uses the climb control. Prompts follow the saved mapping.
+- Stamina holds three dodges and refills after a short pause. A perfect dodge is free. Sprint, swipes and pounces never cost any.
+- A red ! appears before an attack and shakes once the opponent commits. A yellow shake is a bluff, with the real strike right behind it. Dodge just before the hit for a perfect dodge, which slows time and sets up a stronger counterattack.
+- Opponents pick their moves at random and never use one three times running. The set covers lunges, jabs, leaps, charges, bluffs, tail sweeps, slams with a shockwave, thrown stars and smoke. The Champion adds more as he loses health.
+- From the second bout, one arena event joins in: falling crates, puddles, thrown cheese, blackouts, a collapsing barricade or a rogue spectator. All six appear before any repeats.
+- After the Twins, leave as the winner or fight the Champion for the belt. The arena does not mention marks. When it is reached through a Zen burrow, a tournament win still adds 1,000 to the score and beating the Champion adds 2,000. Losing adds nothing.
+- The tournament unlocks the Boxer headband. The Champion unlocks the Champion belt, which uses the hat slot. A tournament without a hit unlocks the Battle-scarred coat.
+- Five achievements cover a first bout, a counterattack, a tournament without a hit, the Champion and all six bouts without a hit. Bouts skipped with `?fight=` do not count toward the no-hit ones.
+
+The opponents, announcer and heckler come from `public/models/arena-rats.glb`, which is built on the yard rat with fitted gear and a small skeleton. The headband and belt are in `public/models/cat-fight-gear.glb` and the scarred coat is `public/cat-scarred.jpg`.
+
+The intro picks one of seven three-line exchanges and goes through them all before repeating. Opponents taunt before the bell, between attacks and after landing a hit. A crate or barricade that lands on a rat does 3 damage, and one spectator shouts “Caesar....”. Counts live in `src/game/fightChatter.js` and the lines are in the language files.
+
+The contenders sit in the back row beside the announcer and jump into the ring for their bout. The Champion has his own skippable entrance, and beating him brings the announcer down to declare the winner. Bouts play `src/music/FightClub.mp3` and a defeat plays `src/music/Lose.mp3`.
+
+On the Vite development server, `?fight=2` to `?fight=6` skips to a later bout after the intro. Six is the Champion. Rules live in `src/game/fightRules.js`. To list another minigame, add it to `src/ui/minigameMenu.js`.

@@ -9,10 +9,11 @@ import { burrowSchedule, canTurnGold } from './backyardRules.js';
 import {heistDirector} from './heistDirector.js';
 import {breakHeistStreak,noteDelivery} from '../systems/achievements.js';
 import { createHeistRoom } from './heistRoom.js';
+import { createFightClub } from './fightClub.js';
 import { t } from '../i18n/index.js';
 import '../styles/events.css';
 
-export function createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd}) {
+export function createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd}) {
     const cat=player.container.position;
     const header=document.createElement('div');
     const marker=document.createElement('div');
@@ -211,11 +212,12 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         hole.add(runner);
         say(t('cellar.follow'),4);
     }
-    function leave(win=false,announce=true){
+    function leave(win=false,announce=true,line=win?'cellar.heistExit':'cellar.backYard'){
         if(!player.underground)return;
         stopShot();
         player.underground=false;
         document.body.classList.remove('in-cellar','in-heist');
+        club?.stop();
         if(heistActive){director.clear();gameSfx.stopAllSnores();}
         heistActive=false;
         scene.add(player.container);
@@ -235,7 +237,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         applyTerrainPose(player.container,player.headingYaw);
         player.stunImmunityLeft=Math.max(player.stunImmunityLeft,1.5);
         hole.visible=announce;header.hidden=marker.hidden=true;
-        if(announce)say(win?t('cellar.heistExit'):t('cellar.backYard'),3);
+        if(announce)say(t(line),3);
     }
     const subtitle=document.createElement('div');
     subtitle.className='heist-subtitle';
@@ -260,6 +262,21 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         }
     }
     let warehouse,director,heistActive=false,introPending=false;
+    let club=null,visits=0;
+    function startFight(){
+        if(!rats.some(r=>r.ratModel) && !club)return false;
+        club??=createFightClub({player,camera,look,onOffer:onFightOffer,onWin:onFightWin,onEnd:onFightEnd});
+        origin=cat.clone();view={...look};
+        header.hidden=marker.hidden=true;
+        exitReady=false;
+        player.underground=true;
+        document.body.classList.add('in-cellar');
+        say('',0);
+        pounce.hidePrompt();treeClimb.hidePrompt();
+        gameSfx.stopChaseBark();gameSfx.stopAllSnores();
+        club.start();
+        return true;
+    }
     function startHeist(level){
         const rat=rats.find(r=>r.ratModel);
         if(!rat && !warehouse)return false;
@@ -289,6 +306,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     }
     function enter(){
         if(player.underground){
+            if(club?.active){club.swipe();return true;}
             if(heistActive && director.active){director.finishIntro();return true;}
             if(shot)return true;
             const item=warehouse.game.action;
@@ -298,7 +316,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             return true;
         }
         if(!available() || distance(cat,hole.position)>1.8)return false;
-        return startHeist(1);
+        // Burrows alternate between the warehouse and the arena.
+        return visits++%2 ? startFight() : startHeist(1);
     }
     let safe=false;
     reset();
@@ -321,6 +340,10 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             warehouse.animateShot(0,cat,null,0);
             stopShot();
         }
+    }
+    function cellarFrame(dt,renderer){
+        if(club?.active)club.frame(dt,renderer);
+        else heistFrame(dt,renderer);
     }
     function heistFrame(dt,renderer){
         if(!heistActive)return;
@@ -465,13 +488,14 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             marker.hidden=false;marker.textContent=useLabel()+'  '+t('cellar.enter');
         }
     }
-    return {reset,update,caught,enter,startHeist,leave,cellarFrame:heistFrame,renderYard,
+    return {reset,update,caught,enter,startHeist,startFight,leave,cellarFrame,renderYard,
+        get fight(){return club?.active ? club : null;},
         get cameraFocus(){
             if(!launching && !(sinking && exitSink))return cat;
             const blend=launching ? 1 : T.MathUtils.smoothstep(sinking,0,.65);
             return exitFocus.set(hole.position.x,groundY,hole.position.z).lerp(cat,1-.48*blend);
         },
-        get caveChase(){return heistActive && warehouse.game.lockdown;},
+        get caveChase(){return club?.active && club.loud ? 'fight' : heistActive && warehouse.game.lockdown;},
         get burrowPosition(){return hole.visible ? hole.position : null;},
         get near(){return player.underground?exitReady:available()&&distance(cat,hole.position)<1.8;}};
 }
