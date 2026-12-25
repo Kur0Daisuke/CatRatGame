@@ -7,6 +7,10 @@ export const PHASES = [
     { speed: 5.5, warning: 0.9, capture: 2, cooldown: 3.5, radius: 2.8, recovery: 3 }
 ];
 
+// The rats lost their tractor beam research. Captures take half as long again.
+const WEAK_PHASES = PHASES.map(p => ({ ...p, capture: p.capture * 1.5 }));
+const WEAK_PULL = 0.6;
+
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = p => ({ x: p.x, z: p.z });
 const patterns = [
@@ -133,20 +137,22 @@ function move(p, goal, step) {
 }
 
 export class Harvester {
-    constructor(cat, props, cue = () => {}) {
+    /** `damaged` starts with one core already dead. `weakBeam` pulls less and takes longer to capture. */
+    constructor(cat, props, cue = () => {}, { damaged = false, weakBeam = false } = {}) {
         this.props = props;
         this.cue = cue;
         this.pos = point(closestProp(props,cat));
         this.last = point(cat);
         this.origin = point(cat);
-        this.cores = 3;
+        this.cores = this.startCores = damaged ? 2 : 3;
+        this.weakBeam = weakBeam;
         this.index = this.time = this.grace = this.boost = this.reveal = 0;
         this.lostCat = 0;
         this.enter('arrival');
     }
 
-    get phase() { return Math.min(2, 3 - this.cores); }
-    get cfg() { return PHASES[this.phase]; }
+    get phase() { return Math.min(2, this.startCores - this.cores); }
+    get cfg() { return this.weakBeam ? WEAK_PHASES[this.phase] : PHASES[this.phase]; }
 
     enter(state) {
         this.state = state;
@@ -310,7 +316,7 @@ export class Harvester {
             const hit = this.rings.find(r => distance(cat, r) <= r.radius);
             if (hit && !this.grace && !player.invisible) {
                 this.exposure += dt;
-                const force = (0.65 + 0.93 * this.exposure / cfg.capture) * (this.boost ? 1.2 : 1);
+                const force = (0.65 + 0.93 * this.exposure / cfg.capture) * (this.boost ? 1.2 : 1) * (this.weakBeam ? WEAK_PULL : 1);
                 const scale = force / Math.max(0.5, distance(cat, hit));
                 player.tractorX = (hit.x - cat.x) * scale;
                 player.tractorZ = (hit.z - cat.z) * scale;

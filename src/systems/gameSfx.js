@@ -128,7 +128,7 @@ function setListenerPose(listener, x, y, z, fx, fy, fz) {
 }
 
 export function createGameSfx() {
-    let ctx = null;
+    let ctx = null, noiseBuffer = null;
     let masterGain = null, humLeft = 0;
     let earFilter = null;
     let unlocked = false;
@@ -597,6 +597,72 @@ export function createGameSfx() {
         },
 
         heistSound(name) { playNamed(name); },
+
+        /** The dark lab has its own ears, because the yard's listener sleeps underground. */
+        xenoEars(player, yaw) { if (ctx && unlocked) updateListener(player, yaw); },
+        /** Tones and noise bursts for the hunt. `strength` runs from 0 to 1. */
+        xeno(name, worldPos = null, strength = 1) {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            const now = ctx.currentTime;
+            let out = masterGain;
+            if (worldPos) {
+                if (distTo({ x: worldPos.x, y: 0.5, z: worldPos.z }) > 24) return;
+                out = makePanner({ refDistance: 1.5, maxDistance: 24, rolloff: 1 }, { x: worldPos.x, y: 0.5, z: worldPos.z });
+                out.connect(masterGain);
+            }
+            const tone = (type, from, to, length, level, delay = 0) => {
+                const osc = ctx.createOscillator(), gain = ctx.createGain(), start = now + delay;
+                osc.type = type;
+                osc.frequency.setValueAtTime(from, start);
+                osc.frequency.exponentialRampToValueAtTime(to, start + length);
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.linearRampToValueAtTime(level, start + Math.min(0.02, length / 4));
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+                osc.connect(gain).connect(out);
+                osc.start(start);
+                osc.stop(start + length + 0.02);
+            };
+            const air = (from, to, length, level, q = 1, delay = 0) => {
+                if (!noiseBuffer) {
+                    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+                    const data = noiseBuffer.getChannelData(0);
+                    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+                }
+                const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain(), start = now + delay;
+                src.buffer = noiseBuffer; src.loop = true;
+                filter.type = 'bandpass'; filter.Q.value = q;
+                filter.frequency.setValueAtTime(from, start);
+                filter.frequency.exponentialRampToValueAtTime(to, start + length);
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.linearRampToValueAtTime(level, start + Math.min(0.05, length / 3));
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+                src.connect(filter).connect(gain).connect(out);
+                src.start(start);
+                src.stop(start + length + 0.02);
+            };
+            if (name === 'beep') tone('square', 1100 + 900 * strength, 1000 + 880 * strength, 0.09, 0.045 + 0.05 * strength);
+            else if (name === 'tick') tone('sine', 320, 260, 0.05, 0.05);
+            else if (name === 'thud') { tone('sine', 90, 38, 0.16, 0.5 * strength); air(900, 300, 0.05, 0.12 * strength); }
+            else if (name === 'heart') { tone('sine', 62, 40, 0.13, 0.4 * strength); tone('sine', 54, 36, 0.13, 0.28 * strength, 0.19); }
+            else if (name === 'hiss') air(3200, 5200, 0.9, 0.3, 0.8);
+            else if (name === 'lost') air(1800, 700, 0.8, 0.2, 2);
+            else if (name === 'scream') {
+                tone('sawtooth', 620, 1500, 0.28, 0.16); tone('sawtooth', 1500, 420, 0.7, 0.18, 0.26);
+                tone('sawtooth', 1560, 455, 0.7, 0.14, 0.27); air(2600, 1100, 0.95, 0.4, 1.4);
+            }
+            else if (name === 'rattle') for (let i = 0; i < 5; i++) { air(2100, 900, 0.07, 0.4, 3, i * 0.13); tone('square', 170, 110, 0.05, 0.08, i * 0.13); }
+            else if (name === 'open') { air(700, 240, 0.32, 0.6, 1); tone('triangle', 190, 60, 0.3, 0.4); }
+            else if (name === 'ventIn' || name === 'ventOut') for (let i = 0; i < 4; i++) { tone('triangle', 210 - i * 22, 70, 0.22, 0.36, i * 0.2); air(1300, 500, 0.12, 0.3, 2, i * 0.2); }
+            else if (name === 'clatter') for (let i = 0; i < 4; i++) { tone('triangle', 1900 - i * 210, 900, 0.09, 0.34 / (i + 1), i * 0.11); air(4200, 2200, 0.05, 0.3 / (i + 1), 3, i * 0.11); }
+            else if (name === 'hum') { tone('sawtooth', 120, 240, 0.9, 0.09); tone('sine', 480, 960, 0.9, 0.06); }
+            else if (name === 'klaxon') { tone('sawtooth', 440, 330, 0.5, 0.2); tone('sawtooth', 440, 330, 0.5, 0.2, 0.62); }
+            else if (name === 'cloak') { air(500, 2400, 0.4, 0.2, 1); tone('sine', 300, 900, 0.35, 0.07); }
+            else if (name === 'exhale' || name === 'gasp') { air(1600, 420, name === 'gasp' ? 0.8 : 0.4, name === 'gasp' ? 0.45 : 0.18, 1); }
+            else if (name === 'empty') tone('triangle', 150, 90, 0.12, 0.14);
+            else if (name === 'babble') { const f = 150 + Math.random() * 120; tone('sawtooth', f, f * (0.8 + Math.random() * 0.5), 0.07 + Math.random() * 0.05, 0.035); tone('triangle', f * 2.5, f * 2, 0.07, 0.03); }
+            else if (name === 'skillWarn') { tone('sine', 1320, 1320, 0.12, 0.16); tone('sine', 1760, 1760, 0.18, 0.14, 0.12); }
+            else if (name === 'skillMiss') { air(5200, 900, 0.35, 0.7, 0.7); tone('sawtooth', 240, 55, 0.4, 0.3); air(3000, 2400, 0.08, 0.4, 3, 0.4); air(3400, 2400, 0.06, 0.3, 3, 0.55); }
+        },
         /** Ringside bell: one strike opens a round, three close it. */
         fightBell(strikes = 1) {
             if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;

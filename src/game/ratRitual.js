@@ -9,6 +9,9 @@ const position = rat => rat.ratContainer.position;
 const invitations = ['dlg.ritual.invite.0', 'dlg.ritual.invite.1', 'dlg.ritual.invite.2', 'dlg.ritual.invite.3'];
 const panic = ['dlg.ritual.panic.0', 'dlg.ritual.panic.1', 'dlg.ritual.panic.2'];
 
+/** Seconds a blackout in the UFO lab adds before the rats can gather again. */
+export const RITUAL_DELAY = 120;
+
 export function ritualTactics(catches) {
     return { interval: catches >= 30 ? 60 : 90, invite: catches >= 10 ? 0.42 : 0.85,
         guards: catches >= 20 ? 2 : 0, secluded: catches >= 30 };
@@ -189,8 +192,16 @@ export function createRatRitual(random = Math.random) {
         }
         return { id:e.id, count, x:center.x, y:center.y, z:center.z };
     }
+    /** Push the next gathering back, and break up one that has already begun. */
+    function postpone(seconds) {
+        const left = event ? 0 : Math.max(0, wait);
+        reset(left + seconds);
+        // Late-game rats normally cut the wait short. A dead generator stops that too.
+        accelerated = true;
+        earliest = wait;
+    }
     function misfire(catches, outcome = 'misfire') {
         if (event) abort(event.center, ritualTactics(catches), outcome);
     }
-    return { update, reset, misfire, get current() { return event; } };
+    return { update, reset, postpone, misfire, get current() { return event; } };
 }

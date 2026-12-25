@@ -137,6 +137,8 @@ function makePool(color, opacity) {
 export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted, onCatTaken,
     onAbductionDone, onRitualFailure, onArrival, onVictory, onTruceEnd, say }) {
     const view = createHarvesterView(scene, sky, player, CAT_LENGTH);
+    // What the cat broke in the UFO lab. It lasts until the next boss arrives.
+    let sabotaged = {};
     let boss = null, pending = null, schedule = visitSchedule();
     let nightFight = false, dogAway = 0, visit = 'fly';
     const holder = new THREE.Group();
@@ -312,7 +314,8 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
             return;
         }
         const cat = player.container.position;
-        boss = new Harvester(cat, view.garden.props, name => gameSfx.harvesterCue(name));
+        boss = new Harvester(cat, view.garden.props, name => gameSfx.harvesterCue(name), sabotaged);
+        sabotaged = {};
         nightFight = mode === 'zen' && night >= 0.45 && !devUfoMode();
         state = 'boss';
         player.harvesterActive = true;
@@ -595,6 +598,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         mode = nextMode === 'zen' ? 'zen' : 'hunt';
         view.garden.reset();
         schedule = visitSchedule();
+        sabotaged = {};
         devTimer = 2.4;
         devHandled = false;
         canTalk = true;
@@ -820,6 +824,10 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
     }
 
     return {
+        sabotage(mission) {
+            if (mission === 'papers') sabotaged.weakBeam = true;
+            else if (mission === 'meltdown') sabotaged.damaged = true;
+        },
         garden: view.garden, modelReady, warmUp, begin, stop, update, restoreLights: view.restoreLights,
         get ritualBlocked() { return !!pending || state !== 'idle' || dogAway > 0 || schedule.cooldown > 0 || !!devUfoMode(); },
         get ritualProgress() { return schedule.progress; },

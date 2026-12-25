@@ -10,10 +10,12 @@ import {heistDirector} from './heistDirector.js';
 import {breakHeistStreak,noteDelivery} from '../systems/achievements.js';
 import { createHeistRoom } from './heistRoom.js';
 import { createFightClub } from './fightClub.js';
+import { createLabRun } from './labRun.js';
+import { createXenoRun } from './xenoRun.js';
 import { t } from '../i18n/index.js';
 import '../styles/events.css';
 
-export function createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd}) {
+export function createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onLabEnd,onXenoEnd}) {
     const cat=player.container.position;
     const header=document.createElement('div');
     const marker=document.createElement('div');
@@ -218,6 +220,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         player.underground=false;
         document.body.classList.remove('in-cellar','in-heist');
         club?.stop();
+        lab?.stop();
+        xeno?.stop();
         if(heistActive){director.clear();gameSfx.stopAllSnores();}
         heistActive=false;
         scene.add(player.container);
@@ -237,7 +241,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         applyTerrainPose(player.container,player.headingYaw);
         player.stunImmunityLeft=Math.max(player.stunImmunityLeft,1.5);
         hole.visible=announce;header.hidden=marker.hidden=true;
-        if(announce)say(t(line),3);
+        if(announce)say(t(line),line.startsWith('lab.') ? 5 : 3);
     }
     const subtitle=document.createElement('div');
     subtitle.className='heist-subtitle';
@@ -262,7 +266,32 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         }
     }
     let warehouse,director,heistActive=false,introPending=false;
-    let club=null,visits=0;
+    let club=null,lab=null,xeno=null,visits=0;
+    function startLab(level,mission){
+        if(!rats.some(r=>r.ratModel) && !lab)return false;
+        lab??=createLabRun({player,camera,look,useLabel,onEnd:onLabEnd});
+        goUnder();
+        lab.start(level,mission);
+        return true;
+    }
+    /** Playable test of the Jailbreak hunt. It only opens from the Minigames menu. */
+    function startXeno(level,film){
+        if(!rats.some(r=>r.ratModel) && !xeno)return false;
+        xeno??=createXenoRun({player,camera,look,onEnd:onXenoEnd});
+        goUnder();
+        xeno.start(level,film);
+        return true;
+    }
+    function goUnder(){
+        origin=cat.clone();view={...look};
+        header.hidden=marker.hidden=true;
+        exitReady=false;
+        player.underground=true;
+        document.body.classList.add('in-cellar');
+        say('',0);
+        pounce.hidePrompt();treeClimb.hidePrompt();
+        gameSfx.stopChaseBark();gameSfx.stopAllSnores();
+    }
     function startFight(){
         if(!rats.some(r=>r.ratModel) && !club)return false;
         club??=createFightClub({player,camera,look,onOffer:onFightOffer,onWin:onFightWin,onEnd:onFightEnd});
@@ -307,6 +336,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     function enter(){
         if(player.underground){
             if(club?.active){club.swipe();return true;}
+            if(lab?.active){lab.use();return true;}
+            if(xeno?.active){xeno.use();return true;}
             if(heistActive && director.active){director.finishIntro();return true;}
             if(shot)return true;
             const item=warehouse.game.action;
@@ -316,8 +347,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             return true;
         }
         if(!available() || distance(cat,hole.position)>1.8)return false;
-        // Burrows alternate between the warehouse and the arena.
-        return visits++%2 ? startFight() : startHeist(1);
+        // Burrows take turns: the warehouse, the lab, then the arena.
+        return [()=>startHeist(1),()=>startLab(1),startFight][visits++%3]();
     }
     let safe=false;
     reset();
@@ -343,6 +374,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     }
     function cellarFrame(dt,renderer){
         if(club?.active)club.frame(dt,renderer);
+        else if(lab?.active)lab.frame(dt,renderer);
+        else if(xeno?.active)xeno.frame(dt,renderer);
         else heistFrame(dt,renderer);
     }
     function heistFrame(dt,renderer){
@@ -488,14 +521,16 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             marker.hidden=false;marker.textContent=useLabel()+'  '+t('cellar.enter');
         }
     }
-    return {reset,update,caught,enter,startHeist,startFight,leave,cellarFrame,renderYard,
+    return {reset,update,caught,enter,startHeist,startFight,startLab,startXeno,leave,cellarFrame,renderYard,
+        get xeno(){return xeno?.active ? xeno : null;},
+        get labMission(){return lab?.game.mission;},
         get fight(){return club?.active ? club : null;},
         get cameraFocus(){
             if(!launching && !(sinking && exitSink))return cat;
             const blend=launching ? 1 : T.MathUtils.smoothstep(sinking,0,.65);
             return exitFocus.set(hole.position.x,groundY,hole.position.z).lerp(cat,1-.48*blend);
         },
-        get caveChase(){return club?.active && club.loud ? 'fight' : heistActive && warehouse.game.lockdown;},
+        get caveChase(){return club?.active && club.loud ? 'fight' : lab?.active ? lab.loud : xeno?.active ? xeno.loud : heistActive && warehouse.game.lockdown;},
         get burrowPosition(){return hole.visible ? hole.position : null;},
-        get near(){return player.underground?exitReady:available()&&distance(cat,hole.position)<1.8;}};
+        get near(){return player.underground?(lab?.active?lab.near:xeno?.active?xeno.near:exitReady):available()&&distance(cat,hole.position)<1.8;}};
 }

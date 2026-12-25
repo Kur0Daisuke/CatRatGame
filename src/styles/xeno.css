@@ -1,0 +1,76 @@
+/* Project Meow: the hunt */
+.xeno-hud{position:fixed;inset:0;z-index:16;pointer-events:none;color:#d9f5e6;font-family:Oswald,sans-serif}
+.xeno-hud[hidden],body:not([data-phase="playing"]) .xeno-hud,body.settings-open .xeno-hud{display:none}
+.xeno-hud [hidden]{display:none!important}
+.xeno-top{position:absolute;top:4%;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;padding:8px 22px 10px;background:#06110ed9;border-bottom:2px solid #6dffb866;font-size:clamp(13px,1.4vw,18px);letter-spacing:.05em;white-space:nowrap}
+.xeno-top b{font-weight:600;color:#a9ffd6}
+.xeno-lives{letter-spacing:.2em;font-size:.9em}
+.xeno-lift{color:#ffc04d;font-weight:600;min-width:2ch}
+.xeno-lift:empty,.xeno-lives:empty{display:none}
+.xeno-say{position:absolute;left:50%;top:14%;transform:translate(-50%,-8px);max-width:min(620px,78vw);display:flex;gap:12px;align-items:center;padding:10px 20px 10px 12px;background:#07130fe6;border-radius:22px;opacity:0;transition:opacity .2s,transform .2s}
+.xeno-say.is-on{opacity:1;transform:translate(-50%,0)}
+.xeno-say i{flex:none;width:34px;height:34px;border-radius:50% 50% 46% 46%;background:radial-gradient(ellipse 5px 8px at 32% 52%,#050807 96%,#0000),radial-gradient(ellipse 5px 8px at 68% 52%,#050807 96%,#0000),#9db8a8}
+.xeno-say p{margin:0;font:500 clamp(14px,1.35vw,18px)/1.4 "Segoe UI",system-ui,sans-serif;text-wrap:balance}
+.xeno-prompt{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);margin:0;padding:6px 18px 8px;background:#0b0906d9;color:#ffdb83;font-size:clamp(13px,1.3vw,17px);letter-spacing:.04em;white-space:pre}
+.xeno-side{position:absolute;right:22px;bottom:20px;width:198px}
+.xeno-tracker{display:block;width:198px;height:auto;filter:drop-shadow(0 0 8px #0c3f2c)}
+.xeno-bar{position:relative;display:flex;align-items:center;gap:8px;margin-top:7px}
+.xeno-bar small{width:52px;font-size:11px;letter-spacing:.05em;color:#a7c5b7;white-space:nowrap}
+.xeno-bar i{flex:1;height:7px;background:linear-gradient(90deg,var(--tone) calc(var(--fill)*100%),#ffffff1c 0)}
+.xeno-bar.is-breath{--tone:#7fe9ff}
+.xeno-bar.is-legs{--tone:#a6e06a}
+.xeno-bar.is-empty{--tone:#ff6a55}
+.xeno-keys{position:absolute;left:22px;bottom:20px;display:grid;gap:7px;font-size:13px;color:#b8cfc4}
+.xeno-keys span{display:flex;align-items:center;gap:9px;white-space:pre}
+.xeno-keys kbd{min-width:22px;padding:2px 7px 3px;text-align:center;font:600 12px Oswald,sans-serif;color:#0a1411;background:#b9d8ca;border-radius:3px}
+/* Heartbeat: the closer the Xenorat, the harder it hits */
+.xeno-dread{--fear:0;position:absolute;inset:0;opacity:calc(var(--fear)*.55);box-shadow:inset 0 0 30vmin 5vmin #56060a;transition:opacity .4s}
+.xeno-dread.is-beat{animation:xeno-dread .5s ease-out}
+@keyframes xeno-dread{0%,45%{opacity:calc(var(--fear)*.55)}12%{opacity:var(--fear)}58%{opacity:calc(var(--fear)*.85)}}
+.xeno-heart{--fear:0;position:absolute;right:88px;bottom:236px;width:66px;height:66px}
+.xeno-heart svg{position:relative;width:100%;height:100%;overflow:visible;fill:#8f1a1c;stroke:#d9584c;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 0 calc(4px + var(--fear)*16px) #ff2a1e)}
+.xeno-heart .vein,.xeno-heart .shine{fill:none;stroke-width:4.4;stroke-linecap:round;stroke:#a62a28}
+.xeno-heart .shine{stroke:#ff9c8c;stroke-width:3}
+.xeno-heart[data-level="2"] svg{fill:#b51c1c}
+.xeno-heart[data-level="3"] svg{fill:#e0261f}
+.xeno-heart i{position:absolute;inset:0;border:2px solid #ff4a3a;border-radius:50%;opacity:0}
+.xeno-heart.is-beat svg{animation:xeno-beat .5s ease-out}
+.xeno-heart.is-beat i{animation:xeno-ring .6s ease-out}
+@keyframes xeno-beat{0%,40%,100%{transform:none}12%{transform:scale(calc(1.12 + var(--fear)*.34))}55%{transform:scale(calc(1.06 + var(--fear)*.18))}}
+@keyframes xeno-ring{0%{transform:scale(.7);opacity:var(--fear)}100%{transform:scale(calc(1.2 + var(--fear)*1.1));opacity:0}}
+/* Skill check: the same bar as catching a rat, without dimming the corridor */
+.xeno-check{background:none;padding-top:30vh}
+.xeno-check.is-warn .pounce-qte{opacity:.55}
+.xeno-check.is-warn .pounce-qte-track{animation:xeno-warn .22s alternate infinite}
+.xeno-check.is-good .pounce-qte-label{color:#ffe27a}
+.xeno-check.is-good .pounce-qte-track{box-shadow:0 0 26px #ffd86a}
+.xeno-check.is-bad .pounce-qte-label{color:#ff7a66}
+.xeno-check.is-bad .pounce-qte-track{box-shadow:0 0 26px #ff3a24;animation:xeno-shake .3s}
+@keyframes xeno-warn{to{filter:brightness(1.9)}}
+@keyframes xeno-shake{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
+/* During the film only the lesson is on screen */
+body.heist-film .xeno-hud>:not(.xeno-check,.xeno-heart,.xeno-black){visibility:hidden}
+body.heist-film .xeno-heart{right:50%;bottom:24vh;transform:translateX(50%) scale(1.5)}
+body.heist-film .xeno-check{padding-top:22vh}
+body.heist-film.in-xeno .touch-controls{visibility:hidden}
+.xeno-black{position:absolute;inset:0;background:#000;opacity:0}
+.xeno-peek{position:absolute;inset:0;background:repeating-linear-gradient(180deg,#040605 0 3.2vh,#04060500 3.7vh 10.5vh,#040605 11vh 12vh);box-shadow:inset 0 0 30vmin 12vmin #000}
+.xeno-peek.is-box{background:radial-gradient(ellipse 46vw 15vh at 50% 50%,#0000 96%,#150d07 100%)}
+@media(max-width:840px),(max-height:520px){
+    .xeno-side{right:auto;left:14px;top:12px;bottom:auto;width:118px}
+    .xeno-tracker{width:118px}
+    .xeno-bar{margin-top:4px}
+    .xeno-bar small{width:38px;font-size:9px}
+    .xeno-bar i{height:5px}
+    .xeno-top{gap:12px;padding:5px 14px 6px}
+}
+body.touch-ui .xeno-keys{display:none}
+body.touch-ui .xeno-say{max-width:52vw}
+body.touch-ui .xeno-heart{left:146px;top:18px;right:auto;bottom:auto;width:52px;height:52px}
+body.touch-ui.heist-film .xeno-heart{left:50%;top:auto;bottom:24vh;transform:translateX(-50%) scale(1.5)}
+@media(prefers-reduced-motion:reduce){.xeno-say,.xeno-dread{transition:none}.xeno-dread.is-beat,.xeno-heart.is-beat i,.xeno-check .pounce-qte-track{animation:none!important}}
+.heist-tiers.is-three{grid-template-columns:repeat(3,1fr)}
+.lab-panel .heist-card button.heist-back+.heist-back{margin-top:8px}
+.xeno-hud.is-caught :is(.xeno-side,.xeno-keys){visibility:hidden}
+.xeno-hud:lang(my) *{letter-spacing:0!important;font-family:"Noto Sans Myanmar",sans-serif}
+body.touch-ui .xeno-prompt{bottom:26%}

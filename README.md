@@ -34,7 +34,7 @@ Fastest clears and Zen marks are stored in Netlify Blobs. The browser reports el
 
 The simulation caps physics steps at 50 ms. The hunt timer uses uncapped elapsed time during active play. Settings freeze gameplay, including timed effects and the Zen day/night cycle.
 
-On HTTPS or localhost, the production build saves the game shell, all music, sound effects and models during the first online load. Wait for “Ready for offline play” before disconnecting. If you select “Play while saving”, stay online until the download finishes. The complete cache is about 80 MB. Offline play uses local progress. Live leaderboard updates and feedback require a connection. Clearing site data or browser storage eviction requires another online visit. The game saves downloaded models in browser Cache Storage when available. Each file is versioned by content at build time or dev server startup. Restart the dev server after changing models. Returning to the menu reuses loaded scenery and prepares a fresh yard in the background. A first visit requires a network connection.
+On HTTPS or localhost, the production build saves the game shell, all music, sound effects and models during the first online load. Wait for “Ready for offline play” before disconnecting. If you select “Play while saving”, stay online until the download finishes. The complete cache is about 85 MB. Offline play uses local progress. Live leaderboard updates and feedback require a connection. Clearing site data or browser storage eviction requires another online visit. The game saves downloaded models in browser Cache Storage when available. Each file is versioned by content at build time or dev server startup. Restart the dev server after changing models. Returning to the menu reuses loaded scenery and prepares a fresh yard in the background. A first visit requires a network connection.
 
 Cat variants are standalone GLB models in `public/models/`. Run `node scripts/create-cat-variants.cjs` to regenerate them from `public/models/cat-original.glb`.
 
@@ -138,7 +138,7 @@ A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Fol
 
 The dog walks home for a one-minute nap in its doghouse after 70–120 seconds, then every 90–150 seconds, and soon after nightfall. With several dogs in Zen they take turns, one at a time, and the breaks are much shorter. A dog that sees the cat on the way chases it first, and dogs at the last pressure stage do not nap. The turns live in `src/game/dogNaps.js`. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
 
-Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits alternate between Cheese Heist on Normal and the Rat Fight Club. The yard simulation pauses below ground, while Zen elapsed time continues.
+Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits take turns: Cheese Heist on Normal, Project Meow on Normal, then the Rat Fight Club. The yard simulation pauses below ground, while Zen elapsed time continues.
 
 
 The quiet door that unlocks Zen has a 50% chance in the first hunt, 75% in the second and is certain from the third, until the cat steps through.
@@ -162,6 +162,40 @@ The skippable opening shows guard patrols and all three cheese locations before 
 The Thief hat unlocks after a golden escape. Three consecutive unspotted wins unlock the Midnight coat. Either difficulty counts, in standalone or Zen. A confirmed sighting or failed heist resets the streak. The five achievements cover a first delivery, any escape, a golden escape, an unspotted Normal win and the three-win streak.
 
 The storeroom props are built in `src/game/heistProps.js`. The planks, crates and beams use the shared `public/wood texture.jpg`, and stone, iron and sackcloth come from `public/heist/`. Collision comes from `layout()` in `src/game/heistRules.js`, so changing a prop does not change where the cat can walk.
+
+### Project Meow
+
+Choose Minigames on the main menu, then Project Meow, for Easy or Normal. The rats are building a UFO in a lab under the yard. Each visit picks a different mission from the last one, and the room is mirrored at random.
+
+- **Power Failure:** switch off three generators in the order ▲ ● ■. The symbols move every run. A wrong switch turns all of them back on.
+- **Classified Information:** steal three folders and bring them to the blue ring. Getting caught puts carried folders back, but delivered ones are safe.
+- **Meltdown:** stop both coolant pumps, overload the reactor, then escape within 25 seconds (32 on Easy).
+
+Lasers and the spinning turbine shock the cat and alert every rat. Cameras only see movement, and a full sighting sends the tractor beam after the cat. Leave the beam's circle within two seconds. A cat that is caught by the beam or a rat goes to the holding tube and has to break the glass. That counts as one alarm, and the fourth ends the run. The breaker cabinet switches off cameras and lasers. Amber floor plates open the reactor gate for ten seconds. The rat in the yellow hard hat repairs anything that stays broken, including the cabinet. Dropped cheese distracts nearby rats, mechanic included.
+
+In Zen, a completed mission weakens the rats above ground. The lab does not award marks.
+
+| Mission | Effect in the same Zen run |
+| --- | --- |
+| Power Failure | The next rat ritual comes 2 minutes later |
+| Classified Information | The next Harvester pulls 40% less and takes 50% longer to capture the cat |
+| Meltdown | The next Harvester arrives with one core already broken |
+
+On the Vite development server, `?lab=power`, `?lab=papers` or `?lab=meltdown` fixes the mission. Rules and difficulty live in `src/game/labRules.js`, the room in `labRoom.js`, its props in `labProps.js`, and the intro and HUD in `labRun.js`.
+
+#### The Hunt (test)
+
+Project Meow, then The Hunt, opens a playable test of the next version. The power is out, a Xenorat is loose, and an alien called Pawl rides on your back. Restart three consoles, call the lift and survive until it opens. The maze, vents, hiding places and cans change every run.
+
+The opening film plays once per visit and can be skipped. The cat falls out of a vent onto Pawl, who was escaping too, and he explains the plan. The shots are in `src/game/xenoFilm.js`.
+
+- Climb control: use, hide, or switch the motion tracker on and off. The tracker beeps, and the Xenorat hears it.
+- Skill control: Pawl holds his breath and you both turn invisible for a few seconds. It also works inside a hiding place that is being opened.
+- Pounce control: throw a can to make a noise somewhere else.
+- Heart: it appears within 15 metres of the Xenorat and beats faster as it gets closer. Walls do not hide it.
+- Skill checks: restarting a console brings up the same timing bar as the yard, on the skill control. A hit saves time. A miss loses time and throws sparks the Xenorat can hear.
+
+The Xenorat checks the kind of hiding place you use most, and stops falling for cans. Normal and Hard restart you at the last console. Nightmare gives you one life. The rules are in `src/game/xenoRules.js`, and each level's numbers are in `huntTiers`. `src/game/xenoCast.js` loads and moves the Xenorat, Pawl and the lockers. Their models (`xenorat.glb`, `pawl.glb` and `locker.glb`) were sculpted for this game.
 
 ### Rat Fight Club
 

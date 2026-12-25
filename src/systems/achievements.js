@@ -1,5 +1,6 @@
 import {heistProgress} from '../game/heistRules.js';
 import {fightFeats} from '../game/fightRules.js';
+import {MISSIONS,labProgress} from '../game/labRules.js';
 import { dbToMeterFill } from './catSound.js';
 import { qteRankInfo, qteSkill } from './qteDifficulty.js';
 import { t } from '../i18n/index.js';
@@ -43,6 +44,11 @@ export const ACHIEVEMENTS = [
     {id:'not-a-scratch',name:'Not a Scratch',detail:'Win the Fight Club tournament without taking a hit.'},
     {id:'fries-included',name:'Fries Included',detail:'Defeat the Fight Club Champion.'},
     {id:'twelve-times',name:'Twelve Times Better',detail:'Win all six bouts in one run without taking a hit.'},
+    {id:'lab-power',name:'Lights Out',detail:'Complete Power Failure in Project Meow.'},
+    {id:'lab-papers',name:'Paper Trail',detail:'Complete Classified Information in Project Meow.'},
+    {id:'lab-meltdown',name:'Hot Paws',detail:'Complete Meltdown in Project Meow.'},
+    {id:'lab-ghost',name:'Not in the Report',detail:'Win a Project Meow mission on Normal without being caught.'},
+    {id:'lab-all',name:'Mad Scientist',detail:'Complete all three Project Meow missions.',goal:3,stat:'labCount'},
 ];
 
 const listeners = new Set();
@@ -51,6 +57,8 @@ function emptySave() {
     return {
         unlocked: {},
         cleanHeists: 0,
+        labMissions: [],
+        labCount: 0,
         catches: 0,
         caughtDumb: 0,
         caughtScout: 0,
@@ -69,7 +77,10 @@ function load() {
     try {
         const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
         if (!data || typeof data !== 'object') return emptySave();
+        const labMissions = Array.isArray(data.labMissions) ? MISSIONS.filter((id) => data.labMissions.includes(id)) : [];
         return {
+            labMissions,
+            labCount: labMissions.length,
             unlocked: data.unlocked && typeof data.unlocked === 'object' ? data.unlocked : {},
             cleanHeists: Number.isInteger(data.cleanHeists) ? Math.max(0,Math.min(3,data.cleanHeists)) : 0,
             catches: Number(data.catches) || 0,
@@ -352,6 +363,16 @@ export function noteHeist(result,game){
     for(const id of awards)grant(titles,id);
     persist();
     return {streak,titles};
+}
+
+/** Returns the names of achievements this visit to the UFO lab unlocked. */
+export function noteLab(result,game){
+    const {missions,awards}=labProgress(save.labMissions,result,game);
+    save.labMissions=missions;save.labCount=missions.length;
+    const titles=[];
+    for(const id of awards)grant(titles,id);
+    persist();
+    return titles;
 }
 
 /** Returns the names of achievements this Fight Club event unlocked. */

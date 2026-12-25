@@ -36,7 +36,7 @@ import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/i
 
 const POPUPS = ['minigames', 'leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
 
-export function createMenu({ player, onHeist, onFight, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onHeist, onFight, onLab, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
 
     const root = document.createElement('main');
@@ -827,6 +827,7 @@ export function createMenu({ player, onHeist, onFight, onTraining, handbookOpen,
             closePopups();
             root.hidden = true;
             if (tile.dataset.minigame === 'heist') onHeist();
+            else if (tile.dataset.minigame === 'lab') onLab();
             else onFight();
         });
     });

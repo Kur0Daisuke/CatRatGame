@@ -26,7 +26,7 @@ button.mini-tile:is(:hover,:focus-visible){transform:translateY(-3px) rotate(-.6
 @media(max-width:620px){.mini-grid{grid-template-columns:1fr 1fr}.mini-board{padding:22px 18px}}
 @media(max-height:520px){
     .mini-board{padding:16px 24px}.mini-board h2{font-size:26px;margin-bottom:6px}
-    .mini-grid{grid-template-columns:repeat(6,1fr);gap:8px}.mini-tile:not(.is-empty){grid-column:span 3}
+    .mini-grid{grid-template-columns:repeat(6,1fr);gap:8px}.mini-tile:not(.is-empty){grid-column:span 2}
     .mini-tile.is-empty{display:none}.mini-art{aspect-ratio:16/6}
 }
 .cat-hat[data-hat="headband"]::before{content:'';position:absolute;inset:10px 3px 10px;background:linear-gradient(#d0342c 38%,#fff0dc 38% 62%,#d0342c 62%)}
@@ -115,3 +115,5 @@ body.heist-film.in-fight .touch-controls{visibility:hidden}
 .touch-controls.is-fight [data-action="climb"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round'%3E%3Cpath d='M9 3C8 9 6 14 3 18M15 3c-1 7-3 12-6 18M21 5c-1 6-3 11-6 15'/%3E%3C/svg%3E")}
 .touch-controls.is-fight [data-action="pounce"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='16' rx='5.4' ry='4.6'/%3E%3Cellipse cx='4.6' cy='10.6' rx='2.1' ry='2.8'/%3E%3Cellipse cx='9.2' cy='6' rx='2.2' ry='3'/%3E%3Cellipse cx='14.8' cy='6' rx='2.2' ry='3'/%3E%3Cellipse cx='19.4' cy='10.6' rx='2.1' ry='2.8'/%3E%3C/svg%3E")}
 .touch-controls.is-fight [data-action="run"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5l7 7-7 7M13 5l7 7-7 7'/%3E%3C/svg%3E")}
+.heist-stats div:lang(my){letter-spacing:0;font-family:"Noto Sans Myanmar",sans-serif}
+body.heist-film:not(.settings-open) .heist-subtitle:lang(my){font-family:"Noto Sans Myanmar",sans-serif;font-style:normal;line-height:1.7}

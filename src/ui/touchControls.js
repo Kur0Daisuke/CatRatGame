@@ -330,8 +330,10 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             actions.hidden = !state.showActions;
             hint.hidden = !state.showLook || hint.classList.contains('is-gone');
             skillBtn.hidden = !state.showSkill;
-            const label = state.fight ? t('touch.dodge') : state.hop ? t('touch.jump') : t('touch.tap');
+            const label = state.hunt ? t(state.checking ? 'xeno.touch.hit' : 'xeno.touch.breath') : state.fight ? t('touch.dodge') : state.hop ? t('touch.jump') : t('touch.tap');
             if (skillBtn.textContent !== label) skillBtn.textContent = label;
+            const swat = t(state.hunt ? 'xeno.touch.throw' : 'touch.pounce');
+            if (pounceBtn.textContent !== swat) pounceBtn.textContent = swat;
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
             climbBtn.classList.toggle('is-ready', state.climbReady);
             climbBtn.textContent = state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');

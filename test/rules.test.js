@@ -21,6 +21,7 @@ import { burrowChance, burrowSchedule, canTurnGold, inBeam, wakesDog } from '../
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
 import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
+import { BREATH_SECONDS, COLS, HEARTBEAT_RANGE, Hunt, LIFT_SECONDS, ROWS, TILE, huntTiers } from '../src/game/xenoRules.js';
 import { describe, it } from 'node:test';
 
 it('shows actual mapped inputs for tutorial and HUD prompts', () => {
@@ -2371,5 +2372,335 @@ describe('naps and statues', () => {
         assert.equal(haunt.update(0.1, { ...night, statue: 3 }), 'banish');
         assert.equal(haunt.update(2, night), 'home');
         for (let t = 0; t < 300; t++) assert.equal(haunt.update(1, night), null);
+    });
+});
+
+import { Lab, MISSIONS, WORK_SECONDS, HOLD_SECONDS, labProgress, pickMission } from '../src/game/labRules.js';
+import en from '../src/i18n/en.js';
+import ja from '../src/i18n/ja.js';
+import my from '../src/i18n/my.js';
+
+describe('Project Meow', () => {
+    /** Where the cat can work on a machine without the turbine arms reaching it. */
+    const front = s => ({ x: s.x, z: s.z + (s.z < -6 ? s.x ? 1 : 1.15 : -1) });
+    /** A lab with a fixed layout. `quiet` leaves out the rats, cameras, lasers and beam. */
+    function visit(mission, { level = 1, quiet = true } = {}) {
+        const game = new Lab(), cat = { x: 0, z: 6.55 };
+        game.reset(level, mission, () => 0.4);
+        if (quiet) { game.rats = []; game.cameras = []; game.lasers = []; game.tractor.rest = 1e9; }
+        const wait = (seconds, moving = false) => {
+            const seen = [];
+            for (let i = 0; i < Math.round(seconds * 20); i++) {
+                const result = game.update(0.05, cat, false, false, moving);
+                seen.push(...game.events);
+                if (result) return result;
+            }
+            return seen;
+        };
+        const sabotage = s => { Object.assign(cat, front(s)); game.use(cat); return wait(WORK_SECONDS + 0.1); };
+        return { game, cat, wait, sabotage };
+    }
+    /** Walk the real floor plan, through doors and around machines. */
+    function walk({ game, cat }, target) {
+        for (let i = 0; i < 900 && dist(cat, target) > 0.25; i++) {
+            const step = game.route(cat, target), d = dist(cat, step) || 1;
+            cat.x += (step.x - cat.x) / d * Math.min(d, 0.1); cat.z += (step.z - cat.z) / d * Math.min(d, 0.1);
+            const result = game.update(0.05, cat, false, false, true);
+            if (result) return result;
+        }
+        assert.ok(dist(cat, target) < 0.3, `could not reach ${target.x}, ${target.z}`);
+    }
+
+    it('can finish every mission on foot, in both mirrored rooms', () => {
+        for (const mission of MISSIONS) for (const side of [0.2, 0.8]) {
+            const run = visit(mission), { game, cat } = run;
+            game.reset(1, mission, () => side);
+            Object.assign(game, { rats: [], cameras: [], lasers: [] });
+            game.tractor.rest = 1e9;
+            const visitSpot = target => {
+                const inside = p => Math.abs(p.x) < 2 && p.z < -3.3;
+                if (!game.gate.open && inside(target) !== inside(cat)) walk(run, game.plates[inside(cat) ? 1 : 0]);
+                return walk(run, target);
+            };
+            let result;
+            if (mission === 'papers') for (const paper of [...game.papers]) visitSpot({ ...paper.home });
+            else for (const s of [...game.stations]) {
+                visitSpot(front(s));
+                game.use(cat);
+                run.wait(WORK_SECONDS + 0.1);
+                assert.equal(s.on, false, `${mission} ${s.kind}`);
+            }
+            result = visitSpot(entry);
+            assert.equal(result, 'won', mission);
+            assert.ok(game.time > 0);
+        }
+    });
+
+    it('never repeats the last mission', () => {
+        for (const last of MISSIONS) for (const roll of [0, 0.49, 0.99]) assert.notEqual(pickMission(last, () => roll), last);
+        assert.ok(MISSIONS.includes(pickMission(undefined, () => 0.99)));
+    });
+
+    it('restarts all generators after a wrong switch', () => {
+        const { game, sabotage } = visit('power');
+        sabotage(game.stations[0]);
+        assert.equal(game.stations[0].on, false);
+        assert.ok(sabotage(game.stations[2]).includes('wrong'));
+        assert.ok(game.stations.every(s => s.on));
+    });
+
+    it('needs both pumps off before the reactor overloads, then starts the escape clock', () => {
+        const { game, cat, sabotage, wait } = visit('meltdown');
+        const [first, second, reactor] = game.stations;
+        sabotage(first);
+        Object.assign(cat, { x: 0, z: reactor.z + 1.15 });
+        assert.notEqual(game.use(cat), 'work');
+        sabotage(second); sabotage(reactor);
+        assert.equal(game.meltdown, true);
+        assert.equal(game.gate.open, true);
+        assert.ok(game.time <= 25);
+        assert.equal(wait(26), 'lost');
+    });
+
+    it('sends the mechanic to repair sabotage, and cheese keeps it away', () => {
+        const { game, cat } = visit('power', { quiet: false });
+        game.cameras = []; game.lasers = []; game.tractor.rest = 1e9;
+        const mechanic = game.rats.at(-1);
+        game.rats = [mechanic];
+        const run = seconds => { for (let i = 0; i < seconds * 20; i++) { game.grace = 1; game.update(0.05, cat, false, false, false); } };
+        game.sabotage(game.stations[0]);
+        run(game.repairDelay - 1);
+        assert.equal(game.stations[0].on, false);
+        run(25);
+        assert.equal(game.stations[0].on, true);
+
+        game.sabotage(game.stations[0]);
+        run(game.repairDelay - 1);
+        game.baits.push({ x: mechanic.x, z: mechanic.z, eaten: 0 });
+        run(3);
+        assert.ok(mechanic.eating > 0);
+        assert.equal(game.stations[0].on, false);
+    });
+
+    it('hides a still cat from cameras, and sends the beam after a moving one', () => {
+        const { game, cat, wait } = visit('papers');
+        const eye = { x: 0, z: -2.92, home: 0, swing: 0, yaw: 0, phase: 0, width: 0.4, range: 4.8, suspicion: 0, locked: 0 };
+        game.cameras = [eye];
+        Object.assign(cat, { x: 0, z: -1.9 });
+        wait(2);
+        assert.equal(eye.suspicion, 0);
+        assert.ok(wait(1.2, true).includes('camera'));
+        assert.ok(game.tractor.hunt > 0);
+    });
+
+    it('drags a trapped cat to the tube, returns stolen folders, and lets it break out', () => {
+        const { game, cat, wait } = visit('papers');
+        Object.assign(cat, { ...game.papers[0].home });
+        wait(0.1);
+        assert.equal(game.carry, 1);
+        Object.assign(cat, { x: game.chamber.exit.x, z: game.chamber.exit.z });
+        Object.assign(game.tractor, { x: cat.x, z: cat.z, rest: 0 });
+        game.grace = 0;
+        wait(HOLD_SECONDS + 0.2);
+        assert.equal(game.alarm, 1);
+        assert.equal(game.carry, 0);
+        assert.equal(game.papers[0].taken, false);
+        assert.ok(game.held);
+        for (let i = 0; i < 3; i++) { wait(1.2); game.use(cat); }
+        assert.equal(game.held, null);
+        assert.ok(dist(cat, game.chamber.exit) < 0.01);
+    });
+
+    it('ends the run on the last alarm and does not let the cat break out first', () => {
+        const { game, cat, wait } = visit('papers');
+        for (let i = 1; i < game.strikes; i++) { game.catch(cat); game.breakOut(cat); }
+        game.catch(cat);
+        wait(1.4);
+        assert.equal(game.use(cat), null);
+        assert.equal(wait(1), 'lost');
+    });
+
+    it('shocks a cat that touches a live laser and lets it pass when the power is cut', () => {
+        for (const cut of [false, true]) {
+            const { game, cat, wait } = visit('papers');
+            game.lasers = [{ x: 0, z: 4.9, half: 1.5, span: 0, rate: 0, phase: 0, live: true, a: { x: 0, z: 4.9 }, b: { x: 0, z: 4.9 } }];
+            game.grace = 0;
+            if (cut) game.sabotage(game.panel);
+            Object.assign(cat, { x: 0, z: 4.95 });
+            assert.equal(wait(0.1).includes('zap'), !cut);
+        }
+    });
+
+    it('tracks completed missions and the clean win', () => {
+        const first = labProgress([], 'won', { mission: 'power', alarm: 0, level: 1 });
+        assert.deepEqual(first, { missions: ['power'], awards: ['lab-power', 'lab-ghost'] });
+        assert.deepEqual(labProgress(['power'], 'lost', { mission: 'papers', alarm: 4, level: 1 }), { missions: ['power'], awards: [] });
+        assert.deepEqual(labProgress(['power', 'papers'], 'won', { mission: 'meltdown', alarm: 1, level: 0 }).awards, ['lab-meltdown', 'lab-all']);
+    });
+
+    it('delays the next ritual after a blackout, even late in a run', () => {
+        const wait = delay => {
+            const ritual = createRatRitual(() => 0.25), rats = [];
+            ritual.reset(50);
+            if (delay) ritual.postpone(delay);
+            // With no free rats, the first attempt to gather ends the wait and retries every 4 seconds.
+            let asked = 0;
+            const probe = new Proxy(rats, { get(target, key) { if (key === 'filter') asked++; return Reflect.get(target, key); } });
+            for (let t = 1; t < 400; t++) {
+                ritual.update(1, { rats: probe, catches: 40, cat: { x: 0, z: 0 }, visible: false, world: {}, props: [] });
+                if (asked) return t;
+            }
+        };
+        assert.ok(wait(0) <= 50);
+        assert.equal(wait(120), 170);
+    });
+
+    it('starts a damaged Harvester at its easiest phase and beats it in two hits', () => {
+        const boss = new Harvester({ x: 0, z: 0 }, [{ x: 7, z: 0 }], () => {}, { damaged: true });
+        assert.equal(boss.cores, 2);
+        assert.equal(boss.phase, 0);
+        boss.cores--;
+        assert.equal(boss.phase, 1);
+    });
+
+    it('weakens the tractor beam without switching it off', () => {
+        const capture = weakBeam => {
+            const cat = { x: 1.2, z: 0 };
+            const boss = new Harvester(cat, [{ x: 7, z: 0 }], () => {}, { weakBeam });
+            return boss.cfg.capture;
+        };
+        assert.equal(capture(true), capture(false) * 1.5);
+    });
+
+    it('has every line in English, Japanese and Burmese', () => {
+        const keys = Object.keys(en).filter(key => /^(lab\.|ach\.lab-|mini\.lab)/.test(key));
+        assert.ok(keys.length > 70);
+        for (const key of keys) for (const texts of [ja, my]) {
+            assert.ok(texts[key], key);
+            assert.equal(texts[key].includes('{n}'), en[key].includes('{n}'), key);
+        }
+    });
+});
+
+describe('the hunt under the lab', () => {
+    const seeded = seed => () => { seed = seed+0x6D2B79F5|0; let n = Math.imul(seed^seed>>>15,1|seed); n = n+Math.imul(n^n>>>7,61|n)^n; return ((n^n>>>14)>>>0)/4294967296; };
+    const hunt = (level = 0,seed = 1) => { const game = new Hunt(); game.reset(level,seeded(seed)); return {game,cat:{x:game.start.x,z:game.start.z}}; };
+    const run = (game,cat,seconds,how = {}) => { let result = null; const seen = []; for (let left=seconds;left>0 && !result;left-=.05) { result = game.update(.05,cat,how); seen.push(...game.events); } return {result,seen}; };
+    /** Puts the Xenorat in a room, a set distance from the cat. */
+    const release = (game,x,z,state = 'prowl') => Object.assign(game.xeno,{x,z,state,path:[],goal:null,replan:0,time:99});
+
+    it('builds a different maze every run, with everything reachable and no dead ends', () => {
+        const maps = new Set();
+        for (let seed=1;seed<=40;seed++) {
+            const {game} = hunt(0,seed), steps = game.field(game.start);
+            maps.add([...game.maze.open].join(''));
+            assert.equal(game.consoles.length,3);
+            for (const spot of [game.exit,...game.vents.map(o => o.front),...game.hides.map(o => o.front)]) assert.ok(game.walkFrom(steps,spot) < 99,'seed '+seed);
+            for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++) if (game.maze.at(c,r))
+                assert.ok([[1,0],[-1,0],[0,1],[0,-1]].filter(([x,z]) => game.maze.at(c+x,r+z)).length > 1,`dead end at ${c},${r} in seed ${seed}`);
+        }
+        assert.ok(maps.size > 35);
+    });
+    it('is drawn to the tracker, but not to a cat who leaves it off', () => {
+        const near = on => {
+            const {game,cat} = hunt(0,3);
+            const spot = game.maze.at ? {x:cat.x+TILE*1.5,z:cat.z} : cat;
+            game.grace = 99; game.cloaked = false;
+            release(game,spot.x,spot.z); game.sees = () => false;
+            if (on) game.tracker = true;
+            game.sound(cat,on ? 9 : 0,'beep');
+            return game.xeno.state;
+        };
+        assert.equal(near(true),'search');
+        assert.equal(near(false),'prowl');
+    });
+    it('goes to a thrown can at first, and later to whoever keeps throwing', () => {
+        const {game,cat} = hunt(0,5), can = {x:cat.x+TILE,z:cat.z};
+        release(game,cat.x,cat.z+TILE);
+        game.random = () => .5;
+        game.throws = 1; game.sound(can,19,'can',cat);
+        assert.deepEqual([game.xeno.last.x,game.xeno.last.z],[can.x,can.z]);
+        game.throws = 6; game.sound(can,19,'can',cat);
+        assert.deepEqual([game.xeno.last.x,game.xeno.last.z],[cat.x,cat.z]);
+    });
+    it('learns a favourite kind of hiding place', () => {
+        const {game,cat} = hunt(0,2), box = game.hides.find(h => h.kind === 'locker');
+        for (let i=0;i<3;i++) {
+            Object.assign(cat,box.front); game.update(.01,cat); game.use(cat);
+            assert.ok(game.hidden); game.use(cat);
+        }
+        assert.equal(game.uses.locker,3);
+        assert.equal(game.notice,'learnHide');
+    });
+    it('gives Pawl a few seconds of invisibility, then makes him rest', () => {
+        const {game,cat} = hunt();
+        game.xeno.time = 99;
+        game.cloak();
+        assert.ok(game.cloaked);
+        const {seen} = run(game,cat,BREATH_SECONDS+.3);
+        assert.ok(seen.includes('gasp'));
+        assert.ok(!game.cloaked && game.winded);
+        game.cloak();
+        assert.ok(!game.cloaked);
+    });
+    it('takes a life when it catches the cat, and ends the run on the last one', () => {
+        const {game,cat} = hunt(2), {chances} = game;
+        assert.equal(chances,1);
+        release(game,cat.x+.3,cat.z,'chase'); game.grab(cat);
+        assert.equal(run(game,cat,4).result,'lost');
+        const easy = hunt(0);
+        release(easy.game,easy.cat.x+.3,easy.cat.z,'chase'); easy.game.grab(easy.cat);
+        assert.equal(run(easy.game,easy.cat,3).result,null);
+        assert.equal(easy.game.chances,huntTiers[0].chances-1);
+    });
+    /** Starts work on the first console and runs until a skill check is ready to be answered. */
+    const checking = seed => {
+        const {game,cat} = hunt(0,seed), o = game.consoles[0];
+        Object.assign(cat,{x:o.x+Math.sin(o.face)*.9,z:o.z+Math.cos(o.face)*.9});
+        game.xeno.time = 99; game.update(.01,cat); game.use(cat);
+        for (let i=0;i<400 && !(game.skill && game.skill.warn <= 0);i++) game.update(.02,cat);
+        assert.ok(game.skill);
+        return {game,cat,o};
+    };
+    it('rewards a good skill check and punishes a missed one with noise', () => {
+        const good = checking(4);
+        while (!isSkillQteMarkerInZone(good.game.skill)) good.game.update(.02,good.cat);
+        const before = good.o.time;
+        good.game.strike();
+        assert.ok(good.o.time > before && !good.game.skill && good.game.skills === 1);
+        const bad = checking(4), kept = bad.o.time;
+        release(bad.game,bad.cat.x+TILE*3,bad.cat.z); bad.game.sees = () => false; bad.game.walkFrom = () => TILE*5;
+        bad.game.judge(false);
+        assert.ok(bad.o.time < kept);
+        assert.equal(bad.game.xeno.state,'search');
+        const left = checking(4), was = left.o.time;
+        left.game.use(left.cat);
+        assert.ok(left.o.time < was,'walking away in the middle counts as a miss');
+    });
+    it('beats the heart harder the closer the Xenorat gets, and stays calm while it is in the vents', () => {
+        const {game} = hunt(), feel = near => { Object.assign(game.xeno,{state:'prowl',near,gap:near}); return game.fear; };
+        assert.equal(game.fear,0);
+        assert.equal(feel(HEARTBEAT_RANGE+1),0);
+        assert.ok(feel(3) > feel(8) && feel(8) > 0);
+    });
+    it('needs all three consoles before the lift comes, and makes the cat wait for it', () => {
+        const {game,cat} = hunt(), rest = () => { game.xeno.state = 'vent'; game.xeno.time = 99; };
+        Object.assign(cat,{x:game.exit.x,z:game.exit.z});
+        rest(); game.update(.01,cat); game.use(cat);
+        assert.equal(game.lift,null);
+        for (const o of game.consoles) {
+            Object.assign(cat,{x:o.x+Math.sin(o.face)*.9,z:o.z+Math.cos(o.face)*.9});
+            rest(); game.update(.01,cat); game.use(cat);
+            assert.equal(game.work,o);
+            for (let i=0;i<400 && !o.on;i++) { rest(); game.update(.05,cat); if (game.skill && isSkillQteMarkerInZone(game.skill)) game.strike(); }
+            assert.ok(o.on);
+        }
+        Object.assign(cat,{x:game.exit.x,z:game.exit.z});
+        rest(); game.update(.01,cat); game.tracker = false; game.use(cat);
+        assert.ok(game.lift && !game.lift.open);
+        let result = null, waited = 0;
+        while (!result && waited < 60) { rest(); result = game.update(.05,cat); waited += .05; }
+        assert.equal(result,'won');
+        assert.ok(waited > LIFT_SECONDS-.2);
     });
 });

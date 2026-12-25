@@ -8,9 +8,13 @@ const MINIGAMES = [
         const ids = unlockedAchievementIds();
         return ids.includes('gold-thief') ? 2 : ids.includes('getaway') ? 1 : 0;
     }},
-    {id:'fight', title:'fight.title', image:'/minigames/fight.jpg', trophy:fightRecord}
+    {id:'fight', title:'fight.title', image:'/minigames/fight.jpg', trophy:fightRecord},
+    {id:'lab', title:'lab.title', image:'/minigames/lab.jpg', trophy() {
+        const ids = unlockedAchievementIds();
+        return ids.includes('lab-all') ? 2 : ids.some(id => ['lab-power','lab-papers','lab-meltdown'].includes(id)) ? 1 : 0;
+    }}
 ];
-const EMPTY_SLOTS = 4;
+const EMPTY_SLOTS = 3;
 const TROPHY = '<svg class="mini-trophy" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 14.9V18h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4V2zm0 4H4v1a3 3 0 0 0 2 2.8V6zm12 0v3.8A3 3 0 0 0 20 7V6h-2z"/></svg>';
 
 export function minigameSheetHtml() {
