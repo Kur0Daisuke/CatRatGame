@@ -12,6 +12,7 @@ import { PLAY_RADIUS } from '../core/worldBounds.js';
 import { farPatrolStart } from './dogArrival.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
 import { wakesDog } from './backyardRules.js';
+import { NAP_SECONDS } from './dogNaps.js';
 import { aggression, committed, hear, pursue, pursuing, resetPursuit } from './dogPursuit.js';
 import { createDogFeedback, prepareDogExpressions, poseDog } from './dogFeedback.js';
 import { SpeechBubble } from '../ui/speechBubble.js';
@@ -20,6 +21,8 @@ import {
     DOG_ESCAPE,
     DOG_GREET,
     DOG_LOST,
+    DOG_NAP,
+    DOG_SHIFT,
     RAT_GREET,
     pickLine
 } from './dogLines.js';
@@ -31,9 +34,8 @@ const TARGET_HEIGHT = 0.95;
 const WANDER_SPEED = 1.45;
 const CATCH_RADIUS = 1.2;
 const GREET_RANGE = 2.45;
-const DROP_HEIGHT = 24;
-const DROP_SECONDS = 1.65;
-const DROP_BOUNCE = 0.4;
+/** Lying down with the nose in the doorway. */
+const BED = 0.24;
 export class Dog {
     constructor(scene, catX, catZ, template = null, tint = 0x524c65) {
         this.scene = scene;
@@ -49,9 +51,6 @@ export class Dog {
         this.modelHeight = TARGET_HEIGHT;
         this.deployed = false;
         this.dropping = false;
-        this.dropTime = 0;
-        this.dropGroundY = 0;
-        this.dropSmoke = false;
         this.headingYaw = Math.atan2(-spawn.x, -spawn.z);
         this.walkBob = createWalkBob();
         this.playTime = 0;
@@ -187,13 +186,17 @@ export class Dog {
 
     receiveCatReport(catPos) {
         if (!catPos || committed(this.state) || this.seeingCat) return;
-        if (this.state === 'sleep') this.resetPose();
+        if (this.state === 'denIn' || this.state === 'denOut') return;
         this.inspectTarget = false;
         this.giveUpAt = this.worldTime + 22;
         this.huntPoint.set(catPos.x, 0, catPos.z);
         this.hasHuntPoint = true;
         if (this.state === 'stunned' || this.state === 'recover' || this.state === 'caught') {
             this.huntAfterStun = true;
+            return;
+        }
+        if (this.state === 'sleep') {
+            this.leaveNap('hunt');
             return;
         }
         this.beginHunt(true);
@@ -233,42 +236,96 @@ export class Dog {
         this.trail.clear();
     }
 
-    updateNap(delta, night, player, say) {
-        if (night < .35) this.napped = false;
-        if (!this.napped && night >= .75 && ['wander','greet','search'].includes(this.state)) {
-            this.clearHunt();
-            this.stopBark();
-            this.greetRat = null;
-            this.napped = true;
-            this.napLeft = 32;
-            this.state = 'sleep';
-            this.feedback.hide();
-            this.speech.say(dlg('dlg.dog.zzz'), 4, {voice:false});
-            say(dlg('dlg.cat.dogAsleep'), 5);
+    /** Walking home, asleep or on the way out again. */
+    get napping() { return ['denIn', 'sleep', 'denOut'].includes(this.state); }
+
+    /** It still chases a cat it meets on the way. */
+    goHome(den, shared) {
+        this.den = den;
+        this.homebound = true;
+        this.idleLeft = 0;
+        if (this.state === 'greet') this.endGreet();
+        this.speech.say(pickLine(shared ? DOG_SHIFT : DOG_NAP), 2.6);
+    }
+
+    leaveNap(next) {
+        this.state = 'denOut';
+        this.denTime = 0;
+        this.afterNap = next;
+        this.speech.hide();
+        this.resetPose();
+    }
+
+    /** `out` metres in front of the doghouse door, along its middle. */
+    placeAtDen(out) {
+        const { x, z, yaw } = this.den;
+        this.container.position.set(x + Math.sin(yaw) * out, 0, z + Math.cos(yaw) * out);
+        this.container.scale.setScalar(THREE.MathUtils.lerp(0.74, 1, THREE.MathUtils.smoothstep(out, 0.4, 1.5)));
+    }
+
+    updateDen(delta, player) {
+        const { smoothstep, lerp } = THREE.MathUtils;
+        this.denTime += delta;
+        if (this.state === 'denIn') {
+            const t = this.denTime / 1.7;
+            this.placeAtDen(lerp(this.denFrom, BED, smoothstep(t, 0, 0.72)));
+            // In nose first, then the turn every dog makes before lying down.
+            this.headingYaw = this.den.yaw + Math.PI * (1 - smoothstep(t, 0.62, 1));
+            this.trot(delta, 0.6);
+            if (t >= 1) {
+                this.state = 'sleep';
+                this.denTime = 0;
+                this.napLeft = NAP_SECONDS;
+                this.noise = null;
+                this.resetPose();
+            }
+        } else if (this.state === 'denOut') {
+            const t = this.denTime / 0.75;
+            this.placeAtDen(lerp(BED, 4.2, smoothstep(t, 0, 1)));
+            this.headingYaw = this.den.yaw;
+            this.trot(delta, 1);
+            if (t >= 1) {
+                this.container.scale.setScalar(1);
+                this.resetPose();
+                this.homebound = false;
+                this.state = 'wander';
+                this.idleLeft = 0.3;
+                this.pickWander();
+                if (this.afterNap === 'hunt' && this.hasHuntPoint) {
+                    this.giveUpAt = this.worldTime + 6;
+                    this.beginHunt();
+                }
+            }
+        } else {
+            this.napLeft -= delta;
+            this.placeAtDen(BED);
+            const lie = Math.min(1, this.denTime * 2);
+            // The legs fold away under the floorboards and the ribs rise and fall.
+            this.model.scale.y = this.modelBaseScale * (1 - lie * (0.12 + 0.03 * Math.sin(this.worldTime * 2.2)));
+            this.model.position.y = this.footY * this.model.scale.y / this.modelBaseScale - lie * TARGET_HEIGHT * 0.36;
+            this.model.rotation.x = lie * 0.08;
+            this.model.rotation.z = 0;
+            if (Math.floor(this.denTime / 9) !== Math.floor((this.denTime - delta) / 9)) this.speech.say(dlg('dlg.dog.zzz'), 4, { voice: false });
+            if (this.noise?.expires < this.worldTime) this.noise = null;
+            const p = player.container.position, d = this.container.position;
+            const present = player.isDeployed && !player.invisible && !player.isAbducted;
+            if (this.denTime > 2 && present && (this.noise || wakesDog(player.soundDecibel, Math.hypot(p.x - d.x, p.z - d.z)))) {
+                this.huntPoint.set(p.x, 0, p.z);
+                this.hasHuntPoint = true;
+                this.cue('growl');
+                this.leaveNap('hunt');
+            } else if (this.napLeft <= 0) this.leaveNap('wander');
         }
-        if (this.state !== 'sleep') return;
-        this.napLeft -= delta;
-        if (this.noise?.expires < this.worldTime) this.noise = null;
-        const p = player.container.position, d = this.container.position;
-        if (this.napLeft < 30 && (this.noise || wakesDog(player.soundDecibel, Math.hypot(p.x-d.x,p.z-d.z)))) {
-            this.resetPose();
-            this.speech.hide();
-            this.cue('growl');
-            this.forceHunt(p);
-            this.onHuntStart?.();
-        } else if (this.napLeft <= 0 || night < .35) {
-            this.resetPose();
-            this.state = 'wander';
-            this.pickWander();
-        }
+        applyTerrainPose(this.container, this.headingYaw, 0);
+        // The floorboards sit a little above the grass.
+        const { x, z } = this.container.position;
+        this.container.position.y += 0.12 * (1 - smoothstep(Math.hypot(x - this.den.x, z - this.den.z), 0.55, 1.1));
     }
 
     hideOffstage() {
-        this.napped = false;
+        this.homebound = false;
         this.deployed = false;
         this.dropping = false;
-        this.dropTime = 0;
-        this.dropSmoke = false;
         this.container.visible = false;
         this.container.scale.setScalar(1);
         this.stopBark();
@@ -280,79 +337,33 @@ export class Dog {
         this.resetPose();
     }
 
-    beginSkyDrop(catX, catZ) {
-        const spawn = farPatrolStart(catX, catZ);
+    /** Wakes up in the doghouse. The entrance scene moves it until `leaveDen`. */
+    wakeInDen({ x, z, yaw }) {
+        this.hideOffstage();
         this.container.visible = true;
-        this.container.scale.setScalar(1);
-        this.dropGroundY = sampleTerrainHeight(spawn.x, spawn.z);
-        this.container.position.set(spawn.x, this.dropGroundY + DROP_HEIGHT, spawn.z);
-        this.headingYaw = Math.atan2(catX - spawn.x, catZ - spawn.z);
-        this.stopBark();
-        this.clearHunt();
-        resetPursuit(this);
-        this.feedback.hide();
-        this.speech.hide();
-        this.state = 'wander';
-        this.idleLeft = 0.4;
-        this.stunTimer = 0;
-        this.stunEntry = 0;
-        this.recover = 0;
-        this.catchImmunity = 0;
-        this.greetRat = null;
-        this.greetLeft = 0;
-        this.playTime = 0;
-        this.wanderX = spawn.x;
-        this.wanderZ = spawn.z;
-        this.deployed = false;
+        this.container.position.set(x, 0, z);
+        this.headingYaw = yaw;
         this.dropping = true;
-        this.dropTime = 0;
-        this.dropSmoke = false;
-        this.resetPose();
-        this.container.rotation.y = this.headingYaw;
+        applyTerrainPose(this.container, yaw, 0);
     }
 
-    /** @returns {{ smoke: boolean, done: boolean }} */
-    updateSkyDrop(delta) {
-        if (!this.dropping) return { smoke: false, done: false };
-        this.dropTime += delta;
-        let smoke = false;
-        if (this.dropTime < DROP_SECONDS) {
-            const fall = 1 - (this.dropTime / DROP_SECONDS) ** 2;
-            this.container.position.y = this.dropGroundY + DROP_HEIGHT * fall;
-            if (this.model) this.model.rotation.z = Math.sin(this.dropTime * 5) * 0.1;
-            this.container.rotation.y = this.headingYaw;
-            return { smoke: false, done: false };
+    /** The scene is over. A cat right next to the doghouse gets a head start. */
+    leaveDen(cat) {
+        const { x, z } = this.container.position;
+        this.resetFar(cat.x, cat.z);
+        if (Math.hypot(x - cat.x, z - cat.z) > 16) {
+            this.container.position.set(x, 0, z);
+            clampPositionToArena(this.container.position);
+            applyTerrainPose(this.container, this.headingYaw, 0);
         }
-        if (!this.dropSmoke) {
-            this.dropSmoke = true;
-            smoke = true;
-        }
-        const t = Math.min((this.dropTime - DROP_SECONDS) / DROP_BOUNCE, 1);
-        this.container.position.y = this.dropGroundY + Math.sin(t * Math.PI) * 0.35;
-        if (this.model) {
-            this.model.rotation.z = 0;
-            const squash = Math.sin(t * Math.PI);
-            const base = this.modelBaseScale || 1;
-            this.model.scale.set(base * (1 + squash * 0.15), base * (1 - squash * 0.2), base * (1 + squash * 0.15));
-        }
-        if (t < 1) return { smoke, done: false };
-        this.finishSkyDrop();
-        return { smoke, done: true };
+        this.catchImmunity = 2;
     }
 
-    finishSkyDrop() {
-        this.dropping = false;
-        this.deployed = true;
-        this.dropTime = 0;
-        if (this.model) {
-            this.model.scale.setScalar(this.modelBaseScale || 1);
-            this.model.rotation.z = 0;
-        }
-        this.state = 'wander';
-        this.idleLeft = 0.35;
-        this.pickWander();
-        applyTerrainPose(this.container, this.headingYaw, 0);
-        this.cue('alarm');
+    trot(delta, amount = 1) {
+        if (!this.model) return;
+        this.playTime += delta * 15 * amount;
+        this.model.position.y = this.footY + Math.abs(Math.sin(this.playTime)) * 0.13 * amount;
+        this.model.rotation.x = Math.sin(this.playTime * 2) * 0.09 * amount;
     }
 
     resetFar(catX, catZ) {
@@ -360,6 +371,7 @@ export class Dog {
         this.container.scale.setScalar(1);
         this.deployed = true;
         this.dropping = false;
+        this.homebound = false;
         const spawn = farPatrolStart(catX, catZ);
         this.container.position.set(spawn.x, 0, spawn.z);
         this.headingYaw = Math.atan2(catX - spawn.x, catZ - spawn.z);
@@ -434,12 +446,8 @@ export class Dog {
 
         let moving = false;
 
-        if (this.state === 'sleep') {
-            const t = Math.min(1, (32 - this.napLeft) * 2);
-            this.model.scale.y = this.modelBaseScale * (1 - t * (.53 + .035 * Math.sin(this.worldTime * 3)));
-            this.model.position.y = this.footY * this.model.scale.y / this.modelBaseScale;
-            this.model.rotation.x = t * .08;
-            this.model.rotation.z = 0;
+        if (this.napping) {
+            this.updateDen(delta, player);
             return;
         }
 
@@ -494,6 +502,19 @@ export class Dog {
     }
 
     updateWander(delta, rats) {
+        if (this.homebound) {
+            const { x, z, yaw } = this.den, front = 4.4;
+            const left = this.moveToward(x + Math.sin(yaw) * front, z + Math.cos(yaw) * front, 2.6, delta);
+            if (left > 0.6) return true;
+            this.stopBark();
+            this.clearHunt();
+            this.feedback.hide();
+            this.speech.hide();
+            this.denFrom = Math.max(1, Math.hypot(this.container.position.x - x, this.container.position.z - z));
+            this.denTime = 0;
+            this.state = 'denIn';
+            return true;
+        }
         if (this.idleLeft > 0) {
             this.idleLeft -= delta;
             this.tryGreet(rats);
@@ -536,7 +557,7 @@ export class Dog {
     }
 
     tryGreet(rats) {
-        if (this.tier >= 2 || this.greetCooldown > 0 || this.state !== 'wander') return;
+        if (this.homebound || this.tier >= 2 || this.greetCooldown > 0 || this.state !== 'wander') return;
         let best = null;
         let bestDist = GREET_RANGE;
         for (const rat of rats) {

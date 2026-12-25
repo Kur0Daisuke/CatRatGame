@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { FENCE_RADIUS } from '../core/worldBounds.js';
+import { pathAmount } from './farmPlan.js';
+import { skins } from './farmSkins.js';
 
 // Bake overlapping blades and their shadows once. Terrain, underfill and hills
 // share the source and keep their usual single mipmapped texture lookup.
@@ -46,6 +48,24 @@ function grassDetail(texture) {
     texture.needsUpdate=true;
 }
 
+/** Blend trodden earth into the grass. Tufts keep standing along the edges of a track. */
+function addTracks(material) {
+    material.onBeforeCompile = (shader) => {
+        shader.uniforms.farmSkins = skins;
+        shader.vertexShader = 'attribute float track;varying float vTrack;varying vec2 vSoil;\n' + shader.vertexShader
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrack = track; vSoil = position.xz / 3.4;');
+        shader.fragmentShader = 'uniform highp sampler2DArray farmSkins;varying float vTrack;varying vec2 vSoil;\n' + shader.fragmentShader
+            .replace('#include <color_fragment>', `
+                float blade = dot(diffuseColor.rgb, vec3(.4, .5, .1));
+                #include <color_fragment>
+                if (vTrack > .001) {
+                    vec3 soil = texture(farmSkins, vec3(vSoil, 17.)).rgb;
+                    float worn = smoothstep(.3, .62, vTrack + (soil.r - .25) * .5 - (blade - .16) * 1.1);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, soil * vec3(1.12, 1.06, .95), worn * .93);
+                }`);
+    };
+}
+
 export class Terrain {
     constructor(options = {}) {
         this.size = options.size ?? 112;
@@ -53,6 +73,8 @@ export class Terrain {
         this.halfSize = this.size * 0.5;
         this.maxHeight = options.maxHeight ?? 2.65;
         this.seed = options.seed ?? 7.13;
+        // Only the farm's yard has worn tracks. The practice garden does not.
+        this.tracks = options.tracks ?? false;
         this.mesh = null;
         this.underfill = null;
     }
@@ -151,6 +173,12 @@ export class Terrain {
             vertexColors: true,
             color: 0xffffff
         });
+        if (this.tracks) {
+            const track = new Float32Array(pos.count);
+            for (let i = 0; i < pos.count; i++) track[i] = pathAmount(pos.getX(i), pos.getZ(i));
+            geometry.setAttribute('track', new THREE.BufferAttribute(track, 1));
+            addTracks(material);
+        }
 
         this.mesh = new THREE.Mesh(geometry, material);
         this.mesh.receiveShadow = true;

@@ -36,7 +36,7 @@ export class PuddleWaveSystem {
             const water = puddle.mesh.material.userData.water;
             water.clock.value = this.time;
             water.skyTint.value.copy(this.scene.background);
-            water.horizon.value.copy(this.scene.fog.color);
+            water.horizon.value.copy(this.scene.fog.color).lerp(this.scene.background, .55);
             water.sunDir.value.copy(this.sky.sunLight.position).normalize();
             water.sunTint.value.copy(this.sky.sunLight.color).multiplyScalar(this.sky.sunLight.intensity*.32);
             if (puddle.treeCount === this.trees.length) continue;

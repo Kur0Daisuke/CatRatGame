@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { gameSfx } from '../systems/gameSfx.js';
+import { entranceLine } from './dogLines.js';
 
 const smooth = THREE.MathUtils.smoothstep;
 
 // Cut directly to the other side of the yard rather than flying through scenery.
 export function createRitualScenes({ camera, player, dog, visitors, ritual, councilBeam,
-    treeClimb, catVfx, environment, look, cameraDistance, onBegin, onEnd }) {
+    treeClimb, catVfx, environment, look, cameraDistance, den, onBegin, onEnd }) {
     const focus = new THREE.Vector3(), direction = new THREE.Vector3();
     const savedPosition = new THREE.Vector3(), savedRotation = new THREE.Quaternion();
     const hidden = [];
@@ -72,6 +73,77 @@ export function createRitualScenes({ camera, player, dog, visitors, ritual, coun
         focus.copy(left.container.position).lerp(right.container.position,0.5);
         focus.y += 0.83;
         frame(4.35-0.45*smooth(elapsed,0,2.6),0.68,2.28);
+    }
+
+    // Two eyes in a dark doghouse, a growl, and then a very pleased Shiba.
+    const DEN = { burst: 2.1, stop: 3, line: 3.15, dash: 6.2, end: 7.1 };
+    const at = new THREE.Vector3();
+    function denPoint(out, side = 0) {
+        at.set(den.x + Math.sin(den.yaw) * out + Math.cos(den.yaw) * side, 0, den.z + Math.cos(den.yaw) * out - Math.sin(den.yaw) * side);
+        at.y = sampleTerrainHeight(at.x, at.z);
+        return at;
+    }
+
+    function dogWakes() {
+        begin('den');
+        dog.wakeInDen(den);
+        dog.container.visible = false;
+        if (player.container.visible) {
+            player.container.visible = false;
+            hidden.push(player.container);
+        }
+        direction.set(Math.sin(den.yaw), 0, Math.cos(den.yaw));
+        focus.copy(denPoint(0));
+        frameDen();
+        clearForeground();
+        gameSfx.creak(player.container.position);
+    }
+
+    function frameDen() {
+        const push = smooth(elapsed, 0, DEN.burst), back = smooth(elapsed, DEN.burst - 0.1, DEN.stop + 0.25);
+        const drift = smooth(elapsed, DEN.stop, DEN.dash);
+        // Creep toward the doorway, then fall back as the dog comes flying out.
+        const out = THREE.MathUtils.lerp(4.4 - 1.5 * push, 6.2 - 0.5 * drift, back);
+        camera.position.copy(denPoint(out, THREE.MathUtils.lerp(0.55, 1.1 - 0.4 * drift, back)));
+        camera.position.y += THREE.MathUtils.lerp(0.62, 0.55, back);
+        focus.copy(denPoint(THREE.MathUtils.lerp(0.5, 3.1, back)));
+        focus.y += THREE.MathUtils.lerp(0.46, 1.02, back);
+        camera.lookAt(focus);
+    }
+
+    function updateDen(dt) {
+        const t = elapsed, was = t - dt, now = (moment) => was < moment && t >= moment;
+        const ear = player.container.position;
+        const eyes = t < 0.7 ? 0 : t < 1.05 ? 0.35 : t > 1.35 && t < 1.45 ? 0 : 1;
+        if (t < DEN.burst) den.stir(t > 1.55 ? 1 : t > 0.35 && t < 0.6 ? 0.5 : 0, eyes);
+        if (now(1.1)) gameSfx.dogCue('growl', ear);
+        if (now(1.6)) gameSfx.dogCue('growl', ear);
+        if (now(DEN.burst)) {
+            den.leave();
+            dog.container.visible = true;
+            gameSfx.dogCue('alarm', ear);
+            catVfx.spawnLandingSmoke(denPoint(0.9));
+        }
+        if (now(DEN.stop)) {
+            gameSfx.dogCue('skid', ear);
+            catVfx.spawnDogDust(denPoint(3.3));
+        }
+        if (now(DEN.line)) dog.speech.say(entranceLine(), DEN.dash - DEN.line - 0.1);
+        if (now(DEN.dash)) gameSfx.dogCue('alarm', ear);
+        if (t >= DEN.burst) {
+            const run = smooth(t, DEN.burst, DEN.stop), dash = Math.max(0, t - DEN.dash);
+            dog.container.position.copy(denPoint(0.1 + 3 * run + 9 * dash * dash, -0.9 * smooth(dash, 0, 0.7)));
+            applyTerrainPose(dog.container, den.yaw, 0, dt);
+            dog.container.scale.setScalar(0.72 + 0.28 * smooth(run, 0, 0.35));
+            const talking = t > DEN.line && t < DEN.dash;
+            dog.trot(dt, t < DEN.stop || dash ? 1 : talking ? 0.3 : 0);
+            for (const mesh of dog.expressions ?? []) mesh.morphTargetInfluences[0] = talking ? Math.sin((t - DEN.line) * 2.6) * 0.9 : 0;
+            if (dog.speech.sprite) dog.speech.sprite.visible = true;
+        }
+        catVfx.update(dt);
+        frameDen();
+        matte.style.backgroundColor = 'rgba(0,0,0,' + (1 - smooth(t, 0, 0.35) + smooth(t, DEN.end - 0.35, DEN.end - 0.05)) + ')';
+        if (t >= DEN.end) finish();
     }
 
     function summonCat(center, score) {
@@ -149,7 +221,13 @@ export function createRitualScenes({ camera, player, dog, visitors, ritual, coun
     }
 
     function finish() {
-        if (shot === 'dogs') {
+        if (shot === 'den') {
+            den.leave();
+            for (const mesh of dog.expressions ?? []) mesh.morphTargetInfluences.fill(0);
+            dog.container.scale.setScalar(1);
+            dog.leaveDen(player.container.position);
+        }
+        if (shot !== 'cat') {
             if (visitors.meeting) visitors.finishMeeting();
             camera.position.copy(savedPosition);
             camera.quaternion.copy(savedRotation);
@@ -167,13 +245,15 @@ export function createRitualScenes({ camera, player, dog, visitors, ritual, coun
         for (const mesh of hidden) mesh.visible = true;
         hidden.length = 0;
         matte.hidden = true;
+        const ended = shot;
         shot = null;
-        onEnd();
+        onEnd(ended);
     }
 
     function update(dt) {
         elapsed += dt;
-        if (shot === 'dogs') {
+        if (shot === 'den') updateDen(dt);
+        else if (shot === 'dogs') {
             visitors.pointAtEachOther(dt);
             frameDogs();
             matte.style.backgroundColor = 'rgba(0,0,0,' + smooth(elapsed,2.78,3) + ')';
@@ -189,5 +269,5 @@ export function createRitualScenes({ camera, player, dog, visitors, ritual, coun
         finish();
     }
     matte.addEventListener('click',skip);
-    return { dogs, summonCat, update, skip, get active() { return !!shot; } };
+    return { dogs, summonCat, dogWakes, update, skip, get active() { return !!shot; } };
 }

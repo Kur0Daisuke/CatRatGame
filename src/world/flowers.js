@@ -4,6 +4,7 @@ import { PLAY_RADIUS } from '../core/worldBounds.js';
 import { applyTerrainPose } from '../core/collision.js';
 import { simplifyModel } from '../core/simplifyModel.js';
 import { instanceModel } from './instances.js';
+import { pathAmount } from './farmPlan.js';
 
 let thin = null;
 const FLOWER_MODEL = '/models/purple_flower_patch.glb';
@@ -36,7 +37,7 @@ export function scatterFlowers(scene, terrain, count = 140, token = null) {
                         attempts++;
                         const x = (Math.random() * 2 - 1) * playLimit;
                         const z = (Math.random() * 2 - 1) * playLimit;
-                        if (Math.hypot(x, z) > playLimit) continue;
+                        if (Math.hypot(x, z) > playLimit || pathAmount(x, z) > .1) continue;
 
                         const y = terrain.getHeightAt(x, z);
                         if (y < 0.35) continue;

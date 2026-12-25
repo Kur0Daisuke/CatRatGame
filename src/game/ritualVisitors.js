@@ -7,7 +7,7 @@ import { resolveGardenContact } from './gardenContact.js';
 import { distance } from '../systems/harvester.js';
 import { dlg } from '../i18n/say.js';
 
-const canMeet = d => !committed(d.state) && !['stunned','recover','caught','sheltering'].includes(d.state);
+const canMeet = d => !committed(d.state) && !['stunned','recover','caught','sheltering','denIn','sleep','denOut'].includes(d.state);
 const MEET_RANGE = 2.3;
 // The yard dog plus two summons.
 const MAX_DOGS = 3;

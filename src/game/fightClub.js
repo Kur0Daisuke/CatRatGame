@@ -362,7 +362,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
     }
     function poseCat() {
         const act = game.act, u = act ? Math.min(1,act.t/act.len) : 0;
-        const hop = act ? Math.sin(Math.PI*u)*{dodge:.42,pounce:act.low ? .2 : .75,knock:.3}[act.type] : 0;
+        const hop = act ? Math.sin(Math.PI*u)*{dodge:.42,pounce:.75,knock:.3}[act.type] : 0;
         cat.y = hop;
         let tilt = 0;
         if (act?.type === 'dodge') tilt = .3*Math.cos(Math.PI*u);
@@ -421,7 +421,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         poseCat();
         room.draw(game.freeze > 0 ? 0 : dt*(game.slow > 0 ? .3 : 1),cat);
         follow(dt);
-        hud.update(dt,game,!!game.pounceTarget(cat),camera,!!game.counterTarget(cat));
+        hud.update(dt,game,!!game.pounceTarget(cat),camera);
         if (game.phase === 'cleared' && game.phaseTime > 2.3) {
             if (game.beatChampion) {
                 // Leave the old champion flat on his back behind the winner.

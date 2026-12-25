@@ -7,6 +7,7 @@ import {
     YARD_CENTER_Z,
     YARD_SPAWN_RADIUS
 } from '../core/worldBounds.js';
+import { isFarmSpot, pathAmount } from './farmPlan.js';
 import { isClearOfPuddles } from './puddles.js';
 import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 
@@ -45,7 +46,7 @@ export function loadTrees(scene, terrain = null, puddles = [], trees = [], token
                 const z = YARD_CENTER_Z + disk.z;
 
                 if (Math.hypot(x - YARD_CENTER_X, z - YARD_CENTER_Z) < CAT_LANDING_CLEAR_RADIUS) continue;
-                if (!isInsideYard(x, z)) continue;
+                if (!isInsideYard(x, z) || isFarmSpot(x, z, 3) || pathAmount(x, z) > 0) continue;
                 if (!isClearOfPuddles(x, z, TREE_PUDDLE_CLEARANCE, puddles)) continue;
 
                 let tooClose = false;

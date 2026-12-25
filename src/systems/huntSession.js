@@ -57,11 +57,12 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
         comboEl.setAttribute('aria-label', t('combo.label', { times: Math.max(1, combo.times), points: combo.points }));
     }
     function noteComboCatch(kind, golden) {
-        if (mode === 'zen' || !active || ended) return;
+        if (mode === 'zen' || !active || ended) return 0;
         const { times, gained } = combo.caught(kind, golden);
         syncCombo();
         comboEl.animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], 320);
         onCombo?.(t(times > 1 ? 'combo.up' : 'combo.first', { times, points: gained }), 'success');
+        return times;
     }
     /** @param {'noticed'|'missed'|'bitten'} reason */
     function breakCombo(reason) {

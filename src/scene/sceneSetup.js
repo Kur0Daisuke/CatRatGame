@@ -1,32 +1,19 @@
 import * as THREE from 'three';
 import { adaptiveResolution } from '../core/adaptiveResolution.js';
+import { createMoon, createSun } from '../world/skyBodies.js';
 
 export function setupScene() {
     const scene = new THREE.Scene();
     
-    scene.background = new THREE.Color(0x9fd4ff);
-    scene.fog = new THREE.Fog(0xb8dcff, 42, 105);
+    scene.background = new THREE.Color(0xa8d2ec);
+    scene.fog = new THREE.Fog(0xf4d9ad, 60, 200);
 
-    const sunDirection = new THREE.Vector3(24, 36, 14).normalize();
-    const sunVisual = new THREE.Group();
-    sunVisual.name = 'sun';
-    const sunGlow = new THREE.Mesh(
-        new THREE.SphereGeometry(11, 20, 20),
-        new THREE.MeshBasicMaterial({
-            color: 0xfff6d4,
-            transparent: true,
-            opacity: 0.32,
-            fog: false,
-            depthWrite: false
-        })
-    );
-    const sunCore = new THREE.Mesh(
-        new THREE.SphereGeometry(6.8, 24, 24),
-        new THREE.MeshBasicMaterial({ color: 0xfff0a8, fog: false })
-    );
-    sunVisual.add(sunGlow, sunCore);
-    sunVisual.position.copy(sunDirection.clone().multiplyScalar(340));
-    scene.add(sunVisual);
+    const sunDirection = new THREE.Vector3(30, 27, 18).normalize();
+    // The light comes from high up, but the sun itself hangs low enough to be seen over the farm.
+    const sun = createSun(), moon = createMoon();
+    const sunSpot = new THREE.Vector3(30, 6.1, 18).setLength(340);
+    sun.position.copy(sunSpot);
+    scene.add(sun, moon);
 
     const mobile = window.matchMedia('(pointer: coarse)').matches
         || window.matchMedia('(hover: none)').matches;
@@ -46,10 +33,10 @@ export function setupScene() {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    const skyFill = new THREE.HemisphereLight(0xfff9ef, 0x7ec850, 1.35);
+    const skyFill = new THREE.HemisphereLight(0xfff0d8, 0x7ec850, 1.35);
     scene.add(skyFill);
 
-    const sunLight = new THREE.DirectionalLight(0xfff6cc, 3.2);
+    const sunLight = new THREE.DirectionalLight(0xffdc9a, 3.9);
     sunLight.position.copy(sunDirection.clone().multiplyScalar(80));
     sunLight.target.position.set(0, 0, 0);
     sunLight.castShadow = true;
@@ -68,7 +55,7 @@ export function setupScene() {
     scene.add(sunLight);
     scene.add(sunLight.target);
 
-    const fillLight = new THREE.DirectionalLight(0xe8f4ff, 0.85);
+    const fillLight = new THREE.DirectionalLight(0xffe6cf, 0.85);
     fillLight.position.set(-16, 10, -12);
     scene.add(fillLight);
 
@@ -95,9 +82,9 @@ export function setupScene() {
         renderer,
         resolution,
         sky: {
-            sunVisual,
-            sunGlow: sunGlow.material,
-            sunCore: sunCore.material,
+            sun,
+            moon,
+            sunSpot,
             sunLight,
             skyFill,
             fillLight,

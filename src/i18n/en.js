@@ -74,7 +74,7 @@ export default {
     'menu.offlineIncomplete': 'Offline save incomplete. Check connection and browser storage, then reload.',
     'menu.coatAria': '{coat} coat',
 
-    'about.p1': 'GatoRato is a stealth hunt in a backyard garden. Catch {n} of the 50 rats before the dog spends your nine lives. You drop in from the sky. After three catches the dog drops in farther across the yard. After that, it is paws, patience, and a little chaos.',
+    'about.p1': 'GatoRato is a stealth hunt in a backyard garden. Catch {n} of the 50 rats before the dog spends your nine lives. You drop in from the sky. After three catches the dog wakes up in the doghouse and comes looking for you. After that, it is paws, patience, and a little chaos.',
     'about.p2': 'This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.',
     'about.zenTitle': 'Zen',
     'about.zen': 'Every 10 rats you catch restores one missing heart, up to nine. All rat types count equally.',

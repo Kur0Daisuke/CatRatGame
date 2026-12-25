@@ -1,18 +1,19 @@
 import dns from 'node:dns';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { compactAssets, COMPACT_VERSION, SOURCE_MODELS } from './scripts/compact-assets.mjs';
 
 // Only a changed GLB should require another download after deployment.
+// The farm's downloaded originals are only sources for `farm.glb`, so players never fetch them.
 const modelVersions = {};
 for (const dir of ['', 'models/']) {
     const folder = new URL('./public/' + dir, import.meta.url);
-    for (const name of readdirSync(folder).filter(name => name.endsWith('.glb'))) {
+    for (const name of readdirSync(folder).filter(name => name.endsWith('.glb') && !SOURCE_MODELS.includes(name))) {
         const data = readFileSync(new URL(name, folder));
         modelVersions['/' + dir + name] = createHash('sha256').update(data).digest('hex');
     }
 }
 import { defineConfig } from 'vite';
-import { compactAssets, COMPACT_VERSION } from './scripts/compact-assets.mjs';
 import netlify from '@netlify/vite-plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 
@@ -85,7 +86,7 @@ export default defineConfig(({ command }) => ({
             filename: 'sw.js',
             injectManifest: {
                 maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-                globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,mp3,webmanifest,woff2}'],
+                globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,mp3,webmanifest,woff2}'],
                 globIgnores: ['**/models/**', '**/*.glb']
             },
             devOptions: {

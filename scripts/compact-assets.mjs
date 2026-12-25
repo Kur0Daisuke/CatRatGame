@@ -1,8 +1,11 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export const COMPACT_VERSION = '-c1';
 const MAX_SIZE = 1024;
+
+/** Full-size downloads that were packed into `farm.glb`. They stay out of the build. */
+export const SOURCE_MODELS = ['an_old_pickup_truck.glb', 'crow.glb', 'old_wooden_barn.glb', 'rusted_water_tower.glb'];
 
 /** Rebuild a GLB with smaller WebP textures. Geometry, animation and names stay as they are. */
 export async function compactGlb(bytes, sharp) {
@@ -66,6 +69,7 @@ export function compactAssets() {
         apply: 'build',
         configResolved(config) { out = join(config.root, config.build.outDir); },
         async writeBundle() {
+            for (const name of SOURCE_MODELS) await rm(join(out, 'models', name), { force: true });
             let sharp;
             try { ({ default: sharp } = await import('sharp')); }
             catch { this.warn('sharp is not installed, so the textures keep their full size.'); return; }

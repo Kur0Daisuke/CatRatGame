@@ -9,13 +9,17 @@ import { updateRatConversations, resetConversations } from '../src/game/ratConve
 import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src/game/gardenContact.js';
 import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territorialBark } from '../src/game/dogPursuit.js';
 import assert from 'node:assert/strict';
+import { createDogNaps } from '../src/game/dogNaps.js';
+import { createHaunt, HAUNT_STEPS } from '../src/game/scarecrowHaunt.js';
+import { moonPath, sunHeight } from '../src/systems/dayNight.js';
+import { DOG_ENTRANCE, entranceLine } from '../src/game/dogLines.js';
 import { createHuntCombo } from '../src/game/huntCombo.js';
 import { adaptiveResolution } from '../src/core/adaptiveResolution.js';
 import { instanceModel } from '../src/world/instances.js';
 import { mergeParts } from '../src/core/mergeParts.js';
 import { burrowChance, burrowSchedule, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
-import {RIPOSTE, Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
+import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
 import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
 import { describe, it } from 'node:test';
 
@@ -1614,13 +1618,13 @@ describe('Cave music and language', () => {
     it('translates spoken dialogs into Myanmar and Japanese', async () => {
         const { setLanguage, t } = await import('../src/i18n/index.js');
         setLanguage('en');
-        assert.equal(t('dlg.cat.dogComing'), 'The dog is coming down!');
+        assert.equal(t('dlg.cat.dogComing'), 'The dog is out! Who let the dog out?!');
         assert.equal(t('dlg.zen.0'), 'You found the quiet door.');
         setLanguage('my');
-        assert.equal(t('dlg.cat.dogComing'), 'ခွေး ဆင်းလာပြီ!');
+        assert.equal(t('dlg.cat.dogComing'), 'ခွေး ထွက်လာပြီ! ခွေးကို ဘယ်သူ လွှတ်လိုက်တာလဲ!');
         assert.equal(t('dlg.zen.0'), 'တိတ်ဆိတ်တဲ့ တံခါးကို မင်း တွေ့ပြီ။');
         setLanguage('ja');
-        assert.equal(t('dlg.cat.dogComing'), '犬が降りてくる！');
+        assert.equal(t('dlg.cat.dogComing'), '犬が出てきた！誰が犬を出したんだ！？');
         assert.equal(t('dlg.zen.0'), '静かな扉を見つけたね。');
         setLanguage('en');
     });
@@ -2019,31 +2023,6 @@ describe('Rat Fight Club',()=>{
         until(fight,cat,()=>!fight.act,1);
         assert.equal(foe.hp,foe.def.hp-8);
     });
-    it('a swipe right after a perfect dodge counters through armor and guard',()=>{
-        for(const round of [0,3]){
-            const {fight,cat}=bout(round),[foe]=fight.foes;
-            fight.pick=()=>'lunge';
-            assert.ok(until(fight,cat,()=>fight.impact(foe,cat)<.12));
-            assert.ok(fight.dodge(cat));
-            foe.guard=1;
-            assert.equal(fight.counterTarget(cat),foe);
-            assert.ok(fight.swipe(cat));
-            until(fight,cat,()=>!fight.act,1);
-            assert.equal(foe.hp,foe.def.hp-RIPOSTE.damage);
-            assert.equal(foe.state,'open');
-            assert.equal(fight.hits,0);
-            assert.equal(fight.counterTarget(cat),null);
-        }
-    });
-    it('the counter window closes and an ordinary dodge never opens it',()=>{
-        const {fight,cat}=bout(0),[foe]=fight.foes;
-        fight.dodge(cat,1,0);
-        assert.equal(fight.counterTarget(cat),null);
-        assert.ok(until(fight,cat,()=>!fight.act&&!fight.cool&&fight.impact(foe,cat)<.12,40));
-        assert.ok(fight.dodge(cat));
-        for(let i=0;i<RIPOSTE.window*60+2;i++)fight.update(1/60,cat);
-        assert.equal(fight.counterTarget(cat),null);
-    });
     it('an early dodge is not perfect',()=>{
         const {fight,cat}=bout(0),[foe]=fight.foes;
         assert.ok(until(fight,cat,()=>foe.state==='windup'));
@@ -2284,5 +2263,113 @@ describe('hunt combo',()=>{
         assert.equal(combo.points,800);
         combo.caught('dumb');
         assert.equal(combo.broken('missed'),1);
+    });
+});
+
+describe('farm frights', () => {
+    const run = (haunt, seconds, options) => {
+        const events = [];
+        for (let t = 0; t < seconds; t += 0.05) {
+            const event = haunt.update(0.05, { calm: true, seen: false, dark: 1, gap: 5, ...options });
+            if (event) events.push(event);
+        }
+        return events;
+    };
+
+    it('creeps closer only while nobody looks, then jumps out once', () => {
+        const haunt = createHaunt(() => 0.2);
+        haunt.reset('zen');
+        assert.deepEqual(run(haunt, 60, { seen: true }), [], 'never leaves the post in plain view');
+        assert.deepEqual(run(haunt, 0.1), ['step']);
+        assert.deepEqual(run(haunt, 30, { seen: true }), [], 'frozen while watched');
+        for (let i = 1; i < HAUNT_STEPS.length; i++) {
+            while (haunt.distance !== HAUNT_STEPS[i]) run(haunt, 0.05);
+        }
+        assert.deepEqual(run(haunt, 5, { seen: true }), ['scare', 'home']);
+        assert.deepEqual(run(haunt, 300), [], 'one fright a night');
+        run(haunt, 1, { dark: 0 });
+        assert.equal(run(haunt, 60)[0], 'step', 'the next night starts over');
+    });
+
+    it('stays put in daylight Zen, on a lucky Hunt and while the cat is busy', () => {
+        const zen = createHaunt(() => 0);
+        zen.reset('zen');
+        assert.deepEqual(run(zen, 200, { dark: 0 }), []);
+        const lucky = createHaunt(() => 0.9);
+        lucky.reset('hunt');
+        assert.deepEqual(run(lucky, 400, { dark: 0 }), []);
+        const busy = createHaunt(() => 0);
+        busy.reset('hunt');
+        assert.deepEqual(run(busy, 200, { calm: false }), []);
+        run(busy, 61);
+        assert.equal(busy.state, 'stalk');
+        assert.deepEqual(run(busy, 9, { calm: false }), ['home']);
+    });
+
+    it('hands the sky from the sun to a moon low enough to see', () => {
+        assert.ok(sunHeight(0.18, 0.06) > 5);
+        assert.ok(sunHeight(0.22, 1) < -3, 'the sun is down at night');
+        for (let t = 0.5; t <= 0.88; t += 0.02) {
+            const { height } = moonPath(t);
+            assert.ok(height > 4 && height < 12, `moon at ${height} degrees`);
+        }
+        assert.ok(moonPath(0.4).height < 0 && moonPath(1).height < 0);
+    });
+
+    it('opens with the right question and never repeats a line twice in a row', () => {
+        let last = entranceLine();
+        assert.equal(last, 'Who let the dog out?');
+        for (let i = 0; i < 40; i++) {
+            const line = entranceLine();
+            assert.notEqual(line, last);
+            last = line;
+        }
+        assert.equal(DOG_ENTRANCE.length, 12);
+    });
+});
+
+describe('naps and statues', () => {
+    const makeDog = () => ({
+        state: 'wander', tier: 0, model: {}, catchImmunity: 0, homebound: false, naps: 0,
+        get napping() { return this.state === 'sleep'; },
+        goHome() { this.homebound = true; this.naps++; },
+        leaveNap() { this.state = 'wander'; this.homebound = false; }
+    });
+
+    it('lets several dogs take turns and never two at once', () => {
+        const dogs = [makeDog(), makeDog(), makeDog()], naps = createDogNaps({}, () => 0.5), order = [];
+        for (let t = 0; t < 900; t++) {
+            const event = naps.update(1, { dogs });
+            const away = dogs.filter((dog) => dog.homebound);
+            assert.ok(away.length <= 1);
+            if (event === 'leaves') { order.push(dogs.indexOf(away[0])); away[0].state = 'sleep'; away[0].left = 60; }
+            for (const dog of dogs) if (dog.state === 'sleep' && --dog.left <= 0) dog.leaveNap();
+        }
+        assert.ok(order.length >= 9);
+        order.forEach((dog, i) => assert.equal(dog, order[i % 3]));
+        assert.equal(new Set(order.slice(0, 3)).size, 3);
+    });
+
+    it('does not send a chasing or furious dog to bed', () => {
+        const dog = makeDog(), naps = createDogNaps({}, () => 0);
+        dog.state = 'hunt';
+        for (let t = 0; t < 200; t++) assert.equal(naps.update(1, { dogs: [dog] }), null);
+        dog.state = 'wander'; dog.tier = 4;
+        assert.equal(naps.update(1, { dogs: [dog] }), null);
+        dog.tier = 0;
+        assert.equal(naps.update(1, { dogs: [dog] }), 'leaves');
+    });
+
+    it('drops the scarecrow next to a cat statue for the rest of the night', () => {
+        const haunt = createHaunt(() => 0.2), night = { calm: true, seen: false, dark: 1, gap: 9 };
+        haunt.reset('zen');
+        for (let t = 0; t < 40; t++) haunt.update(1, { ...night, statue: 2 });
+        assert.equal(haunt.state, 'post', 'a statue is safe ground from the start');
+        haunt.reset('zen');
+        while (haunt.state === 'post') haunt.update(1, night);
+        assert.equal(haunt.update(0.1, { ...night, statue: 6 }), null);
+        assert.equal(haunt.update(0.1, { ...night, statue: 3 }), 'banish');
+        assert.equal(haunt.update(2, night), 'home');
+        for (let t = 0; t < 300; t++) assert.equal(haunt.update(1, night), null);
     });
 });

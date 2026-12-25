@@ -407,7 +407,6 @@ export class PounceSystem {
                     this.resolved = true;
                     this.overlayEl.hidden = true;
                     this.showToast(trick === 'flash' ? 'Flashbang!' : 'A pine cone?!', 'fail');
-                    this.relockPointer();
                     this.returnToIdle(true);
                     return;
                 }

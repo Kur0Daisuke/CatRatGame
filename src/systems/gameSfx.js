@@ -411,6 +411,72 @@ export function createGameSfx() {
             osc.stop(now + duration);
         },
 
+        /** A few rough crow calls from somewhere in the yard. */
+        caw(worldPos, count = 2) {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            const out = makePanner({ refDistance: 9, maxDistance: 70, rolloff: 0.8 }, worldPos);
+            out.connect(masterGain);
+            for (let i = 0; i < count; i++) {
+                const start = ctx.currentTime + i * 0.36 + Math.random() * 0.12, pitch = 0.88 + Math.random() * 0.3;
+                const tone = ctx.createOscillator(), rasp = ctx.createOscillator(), depth = ctx.createGain();
+                const filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+                tone.type = rasp.type = 'sawtooth';
+                tone.frequency.setValueAtTime(560 * pitch, start);
+                tone.frequency.linearRampToValueAtTime(640 * pitch, start + 0.05);
+                tone.frequency.exponentialRampToValueAtTime(400 * pitch, start + 0.27);
+                rasp.frequency.value = 74;
+                depth.gain.value = 130;
+                rasp.connect(depth).connect(tone.frequency);
+                filter.type = 'bandpass';
+                filter.frequency.value = 1500 * pitch;
+                filter.Q.value = 1.3;
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.linearRampToValueAtTime(0.3, start + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+                tone.connect(filter).connect(gain).connect(out);
+                for (const part of [tone, rasp]) { part.start(start); part.stop(start + 0.32); }
+            }
+        },
+
+        /** Old wood taking weight, close enough to turn around for. */
+        creak(worldPos) {
+            const buffer = buffers.get('wood_creak');
+            if (buffer) playBuffer(buffer, 0.5, 0, 0.62 + Math.random() * 0.1, { refDistance: 6, maxDistance: 40, rolloff: 0.9 }, worldPos);
+        },
+
+        /** The scarecrow, all at once: a torn screech over a drop that is felt more than heard. */
+        scare() {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            const t = ctx.currentTime, length = 1.05, out = ctx.createGain();
+            out.gain.setValueAtTime(0.0001, t);
+            out.gain.linearRampToValueAtTime(0.5, t + 0.012);
+            out.gain.setValueAtTime(0.42, t + 0.5);
+            out.gain.exponentialRampToValueAtTime(0.0001, t + length);
+            out.connect(masterGain);
+            const noise = ctx.createBufferSource(), band = ctx.createBiquadFilter(), hiss = ctx.createGain();
+            noise.buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate);
+            const samples = noise.buffer.getChannelData(0);
+            for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin(i / 90));
+            band.type = 'bandpass';
+            band.Q.value = 2.2;
+            band.frequency.setValueAtTime(3200, t);
+            band.frequency.exponentialRampToValueAtTime(900, t + length);
+            hiss.gain.value = 0.9;
+            noise.connect(band).connect(hiss).connect(out);
+            noise.start(t);
+            // Neighbouring notes that refuse to agree
+            for (const [type, from, to, level] of [['sawtooth', 830, 610, 0.16], ['sawtooth', 881, 655, 0.16], ['sawtooth', 1244, 890, 0.1], ['sine', 92, 31, 0.9]]) {
+                const tone = ctx.createOscillator(), gain = ctx.createGain();
+                tone.type = type;
+                tone.frequency.setValueAtTime(from, t);
+                tone.frequency.exponentialRampToValueAtTime(to, t + length);
+                gain.gain.value = level;
+                tone.connect(gain).connect(out);
+                tone.start(t);
+                tone.stop(t + length);
+            }
+        },
+
         paper(crush = false) {
             if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
             const duration = crush ? 0.57 : 0.31;
@@ -772,7 +838,7 @@ export function createGameSfx() {
             drinkLoop = null;
         },
 
-        tickEnvironment({ player, dog, lookYaw, delta, phase, rats }) {
+        tickEnvironment({ player, dog, sleeper = null, lookYaw, delta, phase, rats }) {
             void delta;
             if (phase !== 'playing' || !player?.isDeployed) {
                 if (wasDrinking) this.stopDrinkLoop();
@@ -782,7 +848,7 @@ export function createGameSfx() {
                 return;
             }
             updateListener(player, lookYaw);
-            this.syncSnores(rats, player, dog);
+            this.syncSnores(rats, player, sleeper);
             if (dog?.container) placeChaseBark(dog.container.position);
 
             const drinking = player.isDrinking === true;

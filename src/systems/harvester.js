@@ -107,7 +107,7 @@ export function scatterProps(world, random = Math.random) {
             if (gap >= 6.4) break;
         }
         if (!best || spacing < 3.6) continue;
-        const kind = i % 21 === 9 ? 2 : i % 6 === 2 ? 1 : 0;
+        const kind = i % 13 === 9 ? 2 : i % 6 === 2 ? 1 : 0;
         const size = kind ? 0.88 + random()*0.16 : 0.64 + random()*0.65;
         props.push({ ...best, kind, size, yaw: random()*Math.PI*2,
             sink: kind ? 0.012 : size*(0.015 + random()*0.17),

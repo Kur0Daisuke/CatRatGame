@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadScenery } from '../core/modelLoader.js';
 import { isInsideYard, randomPointInDisk, YARD_CENTER_X, YARD_CENTER_Z, YARD_SPAWN_RADIUS } from '../core/worldBounds.js';
 import { isClearOfPuddles } from './puddles.js';
+import { isFarmSpot, pathAmount } from './farmPlan.js';
 import { applyTerrainPose } from '../core/collision.js';
 import { instanceModel } from './instances.js';
 
@@ -51,6 +52,7 @@ export function loadBushes(scene, terrain = null, puddles = [], bushes = [], tok
                         );
                         if (distFromLanding < CAT_LANDING_CLEAR_RADIUS) continue;
                         if (isInsideYard(randomPosX, randomPosZ) &&
+                            !isFarmSpot(randomPosX, randomPosZ, .5) && pathAmount(randomPosX, randomPosZ) < .2 &&
                             isClearOfPuddles(randomPosX, randomPosZ, BUSH_PUDDLE_CLEARANCE, puddles)) {
                             placed = true;
                             break;
@@ -93,7 +95,7 @@ export function loadBushes(scene, terrain = null, puddles = [], bushes = [], tok
                 model.position.set(0, 0, 0); model.quaternion.identity(); model.scale.setScalar(1);
                 model.traverse((child) => { if (child.isMesh) child.castShadow = true; });
                 onModel?.(model);
-                copies = instanceModel(model, matrices);
+                copies = instanceModel(model, matrices, { split: true });
                 group.add(copies);
             } finally {
                 token?.pieceDone?.();

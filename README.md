@@ -56,6 +56,33 @@ Training loops Tuto.mp3 at 40% of the normal garden music gain and drops to a qu
 
 The paper animation adapts [React Bits Paper Crumple](https://reactbits.dev/micro/paper-crumple) by David Haz for the game's canvas UI. See the [included license](src/tutorial/ReactBits-LICENSE.md).
 
+## Nine Lives Farm
+
+The yard sits in the middle of a farm. `src/world/farmPlan.js` says where everything stands and `src/world/farm.js` builds it once, then settles it on the new hills each round. The farmhouse, gate, wind pump, corn, scarecrow and set pieces are built in code. Nothing on the farm changes the rules: the set pieces stand between the cat's limit and the fence.
+
+Hunt and the menu use a fixed golden afternoon. Zen keeps its ten-minute day, and the farm lights up after dark.
+
+The farm has a few habits:
+
+- **Scarecrow:** It moves only while it is off screen. It leaves its post on the first night of a Zen run, on three of four later nights, and in half of all Hunt rounds after the first minute. It then appears near the cat four times, each time closer, with a creak. Seeing it at the last stop, or ignoring it there for 14 seconds, ends in a jump scare. While it is out, every cat statue in the yard glows. Standing within 3.5 metres of one knocks the scarecrow over and ends the haunting for that night or Hunt round. It costs nothing, and it stays away while the dog hunts, a ritual runs or the Harvester is here. The rules live in `src/game/scarecrowHaunt.js`.
+- **Attic window:** From three to four in the morning the scarecrow's post is empty and something stands in the attic. The lamp fails twice, and each time it comes back the figure is closer to the glass.
+- **Crows:** They circle above the clearing as soon as rats start gathering for a ritual, so they show where it is. The column sinks and speeds up with the chant and scatters when the ritual ends.
+- **Sun and moon:** `src/world/skyBodies.js` draws both. They stay low over the farm because the camera never looks higher than about 14 degrees. At night the light comes from the moon.
+
+`public/models/farm.glb` holds the truck, barn, water tower and crow with lighter meshes and 512 to 1024 pixel textures. The four full-size downloads next to it are only its sources. The build leaves them out, and players never fetch them.
+
+`public/farm/skins.jpg` stacks 18 surfaces of 512 pixels: siding, shingles, bark, straw, cloth and so on. `src/world/farmSkins.js` loads them into one layered texture, so the house, the gate and every set piece share a single material. `public/farm/foliage.webp` holds the corn, sunflowers, wildflowers and treeline as pictures on crossed cards.
+
+- Wood, bark and earth photos come from [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com) (CC0), by way of [aframe-enviropacks](https://www.npmjs.com/package/aframe-enviropacks). The other surfaces were made for the game or reuse its own textures.
+- The treeline and wildflowers were rendered with [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck (MIT). The library itself is not shipped.
+
+These models are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and were simplified, recolored and repacked for the game:
+
+- [Old pickup truck](https://sketchfab.com/3d-models/an-old-pickup-truck-d52c6ed3b0ee4d9eb562f875b3c448a4) by creosine
+- [Crow](https://sketchfab.com/3d-models/crow-d5a9b0df4da3493688b63ce42c8a83e2) by Alexei Ostapenko
+- [Old wooden barn](https://sketchfab.com/3d-models/old-wooden-barn-4887c7e3de244a9db3eb5b4974418b1b) by Luthor Gameart
+- [Rusted water tower](https://sketchfab.com/3d-models/rusted-water-tower-c3c883f1e4694754809e33761f25aea8) by axemcb
+
 ## Hunt combo
 
 Each Hunt catch scores 100 for a dumb rat, 200 for a scout and 300 for a pouncer, plus 500 for the Golden Rat. Catches in a row multiply that, up to ×5. A rat that sees the cat and runs, a finished scout whistle, a missed skill check or the dog ends the chain. Rats that scatter within 2.5 seconds of a catch do not. The results card shows the score and best chain, and the best score stays on the device. The leaderboard still ranks by time. The rules live in `src/game/huntCombo.js`.
@@ -72,7 +99,7 @@ Ability settings live in `src/game/ratConfig.js`. The cat's recovery timer lives
 
 ## The Shiba
 
-The yard stays dog-free until the cat catches three rats. Then the Shiba drops in from the sky, farther from the cat than the old patrol start, and begins hunting. Scout whistles and warnings wait until that landing.
+The yard stays dog-free until the cat catches three rats. Then the Shiba wakes up in its doghouse. A seven-second scene shows it coming out with one of twelve lines, and it can be skipped after 0.75 seconds with Escape, gamepad B or a tap. The scene waits until the cat is free, so it never cuts into a pounce or a boss fight. A cat standing within 16 units of the doghouse gets a dog on the far side of the yard instead. Scout whistles and warnings wait until the dog is out.
 
 A steady **!** above the dog means it sees you or is inspecting a bush. The mark shakes and the dog growls during the final 0.55 seconds before a lunge. Dodge sideways when it shakes. The dog commits to its direction, then slides if it misses. If it saw you enter cover or followed your scent to a bush, you have two seconds to move before it lunges. Climbing a tree is safe. Puddles erase scent but do not hide you from view.
 
@@ -109,7 +136,7 @@ For a quick test on the Vite development server, open the game with `?ufo=boss` 
 
 A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Follow its direction and distance indicator. Pin it within 30 seconds and land five timing checks for 18 seconds of double speed and faster pounce charging, plus a one-hit shield. Missing lets it bolt as usual. Later appearances are spaced farther apart.
 
-In Zen, a deployed dog can sleep once per night for up to 32 seconds when it is free to rest. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
+The dog walks home for a one-minute nap in its doghouse after 70–120 seconds, then every 90–150 seconds, and soon after nightfall. With several dogs in Zen they take turns, one at a time, and the breaks are much shorter. A dog that sees the cat on the way chases it first, and dogs at the last pressure stage do not nap. The turns live in `src/game/dogNaps.js`. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
 
 Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits alternate between Cheese Heist on Normal and the Rat Fight Club. The yard simulation pauses below ground, while Zen elapsed time continues.
 
@@ -142,7 +169,6 @@ Choose Minigames on the main menu, then Rat Fight Club. It needs no Hunt unlock.
 
 - Move with the usual controls. The skill control dodges, left click swipes and the pounce control leaps at a dizzy opponent. On a controller, swipe uses the climb control. Prompts follow the saved mapping.
 - Stamina holds three dodges and refills after a short pause. Sprinting drains it too, and an empty bar stops the sprint until one dodge is back. A perfect dodge is free. Swipes and pounces never cost any.
-- A perfect dodge opens a counter window of about two seconds. Swipe before the blue bar runs out and the cat dashes back in for 6 damage, through armor and guard, and stuns the opponent. Skip it to wait for the opening and a pounce for 8 instead. Values live in `RIPOSTE` in `src/game/fightRules.js`.
 - A red ! appears before an attack and shakes once the opponent commits. A yellow shake is a bluff, with the real strike right behind it. The opponent keeps turning with the cat until the strike, so an early dodge gets followed. A white ring closes on the cat and turns blue just before the hit. Dodge then for a perfect dodge, which slows time and sets up a stronger counterattack.
 - Opponents pick their moves at random and never use one three times running. The set covers lunges, jabs, leaps, charges, bluffs, tail sweeps, slams with a shockwave, thrown stars and smoke. The Champion adds more as he loses health.
 - From the second bout, one arena event joins in: falling crates, puddles, thrown cheese, blackouts, a collapsing barricade or a rogue spectator. All six appear before any repeats.

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FENCE_RADIUS } from '../core/worldBounds.js';
+import { isFarmSpot } from './farmPlan.js';
 
 function createGrassMaterial(grassTexture, tint = 0xffffff, repeat = 6) {
     if (!grassTexture) {
@@ -49,7 +50,9 @@ export function buildWorldBackdrop(scene, terrain) {
 
             const w = layer.width * (0.85 + Math.random() * 0.35);
             const h = layer.height * (0.8 + Math.random() * 0.4);
-            bump.scale.set(w * 0.5, h, w * 0.5);
+            const taken = isFarmSpot(x, z, w * 0.4);
+            if (taken) bump.scale.setScalar(0);
+            else bump.scale.set(w * 0.5, h, w * 0.5);
             bump.position.set(x, baseY + h * 0.15, z);
             bump.updateMatrix();
             hills.setMatrixAt(i, bump.matrix);
@@ -87,7 +90,8 @@ function buildOuterGroundRing(group, terrain, grassTexture) {
         const yOut = terrain.getHeightAt(xOut, zOut) * 0.35 + 0.25;
 
         positions.push(xIn, yIn, zIn, xOut, yOut, zOut);
-        uvs.push(i / segments, 0, i / segments, 1);
+        // Lay the grass flat instead of stretching it from the fence to the horizon.
+        uvs.push(xIn / 36, zIn / 36, xOut / 36, zOut / 36);
     }
 
     for (let i = 0; i < segments; i++) {

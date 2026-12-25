@@ -11,15 +11,17 @@ export function catNightLightIntensity(dark, bushBlend = 0) {
     return dark * CAT_LIGHT_NIGHT * (1 - cover * CAT_LIGHT_BUSH_DIM);
 }
 
-const DAY_BG = new THREE.Color(0x9fd4ff);
-const DAY_FOG = new THREE.Color(0xb8dcff);
-const DAY_HEMI = new THREE.Color(0xfff9ef);
+const DAY_BG = new THREE.Color(0xa8d2ec);
+const DAY_FOG = new THREE.Color(0xf4d9ad);
+const DAY_HEMI = new THREE.Color(0xfff0d8);
 const DAY_GROUND = new THREE.Color(0x7ec850);
-const DAY_SUN = new THREE.Color(0xfff6cc);
-const DAY_FILL = new THREE.Color(0xe8f4ff);
-const DAY_GLOW = new THREE.Color(0xfff6d4);
-const DAY_CORE = new THREE.Color(0xfff0a8);
-const DAY_DOME = new THREE.Color(0xffffff);
+const DAY_SUN = new THREE.Color(0xffdc9a);
+const DAY_FILL = new THREE.Color(0xffe6cf);
+const DAY_GLOW = new THREE.Color(0xffc36e);
+const DAY_CORE = new THREE.Color(0xffe8a0);
+const MOON_LOW = new THREE.Color(0xf0a45c);
+const MOON_HIGH = new THREE.Color(0xf2f0e6);
+const DAY_DOME = new THREE.Color(0xffeed6);
 
 function stop(t, dark, sun, elev, hemi, fill, fogNear, fogFar, colors) {
     return {
@@ -141,6 +143,17 @@ function blendStops(cycleT) {
     sample.az = cycleT * Math.PI * 2 - Math.PI * 0.5;
 }
 
+/** Degrees above the horizon. The sun sinks out of sight as it gets dark. */
+export function sunHeight(elev, dark) {
+    return 2 + 82 * elev ** 1.5 - dark * 14;
+}
+
+/** Up after dusk, over the farmhouse at night and down before sunrise, always low enough to be seen. */
+export function moonPath(cycleT) {
+    const u = Math.min(1, Math.max(0, (cycleT - 0.4) / 0.58));
+    return { az: THREE.MathUtils.degToRad(228 + 84 * u), height: 14.5 * Math.sin(Math.PI * u) ** 0.6 - 4 };
+}
+
 function makeStars() {
     const count = 140;
     const positions = new Float32Array(count * 3);
@@ -190,10 +203,30 @@ export function createDayNight({ scene, sky, player }) {
     catLight.position.set(0, 0.72, 0.1);
     player?.container?.add(catLight);
 
-    const dir = new THREE.Vector3();
+    const dir = new THREE.Vector3(), moonDir = new THREE.Vector3();
     let elapsed = 0;
     let active = false;
     let nightMix = 0;
+
+    function placeSunAndMoon(cycleT) {
+        const { sun, moon } = sky;
+        const aim = (body, az, degrees) => {
+            const pitch = THREE.MathUtils.degToRad(degrees);
+            body.position.set(Math.cos(az) * Math.cos(pitch), Math.sin(pitch), Math.sin(az) * Math.cos(pitch)).multiplyScalar(340);
+        };
+        aim(sun, sample.az, sunHeight(sample.elev, sample.dark));
+        sun.visible = sample.dark < 0.95;
+        sun.strength.value = 1 - THREE.MathUtils.smoothstep(sample.dark, 0.6, 0.95);
+        sun.glow.copy(sample.glow);
+        sun.core.copy(sample.core);
+
+        const path = moonPath(cycleT);
+        aim(moon, path.az, path.height);
+        moon.show.value = THREE.MathUtils.smoothstep(sample.dark, 0.3, 0.8);
+        moon.visible = moon.show.value > 0.01;
+        // Low moons are amber, like low suns.
+        moon.tint.copy(MOON_LOW).lerp(MOON_HIGH, THREE.MathUtils.smoothstep(path.height, 2, 8.5));
+    }
 
     function applyCycle() {
         const cycleT = (elapsed / CYCLE_SECONDS) % 1;
@@ -206,12 +239,14 @@ export function createDayNight({ scene, sky, player }) {
             Math.sin(pitch),
             Math.sin(sample.az) * Math.cos(pitch)
         ).normalize();
-        sky.sunLight.position.copy(dir).multiplyScalar(80);
-        sky.sunVisual.position.copy(dir).multiplyScalar(340);
-        sky.sunVisual.scale.setScalar(THREE.MathUtils.lerp(1, 0.36, sample.dark));
-        sky.sunGlow.color.copy(sample.glow);
-        sky.sunGlow.opacity = THREE.MathUtils.lerp(0.32, 0.5, sample.dark);
-        sky.sunCore.color.copy(sample.core);
+        placeSunAndMoon(cycleT);
+        // The light swings over to the moon while it is weakest, so shadows never jump.
+        const handover = THREE.MathUtils.smoothstep(sample.dark, 0.7, 0.97);
+        moonDir.copy(sky.moon.position).normalize();
+        moonDir.y = Math.max(moonDir.y, 0.34);
+        dir.lerp(moonDir, handover);
+        dir.y = Math.max(dir.y, 0.2);
+        sky.sunLight.position.copy(dir).setLength(80);
 
         sky.sunLight.intensity = sample.sun;
         sky.sunLight.color.copy(sample.sunColor);
@@ -240,13 +275,14 @@ export function createDayNight({ scene, sky, player }) {
 
     function restoreDay() {
         sky.sunLight.position.copy(sky.dayDirection).multiplyScalar(80);
-        sky.sunLight.intensity = 3.2;
+        sky.sunLight.intensity = 3.9;
         sky.sunLight.color.copy(DAY_SUN);
-        sky.sunVisual.position.copy(sky.dayDirection).multiplyScalar(340);
-        sky.sunVisual.scale.setScalar(1);
-        sky.sunGlow.color.copy(DAY_GLOW);
-        sky.sunGlow.opacity = 0.32;
-        sky.sunCore.color.copy(DAY_CORE);
+        sky.sun.position.copy(sky.sunSpot);
+        sky.sun.visible = true;
+        sky.sun.strength.value = 1;
+        sky.sun.glow.copy(DAY_GLOW);
+        sky.sun.core.copy(DAY_CORE);
+        sky.moon.visible = false;
         sky.skyFill.intensity = 1.35;
         sky.skyFill.color.copy(DAY_HEMI);
         sky.skyFill.groundColor.copy(DAY_GROUND);
@@ -254,8 +290,8 @@ export function createDayNight({ scene, sky, player }) {
         sky.fillLight.color.copy(DAY_FILL);
         scene.background.copy(DAY_BG);
         scene.fog.color.copy(DAY_FOG);
-        scene.fog.near = 42;
-        scene.fog.far = 105;
+        scene.fog.near = 60;
+        scene.fog.far = 200;
         if (dome?.material?.color) dome.material.color.copy(DAY_DOME);
         for (const cloud of cloudMaterials) cloud.material.color.copy(cloud.color);
         stars.material.opacity = 0;
@@ -277,6 +313,12 @@ export function createDayNight({ scene, sky, player }) {
         },
         nightAmount() {
             return active ? nightMix : 0;
+        },
+        /** The farmhouse clock. Midnight falls early in the dark stretch and dawn is at six. */
+        hour() {
+            if (!active) return 16;
+            const t = (elapsed / CYCLE_SECONDS) % 1;
+            return t < .5 ? 6 + t * 32 : (22 + (t - .5) * 16) % 24;
         },
         syncCatLight,
         update(delta) {
