@@ -4,26 +4,27 @@ import {PAD_BINDS,usingGamepad} from '../core/gamepad.js';
 import {FOES,MAX_HEARTS,REQUIRED_ROUNDS,STAMINA,TITLES} from '../game/fightRules.js';
 import {createSpeechBubbles} from './speechBubbles.js';
 
-/** Hearts, opponent health, announcer banner and control prompts for the arena. */
+/** Hearts, opponent health, announcer banner and control prompts for the arena. Signs, meters and key hints are the yard's own. */
 export function createFightHud({skip}) {
     const root = document.createElement('div');
     root.className = 'fight-hud';
     root.hidden = true;
     root.innerHTML = `
-        <div class="fight-top"><p class="fight-name"></p><div class="fight-bars"></div><p class="fight-event"></p></div>
-        <div class="fight-hearts" role="img"></div>
+        <div class="fight-top"><p class="yard-event fight-name"></p><div class="fight-bars"></div><p class="fight-event"></p></div>
         <div class="fight-banner" role="status"><small></small><strong></strong><em></em></div>
         <p class="fight-call" aria-hidden="true"></p>
-        <p class="fight-prompt" hidden></p>
-        <div class="fight-breath" role="img"></div>
-        <div class="fight-keys"></div>
+        <p class="yard-marker fight-prompt" hidden></p>
+        <div class="play-status"><section class="game-hud"><div class="hud-bars">
+            <div class="hud-stat--lives fight-hearts" role="img"></div>
+            <div class="stamina-meter fight-breath"><div class="stamina-meter-label"></div><div class="stamina-meter-track"><div class="stamina-meter-fill"></div></div><span class="stamina-value"></span></div>
+        </div></section><div class="hunt-inputs fight-keys"></div></div>
         <div class="fight-dim"></div>`;
     document.body.append(root);
     const find = name => root.querySelector('.fight-'+name);
     const name = find('name'), bars = find('bars'), note = find('event'), hearts = find('hearts');
     const banner = find('banner'), call = find('call'), prompt = find('prompt'), keys = find('keys'), dim = find('dim'), breath = find('breath');
     const bubbles = createSpeechBubbles(root);
-    breath.append(...Array.from({length:STAMINA},() => document.createElement('i')));
+    const wind = breath.querySelector('.stamina-meter-fill'), left = breath.querySelector('.stamina-value');
     // The film reuses the heist's letterbox subtitle.
     const subtitles = document.querySelector('.heist-subtitle');
     const skipButton = document.createElement('button');
@@ -56,10 +57,10 @@ export function createFightHud({skip}) {
         banner.children[2].textContent = t('fight.line.'+title);
         banner.classList.add('is-live');
         bannerTime = 3.2;
-        name.textContent = t('fight.foe.'+title);
+        name.textContent = banner.children[0].textContent+'   ·   '+t('fight.foe.'+title);
         note.textContent = game.hazard ? t('fight.event.'+game.hazard.type) : t('fight.tip.'+title);
         painted = '';
-        breath.setAttribute('aria-label',t('fight.stamina'));
+        breath.querySelector('.stamina-meter-label').textContent = t('fight.stamina');
         bubbles.clear();
     }
     function event({type,strong,foe}, game) {
@@ -79,15 +80,17 @@ export function createFightHud({skip}) {
     }
     function update(dt, game, ready, camera) {
         bubbles.update(dt,camera);
-        [...breath.children].forEach((pip,i) => pip.style.setProperty('--left',Math.max(0,Math.min(1,game.stamina-i)).toFixed(3)));
-        breath.classList.toggle('is-low',game.stamina < 1);
+        wind.style.width = game.stamina/STAMINA*100+'%';
+        const dodges = Math.floor(game.stamina+.001)+'/'+STAMINA;
+        if (left.textContent !== dodges) left.textContent = dodges;
+        breath.classList.toggle('stamina-meter--low',game.stamina < 1);
         if (bannerTime > 0 && (bannerTime -= dt) <= 0) banner.classList.remove('is-live');
         if (callTime > 0 && (callTime -= dt) <= 0) call.classList.remove('is-live');
         const labels = ['skill','climb','pounce'].map(key);
         const state = [game.hearts,...game.foes.map(f => f.hp),...labels].join();
         if (state !== painted) {
             painted = state;
-            hearts.textContent = '♥'.repeat(game.hearts)+'♡'.repeat(MAX_HEARTS-game.hearts);
+            hearts.innerHTML = Array.from({length:MAX_HEARTS},(_,i) => `<span class="hud-heart${i < game.hearts ? '' : ' is-lost'}">♥</span>`).join('');
             hearts.setAttribute('aria-label',t('fight.hearts',{n:game.hearts,total:MAX_HEARTS}));
             hearts.classList.toggle('is-low',game.hearts === 1);
             bars.replaceChildren(...game.rivals.map(foe => {
@@ -99,12 +102,12 @@ export function createFightHud({skip}) {
             keys.replaceChildren(...[['skill','dodge'],['climb','swipe'],['pounce','pounce']].map(([action,verb],i) => {
                 const item = document.createElement('span'), cap = document.createElement('kbd');
                 cap.textContent = labels[i];
-                item.append(cap,' '+t('fight.'+verb));
+                item.append(cap,t('fight.'+verb));
                 return item;
             }));
-            keys.hidden = touch();
         }
         prompt.hidden = !ready || game.phase !== 'fight';
+        prompt.classList.toggle('is-counter',game.counter > 0);
         if (!prompt.hidden) prompt.textContent = key('pounce')+'  '+t(game.counter > 0 ? 'fight.counterNow' : 'fight.pounceNow');
         dim.className = 'fight-dim'+(game.slow > 0 && game.phase === 'fight' ? ' is-slow' : '');
     }

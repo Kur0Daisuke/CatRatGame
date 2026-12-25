@@ -5,17 +5,19 @@ import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { interruptRatConversation } from './ratConversation.js';
-import { burrowSchedule, canTurnGold } from './backyardRules.js';
+import { burrowSchedule, canTurnGold, pickBurrow } from './backyardRules.js';
 import {heistDirector} from './heistDirector.js';
 import {breakHeistStreak,noteDelivery} from '../systems/achievements.js';
 import { createHeistRoom } from './heistRoom.js';
+import { createCasino } from './casino.js';
+import { createRoomLoader } from './roomLoader.js';
+import { loadArenaRats } from './arenaRats.js';
 import { createFightClub } from './fightClub.js';
-import { createLabRun } from './labRun.js';
 import { createXenoRun } from './xenoRun.js';
 import { t } from '../i18n/index.js';
 import '../styles/events.css';
 
-export function createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onLabEnd,onXenoEnd}) {
+export function createBackyard({scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,casinoHooks}) {
     const cat=player.container.position;
     const header=document.createElement('div');
     const marker=document.createElement('div');
@@ -197,6 +199,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         if(!afterExit)say(t('cellar.vanished'+Math.floor(Math.random()*3)),3.5);
     }
     function openHole(pos){
+        casinoDoor=casinoHooks.eligible() && lastBurrow!==3 && Math.random()<.33;
         hole.visible=true;
         hole.position.set(pos.x,0,pos.z);
         applyTerrainPose(hole,0);
@@ -219,8 +222,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         stopShot();
         player.underground=false;
         document.body.classList.remove('in-cellar','in-heist');
+        casino?.stop();
         club?.stop();
-        lab?.stop();
         xeno?.stop();
         if(heistActive){director.clear();gameSfx.stopAllSnores();}
         heistActive=false;
@@ -241,7 +244,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         applyTerrainPose(player.container,player.headingYaw);
         player.stunImmunityLeft=Math.max(player.stunImmunityLeft,1.5);
         hole.visible=announce;header.hidden=marker.hidden=true;
-        if(announce)say(t(line),line.startsWith('lab.') ? 5 : 3);
+        if(announce)say(t(line),line.startsWith('xeno.') ? 5 : 3);
     }
     const subtitle=document.createElement('div');
     subtitle.className='heist-subtitle';
@@ -266,20 +269,33 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         }
     }
     let warehouse,director,heistActive=false,introPending=false;
-    let club=null,lab=null,xeno=null,visits=0;
-    function startLab(level,mission){
-        if(!rats.some(r=>r.ratModel) && !lab)return false;
-        lab??=createLabRun({player,camera,look,useLabel,onEnd:onLabEnd});
+    let club=null,xeno=null,lastBurrow=-1,filmSeen=false;
+    let casino,casinoDoor=false;
+    const theCasino=()=>casino??=createCasino({player,camera,look,hooks:casinoHooks,useLabel});
+    const theHunt=()=>xeno??=createXenoRun({player,camera,look,onEnd:onXenoEnd});
+    const theClub=()=>club??=createFightClub({player,camera,look,onOffer:onFightOffer,onWin:onFightWin,onEnd:onFightEnd});
+    const theWarehouse=()=>warehouse??=createHeistRoom();
+    const loader=createRoomLoader({renderer,camera,player,rooms:{
+        casino:()=>({scene:theCasino().scene,ready:casino.ready}),
+        lab:()=>({scene:theHunt().room.scene,ready:xeno.ready}),
+        fight:()=>({scene:theClub().room.scene,ready:Promise.all([club.room.ready,loadArenaRats()])}),
+        heist:()=>({scene:theWarehouse().scene})
+    }});
+    const TITLES={casino:'casino.title',lab:'xeno.title',fight:'fight.title',heist:'heist.title'};
+    const load=name=>loader.load(name,TITLES[name]);
+    function startCasino(zen=false){
+        theCasino();
         goUnder();
-        lab.start(level,mission);
+        casino.start(zen);
         return true;
     }
-    /** Playable test of the Jailbreak hunt. It only opens from the Minigames menu. */
-    function startXeno(level,film){
+    /** Project Pawl. Pawl explains the plan the first time, replays go straight in. `backdrop` only fills the screen behind the menu. */
+    function startXeno(level,backdrop=false){
         if(!rats.some(r=>r.ratModel) && !xeno)return false;
-        xeno??=createXenoRun({player,camera,look,onEnd:onXenoEnd});
+        theHunt();
         goUnder();
-        xeno.start(level,film);
+        xeno.start(level,!backdrop && !filmSeen);
+        filmSeen||=!backdrop;
         return true;
     }
     function goUnder(){
@@ -294,7 +310,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     }
     function startFight(){
         if(!rats.some(r=>r.ratModel) && !club)return false;
-        club??=createFightClub({player,camera,look,onOffer:onFightOffer,onWin:onFightWin,onEnd:onFightEnd});
+        theClub();
         origin=cat.clone();view={...look};
         header.hidden=marker.hidden=true;
         exitReady=false;
@@ -309,7 +325,7 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
     function startHeist(level){
         const rat=rats.find(r=>r.ratModel);
         if(!rat && !warehouse)return false;
-        warehouse??=createHeistRoom();
+        theWarehouse();
         origin=cat.clone();view={...look};
         heistActive=introPending=true;
         warehouse.reset(level);
@@ -331,12 +347,12 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         if(launching)player.endPounce();
         launching=false;sinking=0;
         leave(false,false);clearGold();header.hidden=marker.hidden=true;
-        hole.visible=false;nextGold=30+Math.random()*20;scheduleHole=burrowSchedule();
+        hole.visible=false;casinoDoor=false;lastBurrow=-1;nextGold=30+Math.random()*20;scheduleHole=burrowSchedule();
     }
     function enter(){
         if(player.underground){
+            if(casino?.active){casino.use();return true;}
             if(club?.active){club.swipe();return true;}
-            if(lab?.active){lab.use();return true;}
             if(xeno?.active){xeno.use();return true;}
             if(heistActive && director.active){director.finishIntro();return true;}
             if(shot)return true;
@@ -347,8 +363,18 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
             return true;
         }
         if(!available() || distance(cat,hole.position)>1.8)return false;
-        // Burrows take turns: the warehouse, the lab, then the arena.
-        return [()=>startHeist(1),()=>startLab(1),startFight][visits++%3]();
+        if(casinoDoor && casinoHooks.eligible()){
+            casinoDoor=false;
+            lastBurrow=3;
+            return descend('casino',()=>startCasino(true));
+        }
+        lastBurrow=pickBurrow(lastBurrow===3?-1:lastBurrow);
+        return descend(['heist','lab','fight'][lastBurrow],[()=>startHeist(1),()=>startXeno(0),startFight][lastBurrow]);
+    }
+    /** The yard waits at the burrow while the room below gets ready. */
+    function descend(name,start){
+        void load(name).then(()=>{ if(safe && hole.visible && !player.underground)start(); });
+        return true;
     }
     let safe=false;
     reset();
@@ -373,8 +399,8 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         }
     }
     function cellarFrame(dt,renderer){
-        if(club?.active)club.frame(dt,renderer);
-        else if(lab?.active)lab.frame(dt,renderer);
+        if(casino?.active)casino.frame(dt,renderer);
+        else if(club?.active)club.frame(dt,renderer);
         else if(xeno?.active)xeno.frame(dt,renderer);
         else heistFrame(dt,renderer);
     }
@@ -514,23 +540,24 @@ export function createBackyard({scene,player,rats,camera,look,environment,poweru
         const lines=[];
         const track=(label,pos)=>lines.push(label+'   '+direction(pos)+'  '+Math.ceil(distance(cat,pos))+' m');
         if(goldRat)track(t('cellar.golden',{s:Math.ceil(seconds)}),goldRat.ratContainer.position);
-        if(showHole)track(t('cellar.underground'),hole.position);
+        if(showHole)track(t(casinoDoor && casinoHooks.eligible()?'casino.title':'cellar.underground'),hole.position);
         header.hidden=false;
         header.textContent=lines.join('\n');
         if(available() && distance(cat,hole.position)<1.8){
             marker.hidden=false;marker.textContent=useLabel()+'  '+t('cellar.enter');
         }
     }
-    return {reset,update,caught,enter,startHeist,startFight,startLab,startXeno,leave,cellarFrame,renderYard,
+    return {reset,update,caught,enter,load,get loading(){return loader.busy;},startCasino,startHeist,startFight,startXeno,leave,cellarFrame,renderYard,
         get xeno(){return xeno?.active ? xeno : null;},
-        get labMission(){return lab?.game.mission;},
+        get casino(){return casino?.active ? casino : null;},
+        get casinoBalance(){return casino?.active?casino.balance:0;},
         get fight(){return club?.active ? club : null;},
         get cameraFocus(){
             if(!launching && !(sinking && exitSink))return cat;
             const blend=launching ? 1 : T.MathUtils.smoothstep(sinking,0,.65);
             return exitFocus.set(hole.position.x,groundY,hole.position.z).lerp(cat,1-.48*blend);
         },
-        get caveChase(){return club?.active && club.loud ? 'fight' : lab?.active ? lab.loud : xeno?.active ? xeno.loud : heistActive && warehouse.game.lockdown;},
+        get caveChase(){return casino?.active ? 'casino' : club?.active && club.loud ? 'fight' : xeno?.active ? xeno.loud ? 'hunted' : 'hunt' : heistActive && warehouse.game.lockdown;},
         get burrowPosition(){return hole.visible ? hole.position : null;},
-        get near(){return player.underground?(lab?.active?lab.near:xeno?.active?xeno.near:exitReady):available()&&distance(cat,hole.position)<1.8;}};
+        get near(){return player.underground?(casino?.active?casino.near:xeno?.active?xeno.near:exitReady):available()&&distance(cat,hole.position)<1.8;}};
 }

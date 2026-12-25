@@ -44,6 +44,7 @@ import { CatSoundVisual } from '../systems/soundVisual.js';
 import { StaminaVisual } from '../systems/staminaVisual.js';
 import { PuddleWaveSystem } from '../systems/puddleWaves.js';
 import { createRatRitual, RITUAL_DELAY } from './ratRitual.js';
+import { PAWL_PRIZES } from './xenoRules.js';
 import { resetConversations, updateRatConversations } from './ratConversation.js';
 import { createCouncilBeam } from './councilBeam.js';
 import { isCatConcealed } from './ratDetection.js';
@@ -86,7 +87,7 @@ import {
     noteBubbleStun,
     noteDogBite,
     noteStun,
-    noteZenScore, noteHeist, noteLab,
+    noteZenScore, noteHeist, noteHunt,
     noteBushPounce,
     noteCatch,
     noteDogEscape,
@@ -406,7 +407,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         previousFocus = document.activeElement;
         stay.textContent = huntSession.isEnded() ? t('zen.backToResults') : t('zen.stay');
         const zenRun = huntSession.zenResult();
-        const marks = zenRun.marks;
+        const marks = zenRun.marks + backyard.casinoBalance;
         leaveZenDetail.textContent = marks > 0
             ? t('zen.saveDetail', { marks })
             : t('zen.noMarks');
@@ -433,6 +434,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
     leaveZenEl.querySelector('[data-zen-leave="save"]').addEventListener('click', () => {
         leaveZenEl.hidden = true;
         settings.setOpen(false);
+        if(backyard.casinoBalance)huntSession.addHeistMarks(backyard.casinoBalance);
         returnToMenu();
     });
 
@@ -511,7 +513,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             settings.setOpen(false);
             if(playMode==='heist')return playHeist(heistLevel);
             if(playMode==='fight')return playFight();
-            if(playMode==='lab')return backyard.xeno ? playXeno(xenoLevel) : playLab(labLevel,backyard.labMission);
+            if(playMode==='casino')return playCasino();
+            if(playMode==='lab')return playPawl(pawlLevel);
             startDrop();
         },
         onMenu() {
@@ -533,22 +536,32 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='heist';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
+            await backyard.load('heist');
             if(!playHeist(heistLevel)){returnToMenu();return;}
             showHeistPanel();
+        },
+        async onCasino(){
+            void gameMusic.unlock();void gameSfx.unlock();
+            playMode='casino';
+            if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
+            await backyard.load('casino');
+            playCasino();
         },
         async onFight(){
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='fight';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
+            await backyard.load('fight');
             if(!playFight())returnToMenu();
         },
         async onLab(){
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='lab';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
-            if(!playLab(labLevel)){returnToMenu();return;}
-            openMinigamePanel(labMenu);
-            labMenu.choose();
+            await backyard.load('lab');
+            if(!playPawl(pawlLevel,true)){returnToMenu();return;}
+            openMinigamePanel(pawlMenu);
+            pawlMenu.choose();
         },
         onTraining: options => handbook.open(options),
         handbookOpen: () => handbook.visible,
@@ -924,6 +937,10 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         document.body.dataset.mode=mode;
         phase=document.body.dataset.phase='playing';
     }
+    function playCasino(){
+        enterMinigame('casino');
+        backyard.startCasino();
+    }
     function playHeist(level){
         heistLevel=level;
         enterMinigame('heist');
@@ -940,44 +957,30 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         player.setControlsBlocked(false);
     }
 
-    let labLevel=1;
-    let xenoLevel=0;
-    const labMenu=labPanel(playLab,returnToMenu,playXeno);
-    let xenoFilmSeen=false;
-    /** Pawl explains the plan the first time. Replays go straight in. */
-    function playXeno(level){
-        xenoLevel=level;
+    let pawlLevel=0,pawlPrize=0;
+    const pawlMenu=labPanel(playPawl,returnToMenu);
+    function playPawl(level,backdrop=false){
+        pawlLevel=level;
         enterMinigame('lab');
-        const film=!xenoFilmSeen;
-        xenoFilmSeen=true;
-        return backyard.startXeno(level,film);
+        return backyard.startXeno(level,backdrop);
     }
-    function showXenoResult(result,game){
-        if(result==='failed')return returnToMenu();
-        openMinigamePanel(labMenu);
-        if(result==='won')gameMusic.playVictory();
+    /** The hunt never scores marks. In Zen, an escape hampers the next ritual or UFO instead, in turn. */
+    function showPawlResult(result,game){
+        const zen=playMode==='zen',won=result==='won';
+        if(result==='failed')return zen ? backyard.leave(false,true) : returnToMenu();
+        openMinigamePanel(pawlMenu);
+        if(won)gameMusic.playVictory();
         else gameMusic.stopCaves();
-        labMenu.showHunt(result,game);
-    }
-    function playLab(level,mission){
-        labLevel=level;
-        enterMinigame('lab');
-        return backyard.startLab(level,mission);
-    }
-    /** The lab never scores marks. In Zen, a win hampers the next ritual or UFO instead. */
-    function showLabResult(result,game){
-        openMinigamePanel(labMenu);
-        if(result==='won')gameMusic.playVictory();
-        else gameMusic.stopCaves();
-        const titles=noteLab(result,game),{mission}=game;
-        if(playMode==='zen' && result==='won'){
-            if(mission==='power')ritual.postpone(RITUAL_DELAY);
-            else ufo.sabotage(mission);
+        const titles=noteHunt(result,game),prize=PAWL_PRIZES[pawlPrize%3];
+        if(zen && won){
+            pawlPrize++;
+            if(prize==='ritual')ritual.postpone(RITUAL_DELAY);
+            else ufo.sabotage(prize);
         }
-        labMenu.show(result,game,{titles,onContinue:playMode==='zen' ? ()=>{
+        pawlMenu.show(result,game,{titles,onContinue:zen ? ()=>{
             resumeMinigame();
             gameMusic.stopVictory();
-            backyard.leave(result==='won',true,result==='won' ? 'lab.exit.'+mission : 'lab.exit.lost');
+            backyard.leave(won,true,'xeno.exit.'+(won ? prize : 'lost'));
         } : null});
     }
 
@@ -1040,8 +1043,22 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             });
         }else heistMenu.show(result,game);
     }
-    const backyard = createBackyard({scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel,
-        onFightOffer:showFightOffer,onFightWin:()=>gameMusic.playVictory(),onFightEnd:showFightResult,onLabEnd:showLabResult,onXenoEnd:showXenoResult});
+    const backyard = createBackyard({renderer,scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel,
+        casinoHooks:{
+            open:openMinigamePanel,resume:resumeMinigame,
+            eligible:()=>dayNight.nightAmount()>.5 && huntSession.zenResult().marks>=1000,
+            exchange(amount){
+                pounce.score=huntSession.addHeistMarks(amount);
+                pounce.syncScoreLabel();
+            },
+            finish(chips){
+                if(playMode!=='zen'){returnToMenu();return;}
+                if(chips!==null)this.exchange(chips);
+                resumeMinigame();
+                backyard.leave(chips>=1000,true,chips===null?'cellar.backYard':chips?'casino.paid':'casino.broke');
+            }
+        },
+        onFightOffer:showFightOffer,onFightWin:()=>gameMusic.playVictory(),onFightEnd:showFightResult,onXenoEnd:showPawlResult});
     treeClimb.yieldTo = () => !training.active && phase === 'playing' && !settings.isOpen &&
         (backyard.enter() || portal.tryInteract());
 
@@ -1239,6 +1256,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         const wallDelta = clock.getDelta();
         const delta = Math.min(wallDelta, 0.05);
         const pad = pollGamepad();
+        // A room is getting ready behind its curtain. Leave it the whole processor.
+        if (backyard.loading) return;
         // Do not replay the same confirm press in a menu opened by this frame.
         const menuOwnedInput = phase === 'menu' && !handbook.visible;
         if (training.active) {
@@ -1251,6 +1270,9 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         }
         if(phase==='heist'){
             touchControls.sync();
+            if(backyard.caveChase==='casino'){
+                void gameMusic.update(delta,{phase:'playing',player,cave:true,caveChase:'casino'});
+            }
             backyard.cellarFrame(0,renderer);
             minigameMenu.update(pad,delta);
             return;
@@ -1289,7 +1311,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         if (player.underground) {
             gameSfx.syncScoutWhistles(rats,true);
             void gameMusic.update(delta,{phase,player,paused,night:1,cave:true,caveChase:backyard.caveChase});
-            if (!paused && !['heist','fight','lab'].includes(playMode)) huntSession.update(wallDelta);
+            if (!paused && !['heist','fight','lab','casino'].includes(playMode)) huntSession.update(wallDelta);
             backyard.cellarFrame(paused ? 0 : delta,renderer);
             return;
         }

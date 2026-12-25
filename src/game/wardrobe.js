@@ -17,10 +17,18 @@ export const SPECIAL_COATS = [
     { id: 'scarred', label: 'Battle-scarred', how: 'Win the Fight Club tournament without taking a hit.' },
     { id: 'green', label: 'Alien Green', how: 'Overload all three Harvester cores.' },
     { id: 'nebula', label: 'Nebula', how: 'Defeat the Harvester with Alien Green unlocked.' },
+    { id: 'tuxedo', label: 'Tuxedo', how: 'Buy it from Slick at the Lucky Whisker.' },
+    { id: 'tiger', label: 'Tiger', how: 'Buy it from Slick at the Lucky Whisker.' },
+    { id: 'gold', label: 'Solid Gold', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'comet', label: 'Comet', how: 'Defeat the Harvester with Nebula unlocked.' }
 ];
 
 export const HATS = [
+    { id: 'propeller', label: 'Propeller cap', how: 'Buy it from Slick at the Lucky Whisker.' },
+    { id: 'fedora', label: 'Mob fedora', how: 'Buy it from Slick at the Lucky Whisker.' },
+    { id: 'crown', label: 'Cheese crown', how: 'Buy it from Slick at the Lucky Whisker.' },
+    { id: 'visor', label: 'Dealer’s visor', how: 'Win ten blackjack rounds.' },
+    { id: 'aces', label: 'Ace of hearts', how: 'Win a poker showdown.' },
     { id: 'thief', label: 'Thief hat', how: 'Escape with the golden cheese.' },
     { id: 'headband', label: 'Boxer headband', how: 'Win the Fight Club tournament.' },
     { id: 'belt', label: 'Champion belt', how: 'Defeat the Fight Club Champion.' },

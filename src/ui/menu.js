@@ -36,7 +36,7 @@ import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/i
 
 const POPUPS = ['minigames', 'leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
 
-export function createMenu({ player, onHeist, onFight, onLab, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
 
     const root = document.createElement('main');
@@ -579,7 +579,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onTraining, handbo
         model = cloneSkinned(player.catModel);
         model.position.set(0, 0, 0);
         model.quaternion.identity();
-        model.rotation.y = ['graduate', 'thief', 'headband'].includes(equippedHatId()) ? 0.4 : Math.PI;
+        model.rotation.y = ['graduate', 'thief', 'headband', 'visor', 'aces'].includes(equippedHatId()) ? 0.4 : Math.PI;
         model.updateWorldMatrix(false, true, true);
         const box = bodyBounds(model);
         const center = box.getCenter(new THREE.Vector3());
@@ -828,6 +828,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onTraining, handbo
             root.hidden = true;
             if (tile.dataset.minigame === 'heist') onHeist();
             else if (tile.dataset.minigame === 'lab') onLab();
+            else if (tile.dataset.minigame === 'casino') onCasino();
             else onFight();
         });
     });

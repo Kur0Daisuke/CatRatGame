@@ -1,18 +1,31 @@
-/** Rules for the hunt in Project Meow: a dark maze, one Xenorat that learns, and a cat with an alien on its back. */
+/** Rules for Project Pawl: a dark maze, one Xenorat that learns, and a cat with an alien on its back. */
 import {initSkillQteRound,isSkillQteMarkerInZone,skillQteTimedOut,stepSkillQteMarker} from '../systems/skillQteRound.js';
 
 export const TILE = 1.9, COLS = 17, ROWS = 13;
 export const huntTiers = [
-// chances, chase speed, prowl speed, seconds to spot, sight range, base odds of checking a hiding spot, odds added per use,
-// seconds in the vents after a long stalk, seconds to restart a console, checkpoints, skill check marker speed and zone width
-    {chances:3,chase:3.95,prowl:1.7,spot:.55,sight:9.5,check:.08,learn:.2,breather:14,hack:6.5,checkpoints:true,marker:.74,zone:.19},
-    {chances:2,chase:4.2,prowl:1.9,spot:.45,sight:10.5,check:.14,learn:.24,breather:11,hack:7.5,checkpoints:true,marker:.92,zone:.155},
-    {chances:1,chase:4.2,prowl:1.9,spot:.45,sight:10.5,check:.14,learn:.28,breather:12,hack:7.5,checkpoints:false,marker:1,zone:.14}
+// chances, chase speed, prowl speed, seconds to spot, sight range, base odds of checking a hiding spot, odds added per repeat,
+// seconds of sniffing before it opens one, seconds in the vents after a long stalk, seconds to restart a console, checkpoints,
+// skill check marker speed and zone width
+    {chances:3,chase:3.7,prowl:1.6,spot:.8,sight:8.5,check:0,learn:.12,sniff:3,breather:18,hack:6.5,checkpoints:true,marker:.74,zone:.19},
+    {chances:2,chase:4.05,prowl:1.8,spot:.55,sight:9.5,check:.08,learn:.18,sniff:2.4,breather:13,hack:7.5,checkpoints:true,marker:.92,zone:.155},
+    {chances:1,chase:4.1,prowl:1.9,spot:.45,sight:10.5,check:.1,learn:.2,sniff:2.2,breather:12,hack:7.5,checkpoints:false,marker:1,zone:.14}
 ];
-export const BREATH_SECONDS = 4.5, SPRINT_SECONDS = 5, LIFT_SECONDS = 18, HEARTBEAT_RANGE = 15, TRACKER_RANGE = 13, MAX_CANS = 4;
-const CAT_R = .34, USE_RANGE = 1.25, STEPS = [[1,0],[-1,0],[0,1],[0,-1]];
+const LUNGE_WINDUP = .45, LUNGE_SPEED = 6;
+export const BREATH_SECONDS = 4.5, SPRINT_SECONDS = 5, LIFT_SECONDS = 18, HEARTBEAT_RANGE = 15, SAFE_SECONDS = 25, MAX_CANS = 4;
+/** What an escape breaks for the rest of a Zen run, in turn. */
+export const PAWL_PRIZES = ['ritual','beam','core'];
+const CAT_R = .34, BEAST_R = .4, HEAD = .68, USE_RANGE = 1.25, STEPS = [[1,0],[-1,0],[0,1],[0,-1]];
 
 export const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+/** Direction out of a piece of furniture and the distance to its side, negative inside. */
+function away(p,s) {
+    const dx = p.x-s.x, dz = p.z-s.z;
+    if (s.r) { const d = Math.hypot(dx,dz) || .01; return [dx/d,dz/d,d-s.r]; }
+    const ox = Math.abs(dx)-s.hx, oz = Math.abs(dz)-s.hz, sx = Math.sign(dx) || 1, sz = Math.sign(dz) || 1;
+    if (ox <= 0 || oz <= 0) return ox > oz ? [sx,0,ox] : [0,sz,oz];
+    const d = Math.hypot(ox,oz) || .01;
+    return [sx*ox/d,sz*oz/d,d];
+}
 const turnTo = angle => Math.atan2(Math.sin(angle),Math.cos(angle));
 const clamp = (x,low,high) => Math.max(low,Math.min(high,x));
 export const center = (c,r) => ({x:(c-(COLS-1)/2)*TILE,z:(r-(ROWS-1)/2)*TILE});
@@ -56,23 +69,32 @@ export function buildMaze(random = Math.random) {
     return {open,rooms,at,inRoom,exits};
 }
 
+/** Achievements earned by one run. */
+export function huntFeats(result,game) {
+    if (result !== 'won') return [];
+    return ['pawl-out',...(game.level > 0 ? ['pawl-hard'] : []),...(game.level > 1 ? ['pawl-nightmare'] : []),...(game.caughtTimes ? [] : ['pawl-ghost'])];
+}
+
 export class Hunt {
     reset(level = 0,random = Math.random) {
         const tier = huntTiers[level], maze = buildMaze(random);
         Object.assign(this,{level,random,tier,maze,elapsed:0,chances:tier.chances,caughtTimes:0,events:[],notice:'',noticeTime:0,
-            breath:1,cloaked:false,winded:false,stamina:1,tired:false,cans:2,tracker:false,beep:0,contact:null,noise:null,flying:null,
+            breath:1,cloaked:false,winded:false,stamina:1,tired:false,cans:2,noise:null,flying:null,
             hidden:null,work:null,done:0,lift:null,held:0,grace:3,action:null,uses:{locker:0,box:0},throws:0,sinceSeen:99,cloaks:0,skill:null,skills:0,skillGap:0});
         const {rooms} = maze, corners = rooms.slice(0,4), middle = rooms[4];
         const startRoom = Math.floor(random()*4), exitRoom = 3-startRoom;
         this.start = corners[startRoom];
         this.exit = corners[exitRoom];
         this.consoles = [middle,...corners.filter((_,i) => i !== startRoom && i !== exitRoom)].map(room => {
-            const side = random() < .5 ? -1 : 1;
-            return {x:room.x,z:room.z+side*TILE*.95,face:side < 0 ? 0 : Math.PI,room,on:false,time:0};
+            // With its back against a solid piece of wall, so it never stands in a doorway.
+            const first = random() < .5 ? -1 : 1, slots = [0,-1,1].flatMap(dx => [first,-first].map(side => ({dx,side})));
+            const wall = slots.find(({dx,side}) => !maze.at(room.c+dx,room.r+side*2)), {dx,side} = wall ?? slots[0];
+            // A room with no such wall gets it free standing, with space to walk around.
+            return {x:room.x+(wall ? dx*.8 : first*.55)*TILE,z:room.z+side*(wall ? TILE*1.5-.34 : TILE*.55),face:side < 0 ? 0 : Math.PI,room,on:false,time:0};
         });
         this.checkpoint = {x:this.start.x,z:this.start.z};
         this.place();
-        this.xeno = {x:0,z:0,yaw:0,state:'vent',time:11,path:[],goal:null,suspicion:0,menace:0,search:0,last:null,replan:0,speed:0,near:99,gap:99,checking:null};
+        this.xeno = {x:0,z:0,yaw:0,state:'vent',time:15,path:[],goal:null,suspicion:0,menace:0,search:0,last:null,replan:0,speed:0,near:99,gap:99,checking:null};
     }
 
     /** Lockers stand flush in corridor walls, boxes in room corners, grates wherever there is wall left over. */
@@ -96,17 +118,36 @@ export class Hunt {
             }
             return got;
         };
-        const lockers = take(9,4.2,() => true).map(w => ({...w,kind:'locker'}));
+        /** The corners of a room, those between two solid walls first. */
+        const nooks = (room,inset) => {
+            const list = [[-1,-1],[1,-1],[-1,1],[1,1]].map(([sx,sz]) => ({sx,sz,x:room.x+sx*(TILE*1.5-inset),z:room.z+sz*(TILE*1.5-inset),roll:random(),
+                gaps:+maze.at(room.c+sx*2,room.r+sz)+maze.at(room.c+sx,room.r+sz*2)}));
+            return list.filter(p => !this.consoles.some(o => dist(o,p) < 1.6)).sort((a,b) => a.gaps-b.gaps || a.roll-b.roll);
+        };
         const boxes = maze.rooms.filter(() => random() < .85).map(room => {
-            const sx = random() < .5 ? -1 : 1, sz = this.consoles.find(o => o.room === room)?.z < room.z ? 1 : -1;
-            const p = {x:room.x+sx*TILE*.98,z:room.z+sz*TILE*.98};
-            return {...p,kind:'box',face:random()*6,front:{x:p.x-sx*.75,z:p.z-sz*.75}};
+            const {sx,sz,x,z} = nooks(room,.5)[0];
+            return {x,z,kind:'box',face:random()*6,front:{x:x-sx*.68,z:z-sz*.68}};
         });
+        // The broken tube Pawl was kept in.
+        this.pod = nooks(this.start,.62).find(p => !boxes.some(b => dist(b,p) < 1.5));
+        const lockers = take(9,4.2,w => ![...boxes,this.pod].some(o => dist(o,w) < 1.45)).map(w => ({...w,kind:'locker'}));
         this.hides = [...lockers,...boxes];
-        this.vents = take(6,6,w => dist(w,this.start) > 6).map(w => ({x:w.x,z:w.z,face:w.face,front:w.front}));
+        this.vents = take(6,6,w => dist(w,this.start) > 6 && !boxes.some(b => dist(b,w) < 1.45)).map(w => ({x:w.x,z:w.z,face:w.face,front:w.front}));
         this.loot = maze.rooms.flatMap(room => [0,1].map(() => ({x:room.x+(random()-.5)*TILE*1.7,z:room.z+(random()-.5)*TILE*.8,taken:false})));
-        // Solid round things. The cat slides around them.
-        this.solids = [...this.consoles.map(o => ({x:o.x,z:o.z,r:.42})),...boxes.map(o => ({x:o.x,z:o.z,r:.36}))];
+        // Furniture nobody walks through, neither the cat nor the Xenorat. Round things have a radius, square ones half a width and half a depth.
+        this.solids = [
+            ...this.consoles.map(o => ({x:o.x,z:o.z,hx:.43,hz:.28})),
+            ...boxes.map(o => ({x:o.x,z:o.z,r:.42})),
+            ...lockers.map(o => { const along = Math.abs(Math.cos(o.face)) > .5; return {x:o.x+Math.sin(o.face)*.205,z:o.z+Math.cos(o.face)*.205,hx:along ? .435 : .205,hz:along ? .205 : .435}; }),
+            {x:this.pod.x,z:this.pod.z,r:.5},
+            ...[[1,1],[1,-1],[-1,1],[-1,-1]].map(([x,z]) => ({x:this.exit.x+x*.72,z:this.exit.z+z*.72,r:.07}))
+        ];
+        // Where the Xenorat puts its feet on each tile, with room for its shoulders.
+        this.stands = Array.from({length:COLS*ROWS},(_,i) => {
+            const p = center(i%COLS,Math.floor(i/COLS));
+            if (maze.at(i%COLS,Math.floor(i/COLS))) this.pushOut(p,BEAST_R+.04);
+            return p;
+        });
     }
 
     message(key,seconds = 2.8) { this.notice = key; this.noticeTime = seconds; }
@@ -132,11 +173,12 @@ export class Hunt {
                 }
             }
             for (const s of solids) {
-                const d = dist(p,s) || .01, gap = s.r+r-d;
-                if (gap > 0) { p.x += (p.x-s.x)/d*gap; p.z += (p.z-s.z)/d*gap; }
+                const [dx,dz,d] = away(p,s), gap = r-d;
+                if (gap > 0) { p.x += dx*gap; p.z += dz*gap; }
             }
         }
     }
+    blocked(p,r) { return this.solids.some(s => away(p,s)[2] < r); }
     /** How far one can see from a toward b before a wall, up to the distance between them. */
     reach(a,b) {
         const d = dist(a,b), n = Math.ceil(d/.16);
@@ -165,7 +207,7 @@ export class Hunt {
         while (left > 0) {
             const [x,z] = STEPS.find(([x,z]) => this.maze.at(c+x,r+z) && field[id(c+x,r+z)] === left-1);
             c += x; r += z; left--;
-            path.push(center(c,r));
+            path.push(this.stands[id(c,r)]);
         }
         if (path.length) path[path.length-1] = {x:to.x,z:to.z};
         else path.push({x:to.x,z:to.z});
@@ -190,15 +232,14 @@ export class Hunt {
         const hide = this.nearest(this.hides,p);
         if (hide) {
             const x = this.xeno;
-            // It has to lose sight of the cat first. Otherwise it simply opens the door.
+            // Seen climbing in, it comes to look. It still sniffs first, and a held breath still works.
             this.hidden = {spot:hide,watched:x.state === 'chase' && this.sinceSeen < .5,time:0};
+            this.breath = Math.max(.7,this.breath); this.winded = false;
             this.uses[hide.kind]++;
             this.emit('hide');
             this.message(this.uses[hide.kind] === 3 ? 'learnHide' : 'hidden');
             return;
         }
-        this.tracker = !this.tracker; this.beep = .1;
-        this.emit(this.tracker ? 'trackerOn' : 'trackerOff');
     }
     leaveHide(p) {
         const {spot} = this.hidden;
@@ -214,11 +255,16 @@ export class Hunt {
         this.cloaked = true; this.cloaks++; this.emit('cloak');
     }
     toss(p,yaw) {
-        if (this.held || this.hidden || this.flying) return;
+        if (this.held || this.flying) return;
+        // From inside a locker or box it flies out through the front.
+        if (this.hidden) p = this.hidden.spot.front;
         if (!this.cans) { this.message('noCans',1.6); this.emit('empty'); return; }
-        const far = {x:p.x+Math.sin(yaw)*11,z:p.z+Math.cos(yaw)*11}, range = Math.max(.6,this.reach(p,far)-.35);
+        const sx = Math.sin(yaw), sz = Math.cos(yaw), clear = this.reach(p,{x:p.x+sx*11,z:p.z+sz*11})-.35;
+        // Furniture stops it too.
+        let range = .6;
+        while (range < clear && !this.blocked({x:p.x+sx*(range+.2),z:p.z+sz*(range+.2)},.1)) range += .1;
         this.cans--; this.throws++;
-        this.flying = {from:{x:p.x,z:p.z},to:{x:p.x+Math.sin(yaw)*range,z:p.z+Math.cos(yaw)*range},time:0,length:.35+range*.05};
+        this.flying = {from:{x:p.x,z:p.z},to:{x:p.x+sx*range,z:p.z+sz*range},time:0,length:.35+range*.05};
         this.emit('toss');
         if (this.throws === 3) this.message('learnCan');
     }
@@ -227,18 +273,42 @@ export class Hunt {
     sound(p,range,kind,origin = null) {
         const x = this.xeno;
         this.noise = {x:p.x,z:p.z,range,life:.8,kind};
-        if (x.state === 'vent' || x.state === 'chase' || x.state === 'open' || this.held) return;
+        const loud = kind === 'can' || kind === 'spark';
+        if (x.state === 'vent' || x.state === 'chase' || this.held || !loud && ['open','lunge'].includes(x.state)) return;
         const d = Math.min(this.walkFrom(this.field(p),x),dist(p,x)*2);
         if (d > range) return;
         // After a few cans it goes for whoever threw them.
-        const fooled = !origin || this.random() > (this.throws-2)*.3;
-        this.investigate(fooled ? p : origin,kind === 'can' ? 5 : 7);
-        if (!fooled) this.emit('notFooled');
+        const fooled = !origin || this.random() > Math.min(.6,(this.throws-3)*this.tier.learn);
+        if (loud) this.lunge(fooled ? p : origin);
+        else this.investigate(p,7,kind === 'run');
+        if (fooled) return;
+        // It smells where the can came from, so it sniffs at that door first.
+        if (this.hidden) x.plan = [this.hidden.spot];
+        this.emit('notFooled');
     }
-    investigate(p,seconds) {
+    /** `rush` is for running paws: it does not see the cat yet, but it comes fast. */
+    investigate(p,seconds,rush = false) {
         const x = this.xeno;
-        Object.assign(x,{state:'search',last:{x:p.x,z:p.z},search:seconds,path:[],replan:0,goal:null,arrived:false,checking:null});
-        this.emit('hiss');
+        if (!(x.state === 'search' && !x.arrived && x.hissed > this.elapsed-3)) { this.emit(rush ? 'heard' : 'hiss'); x.hissed = this.elapsed; }
+        Object.assign(x,{state:'search',last:{x:p.x,z:p.z},search:seconds,path:[],replan:0,goal:null,arrived:false,checking:null,rush,plan:[]});
+    }
+    /** A crash somewhere: it crouches for a moment, then throws itself at the spot. */
+    lunge(p) {
+        Object.assign(this.xeno,{state:'lunge',last:{x:p.x,z:p.z},windup:LUNGE_WINDUP,leap:0,path:[],replan:0,goal:null,checking:null,atDoor:false,plan:[]});
+        this.emit('lunge');
+    }
+    pounceAt(dt) {
+        const x = this.xeno;
+        if ((x.windup -= dt) > 0) { x.yaw += clamp(turnTo(Math.atan2(x.last.x-x.x,x.last.z-x.z)-x.yaw),-dt*9,dt*9); return; }
+        const d = dist(x,x.last);
+        // The last stretch is one long jump, if nothing is in the way.
+        if (!x.leap && d < 2.6 && d > .9 && this.sees(x,x.last) && this.roomy(x,x.last)) x.span = d;
+        if (x.span) x.leap = clamp(1-d/x.span,.01,1);
+        x.flown = (x.flown ?? 0)+dt;
+        if (!this.go(dt,x.last,x.span ? LUNGE_SPEED*1.2 : LUNGE_SPEED) && x.flown < 7) return;
+        Object.assign(x,{state:'search',search:5,arrived:true,goal:null,path:[],leap:0,span:0,flown:0,pause:.6,turn:1});
+        this.emit('slam');
+        if (!x.plan?.length) this.planChecks();
     }
 
     update(dt,p,{sneaking = false,running = false,moving = false} = {}) {
@@ -260,7 +330,7 @@ export class Hunt {
         // Breath and legs
         if (this.cloaked) {
             if ((this.breath -= dt/BREATH_SECONDS) <= 0) { this.breath = 0; this.cloaked = false; this.winded = true; this.emit('gasp'); this.message('gasp'); this.sound(p,7,'gasp'); }
-        } else if ((this.breath = Math.min(1,this.breath+dt/14)) > .5) this.winded = false;
+        } else if ((this.breath = Math.min(1,this.breath+dt/(this.hidden ? 5 : 14))) > .5) this.winded = false;
         if (running && moving) { if ((this.stamina -= dt/SPRINT_SECONDS) <= 0) { this.stamina = 0; this.tired = true; } }
         else if ((this.stamina = Math.min(1,this.stamina+dt/(moving ? 9 : 6))) > .35) this.tired = false;
 
@@ -268,9 +338,8 @@ export class Hunt {
         this.step = (this.step ?? 0)-dt;
         if (moving && !sneaking && this.step <= 0) {
             this.step = running ? .45 : .9;
-            this.sound(p,running ? 13 : 4,'step');
+            this.sound(p,running ? 14 : 4,running ? 'run' : 'step');
         }
-        if (this.tracker) this.track(dt,p);
         if (this.flying && (this.flying.time += dt) >= this.flying.length) {
             const {to,from} = this.flying;
             this.flying = null;
@@ -348,15 +417,10 @@ export class Hunt {
     /** How hard the heart beats, 0 to 1. Walls do not help, distance does. */
     get fear() { return this.xeno.state === 'vent' ? 0 : clamp(1-Math.min(this.xeno.near,this.xeno.gap*1.5)/HEARTBEAT_RANGE,0,1); }
 
-    /** The tracker shows movement through walls, and every beep can be heard. */
-    track(dt,p) {
-        if ((this.beep -= dt) > 0) return;
-        const x = this.xeno, d = dist(x,p), found = x.state !== 'vent' && x.moving && d < TRACKER_RANGE;
-        this.beep = found ? .28+.75*d/TRACKER_RANGE : 1.35;
-        this.contact = found ? {x:x.x,z:x.z,time:this.elapsed} : null;
-        this.emit(found ? 'beep' : 'tick');
-        if (found) this.beepDistance = d;
-        this.sound(p,found ? 6.5 : 4,'beep');
+    /** 1 when it starts to sniff at the cat's hiding place, 0 when the door flies open. */
+    get sniffing() {
+        const x = this.xeno;
+        return this.hidden && !this.held && x.state === 'open' && x.checking === this.hidden.spot && x.atDoor ? clamp(x.opening/this.tier.sniff,0,1) : 0;
     }
 
     // --- the Xenorat ----------------------------------------------------------
@@ -390,15 +454,16 @@ export class Hunt {
             x.last = {x:p.x,z:p.z};
             if (x.suspicion >= 1 || x.state === 'chase') {
                 if (x.state !== 'chase') { this.emit('scream'); this.message('seen',1.6); }
-                Object.assign(x,{state:'chase',checking:null});
+                Object.assign(x,{state:'chase',checking:null,leap:0,span:0});
                 x.suspicion = 1; this.sinceSeen = 0;
             } else x.pause = .15;
         } else x.suspicion = Math.max(0,x.suspicion-dt*.45);
         // A cat that hides in plain sight gets pulled out.
-        if (this.hidden?.watched && x.state === 'chase') { x.state = 'open'; x.checking = this.hidden.spot; x.path = []; x.replan = 0; }
+        if (this.hidden?.watched && x.state === 'chase') { this.hidden.watched = false; Object.assign(x,{state:'open',checking:this.hidden.spot,path:[],replan:0,atDoor:false}); }
 
         x.pause = (x.pause ?? 0)-dt;
         if (x.state === 'chase') this.chase(dt,p);
+        else if (x.state === 'lunge') this.pounceAt(dt);
         else if (x.state === 'open') this.openSpot(dt,p);
         else if (x.state === 'search') this.searchAround(dt,p);
         else if (x.state === 'retreat') this.retreat(dt);
@@ -416,14 +481,32 @@ export class Hunt {
         if (d < .12) { if (x.path.length > 1) x.path.shift(); return dist(x,goal) < .4; }
         const angle = Math.atan2(next.x-x.x,next.z-x.z), turn = turnTo(angle-x.yaw);
         x.yaw += clamp(turn,-dt*7,dt*7);
-        const step = Math.min(d,speed*dt*(Math.abs(turn) > 1.2 ? .35 : 1));
+        const from = {x:x.x,z:x.z}, step = Math.min(d,speed*dt*(Math.abs(turn) > 1.2 ? .35 : 1));
         x.x += (next.x-x.x)/d*step; x.z += (next.z-x.z)/d*step;
-        this.pushOut(x,.4,[]);
+        this.squeeze(x);
+        // Rubbing against furniture: close enough counts, and it looks for the next step.
+        x.rub = dist(x,from) < step*.3 ? (x.rub ?? 0)+dt : 0;
+        if (x.rub > .25) { x.rub = 0; if (x.path.length > 1 && d < .9) x.path.shift(); else if (x.path.length === 1 && d < .7) return true; }
         return dist(x,goal) < .4;
+    }
+    /** Keep the shoulders out of walls and furniture, and the long skull out of the furniture too. */
+    squeeze(x) {
+        this.pushOut(x,BEAST_R);
+        const fx = Math.sin(x.yaw), fz = Math.cos(x.yaw), head = {x:x.x+fx*HEAD,z:x.z+fz*HEAD};
+        for (const s of this.solids) {
+            const [dx,dz,d] = away(head,s), gap = .24-d;
+            if (gap <= 0) continue;
+            // Mostly it turns its head aside, a little it steps back.
+            const side = fz*dx-fx*dz;
+            x.yaw += Math.sign(side || 1)*Math.min(gap,.12)*.9;
+            x.x += dx*gap*.35; x.z += dz*gap*.35;
+        }
+        this.pushOut(x,BEAST_R);
     }
     /** Wide enough to walk straight, not only to look. */
     roomy(a,b) {
         const d = dist(a,b) || 1, nx = -(b.z-a.z)/d*.42, nz = (b.x-a.x)/d*.42;
+        for (let at=0;at<=d;at+=.2) { const p = {x:a.x+(b.x-a.x)*at/d,z:a.z+(b.z-a.z)*at/d}; if (this.blocked(p,BEAST_R)) return false; }
         return this.sees({x:a.x+nx,z:a.z+nz},{x:b.x+nx,z:b.z+nz}) && this.sees({x:a.x-nx,z:a.z-nz},{x:b.x-nx,z:b.z-nz});
     }
 
@@ -438,11 +521,11 @@ export class Hunt {
     searchAround(dt,p) {
         const x = this.xeno;
         if (!x.arrived) {
-            if (this.go(dt,x.last,this.tier.prowl*1.5)) { x.arrived = true; x.goal = null; this.planChecks(); }
+            if (this.go(dt,x.last,this.tier.prowl*(x.rush ? 2.1 : 1.5))) { x.arrived = true; x.goal = null; if (!x.plan?.length) this.planChecks(); }
             return;
         }
         if ((x.search -= dt) <= 0) { x.state = 'prowl'; x.goal = null; return; }
-        if (x.plan?.length) { x.state = 'open'; x.checking = x.plan.shift(); x.path = []; x.replan = 0; return; }
+        if (x.plan?.length) { Object.assign(x,{state:'open',checking:x.plan.shift(),path:[],replan:0,atDoor:false}); return; }
         if (x.pause > 0) { x.yaw += dt*2.2*(x.turn ?? 1); return; }
         if (!x.goal || this.go(dt,x.goal,this.tier.prowl*1.15)) {
             const near = this.tilesAround(x.last,5);
@@ -453,23 +536,31 @@ export class Hunt {
     /** The more often a kind of hiding spot was used, the likelier it gets opened. */
     planChecks() {
         const {check,learn} = this.tier;
-        this.xeno.plan = this.hides.filter(h => dist(h,this.xeno) < 6.5 && this.random() < check+learn*Math.max(0,this.uses[h.kind]-1))
-            .sort((a,b) => dist(a,this.xeno)-dist(b,this.xeno)).slice(0,2);
+        this.xeno.plan = this.hides.filter(h => !(h.safe > this.elapsed) && dist(h,this.xeno) < 5.5 && this.random() < check+learn*Math.max(0,this.uses[h.kind]-2))
+            .sort((a,b) => dist(a,this.xeno)-dist(b,this.xeno)).slice(0,1);
     }
     openSpot(dt,p) {
         const x = this.xeno, spot = x.checking;
         if (!spot) { x.state = 'search'; return; }
-        if (!this.go(dt,spot.front,this.hidden?.watched ? this.tier.chase : this.tier.prowl*1.3)) { x.opening = .9; return; }
+        if (!x.atDoor) {
+            if (this.go(dt,spot.front,this.tier.prowl*1.4)) { x.atDoor = true; x.opening = this.tier.sniff; this.emit('sniff'); if (this.hidden?.spot === spot) this.message('sniff',2.4); }
+            return;
+        }
         x.yaw += clamp(turnTo(Math.atan2(spot.x-x.x,spot.z-x.z)-x.yaw),-dt*8,dt*8);
-        if (x.opening === .9) this.emit('rattle');
-        if ((x.opening -= dt*(this.hidden?.watched ? 2 : 1)) > 0) return;
+        const before = x.opening;
+        x.opening -= dt;
+        if (before > .7 && x.opening <= .7) this.emit('rattle');
+        if (x.opening > 0) return;
         spot.opened = this.elapsed;
         this.emit('open');
         if (this.hidden?.spot === spot) {
-            // Holding their breath at the right moment is the only way to survive an open door.
-            if (!this.cloaked || this.hidden.watched) { this.grab(p); return; }
-            x.plan = []; x.search = Math.min(x.search,2); x.pause = 1;
+            // Holding their breath at the right moment is what gets them past an open door.
+            if (!this.cloaked) { this.grab(p); return; }
+            // Fooled, it leaves this place alone and goes to look somewhere else.
+            spot.safe = this.elapsed+SAFE_SECONDS;
+            Object.assign(x,{state:'prowl',checking:null,plan:[],goal:this.farFrom(p),path:[],replan:0,pause:.9,suspicion:0,atDoor:false});
             this.emit('closeCall'); this.message('closeCall');
+            return;
         }
         x.checking = null; x.state = 'search'; x.arrived = true;
     }
@@ -483,7 +574,7 @@ export class Hunt {
         }
         if (x.pause > 0) return;
         if (x.goal && !this.go(dt,x.goal,this.tier.prowl*(1+.06*this.done))) return;
-        const want = 4+Math.floor(this.random()*6), tiles = [];
+        const want = 6-this.level+Math.floor(this.random()*7), tiles = [];
         for (let i=0;i<field.length;i++) if (field[i] >= 0 && Math.abs(field[i]-want) < 2) tiles.push(center(i%COLS,Math.floor(i/COLS)));
         x.goal = tiles[Math.floor(this.random()*tiles.length)] ?? p;
         x.path = []; x.replan = 0; x.pause = .4+this.random()*1.2;
@@ -502,6 +593,12 @@ export class Hunt {
         v.used = this.elapsed;
         this.emit('ventOut');
     }
+    /** A tile well away from p, for when it gives up. */
+    farFrom(p) {
+        const field = this.field(p), tiles = [];
+        field.forEach((n,i) => { if (n >= 9) tiles.push(center(i%COLS,Math.floor(i/COLS))); });
+        return tiles[Math.floor(this.random()*tiles.length)] ?? this.exit;
+    }
     tilesAround(p,range) {
         const field = this.field(p), out = [];
         field.forEach((n,i) => { if (n >= 0 && n <= range) out.push(center(i%COLS,Math.floor(i/COLS))); });
@@ -510,7 +607,7 @@ export class Hunt {
 
     grab(p) {
         this.chances--; this.caughtTimes++;
-        this.held = 2.4; this.work = this.skill = null; this.cloaked = false; this.tracker = false; this.flying = null;
+        this.held = 2.4; this.work = this.skill = null; this.cloaked = false; this.flying = null;
         this.xeno.yaw = Math.atan2(p.x-this.xeno.x,p.z-this.xeno.z);
         this.emit('caught');
         this.message(this.chances > 0 ? 'caught' : 'over',3);
@@ -522,7 +619,7 @@ export class Hunt {
         this.cans = Math.max(1,this.cans); this.grace = 3;
         p.x = spot.x; p.z = spot.z;
         this.pushOut(p);
-        Object.assign(this.xeno,{state:'vent',time:7,menace:0,suspicion:0,path:[],checking:null,moving:false});
+        Object.assign(this.xeno,{state:'vent',leap:0,span:0,time:7,menace:0,suspicion:0,path:[],checking:null,atDoor:false,moving:false});
         this.emit('respawn');
         this.message('respawn',3);
     }

@@ -1,0 +1,190 @@
+import * as T from 'three';
+import {ringLight} from './ringLight.js';
+
+// Hats sewn in code. Each is about one unit wide, sits on y = 0 and faces +z.
+const TAU = Math.PI*2, {lerp,smoothstep:ease,clamp} = T.MathUtils;
+const dice = seed => () => (seed = seed*16807%2147483647)/2147483647;
+const maps = new Map();
+function drawn(key, w, h, draw, color = true) {
+    if (!maps.has(key)) {
+        const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+        draw(canvas.getContext('2d'),w,h);
+        const map = new T.CanvasTexture(canvas); map.wrapS = map.wrapT = T.RepeatWrapping; map.anisotropy = 4;
+        if (color) map.colorSpace = T.SRGBColorSpace;
+        maps.set(key,map);
+    }
+    return maps.get(key);
+}
+/** Short matted fibres. */
+const felt = () => drawn('felt',256,256,(ctx,w) => {
+    ctx.fillStyle = '#b4b4b4'; ctx.fillRect(0,0,w,w); const r = dice(71);
+    for (let i=0;i<15000;i++) { const v = r() < .5 ? 60+r()*70 : 190+r()*65, a = r()*TAU, x = r()*w, y = r()*w, l = 1.5+r()*5; ctx.strokeStyle = `rgba(${v|0},${v|0},${v|0},.32)`; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l); ctx.stroke(); }
+},false);
+/** Diagonal cotton weave. */
+const twill = () => drawn('twill',128,128,(ctx,w) => {
+    const img = ctx.createImageData(w,w), r = dice(9);
+    for (let y=0;y<w;y++) for (let x=0;x<w;x++) { const v = 150+75*Math.sin((x+y*2)*TAU/8)*(.6+.4*Math.sin(x*TAU/4))+r()*22; img.data.set([v,v,v,255],(y*w+x)*4); }
+    ctx.putImageData(img,0,0);
+},false);
+/** Grosgrain: fine upright ribs. */
+const ribs = () => drawn('ribs',64,8,(ctx,w,h) => { for (let x=0;x<w;x++) { const v = 130+100*Math.sin(x*TAU/4)|0; ctx.fillStyle = `rgb(${v},${v},${v})`; ctx.fillRect(x,0,1,h); } },false);
+/** Brushed silk, combed around the hat. */
+const silk = () => drawn('silk',256,128,(ctx,w,h) => {
+    ctx.fillStyle = '#9a9a9a'; ctx.fillRect(0,0,w,h); const r = dice(33);
+    for (let i=0;i<2600;i++) { const v = r()*255|0; ctx.fillStyle = `rgba(${v},${v},${v},.16)`; ctx.fillRect(r()*w,r()*h,14+r()*60,.8); }
+},false);
+const tile = (map,x,y) => { const key = map.uuid+x+'/'+y; if (!maps.has(key)) { const c = map.clone(); c.repeat.set(x,y); c.needsUpdate = true; maps.set(key,c); } return maps.get(key); };
+
+const cloth = (color, map, scale, sheen = .5, extra = {}) => new T.MeshPhysicalMaterial({color,roughness:.92,bumpMap:map,bumpScale:scale,sheen,sheenRoughness:.55,sheenColor:new T.Color(color).lerp(new T.Color(0xffffff),.35),side:T.DoubleSide,...extra});
+const gleam = (color, roughness = .25, extra = {}) => new T.MeshStandardMaterial({color,metalness:1,roughness,envMap:ringLight(),envMapIntensity:2,...extra});
+
+/** A smooth sheet from a function of u around and v along. `closed` joins the ends of u. */
+function sheet(nu, nv, fn, closed = true) {
+    const pos = [], uv = [], index = [];
+    for (let j=0;j<=nv;j++) for (let i=0;i<=nu;i++) { pos.push(...fn(i/nu,j/nv)); uv.push(i/nu,j/nv); }
+    for (let j=0;j<nv;j++) for (let i=0;i<nu;i++) { const a = j*(nu+1)+i, b = a+nu+1; index.push(a,b,a+1,a+1,b,b+1); }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3)); g.setAttribute('uv',new T.Float32BufferAttribute(uv,2)); g.setIndex(index); g.computeVertexNormals();
+    // Hide the seam where the sheet meets itself.
+    if (closed) { const n = g.attributes.normal, a = new T.Vector3(), b = new T.Vector3(); for (let j=0;j<=nv;j++) { const p = j*(nu+1), q = p+nu; a.fromBufferAttribute(n,p).add(b.fromBufferAttribute(n,q)).normalize(); n.setXYZ(p,a.x,a.y,a.z); n.setXYZ(q,a.x,a.y,a.z); } }
+    return g;
+}
+function sew() {
+    const hat = new T.Group();
+    return {hat,put(geometry, material, x = 0, y = 0, z = 0) { const m = new T.Mesh(geometry,material); m.position.set(x,y,z); m.castShadow = m.receiveShadow = true; hat.add(m); return m; }};
+}
+const wobble = (a, y) => .5*Math.sin(a*3+y*7)+.3*Math.sin(a*7-y*11+1)+.2*Math.sin(a*13+y*19);
+const tubeAlong = (fn, r, n = 90) => new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:n},(_,i) => new T.Vector3(...fn(i/n))),true),n*2,r,7,true);
+/** Side and top of a crown in one piece: `side` gives the radius going up, `round` the softness of the edge. */
+const crownAt = (rx, rz, height, taper, round) => (u, v) => {
+    const a = u*TAU, up = Math.min(1,v/.62), over = clamp((v-.62)/.38,0,1), k = lerp(1,taper,up)*(1-over**1.6);
+    const y = height*(up-round*(ease(up,.72,1))*(1-over)**2*.16)+height*.05*Math.sin(over*Math.PI/2);
+    return [Math.cos(a)*rx*k,y,Math.sin(a)*rz*k,a];
+};
+
+/** Snap-brim felt hat: a teardrop crease, two pinches, a grosgrain band with a bow. */
+function fedora() {
+    const {hat,put} = sew(), wool = cloth(0x2c2a31,tile(felt(),3,2),1.6,.7), base = crownAt(.3,.355,.4,.84,1);
+    put(sheet(72,44,(u,v) => {
+        let [x,y,z] = base(u,v); const a = u*TAU;
+        y += .035*ease(z,-.1,.3)*ease(y,.2,.4);
+        y -= .115*Math.exp(-((x/.085)**2))*ease(y,.3,.4)*ease(z,-.33,-.12);
+        const pinch = ease(z,.02,.26)*ease(y,.13,.3); x *= 1-.42*pinch*(1-.35*ease(y,.34,.44));
+        const w = .0045*wobble(a,y*3); return [x*(1+w*2),y+w,z*(1+w*2)];
+    }),wool);
+    const drop = (a,t) => { const front = Math.sin(a), side = Math.abs(Math.cos(a)); return .012+t*t*(front > 0 ? -.075*front**2+.055*side : .085*-front+.055*side); };
+    const brim = (u,v) => { const a = u*TAU, t = v, r = .285+.31*t; return [Math.cos(a)*r*.97,drop(a,t),Math.sin(a)*(r+.055)]; };
+    put(sheet(80,10,brim),wool); put(sheet(80,10,(u,v) => { const p = brim(u,v); p[1] -= .014; return p; }),wool);
+    put(tubeAlong(u => { const p = brim(u,1); p[1] -= .007; return p; },.0105),cloth(0x1b1a20,tile(ribs(),40,1),.8,.2));
+    const ribbon = cloth(0x8f1329,tile(ribs(),26,1),1.2,.8,{roughness:.55});
+    put(sheet(72,3,(u,v) => { const a = u*TAU, k = 1.02-.028*v; return [Math.cos(a)*.3*k,.02+.082*v,Math.sin(a)*.355*k]; }),ribbon);
+    // Flat bow on the left side
+    for (const s of [-1,1]) put(sheet(10,8,(u,v) => [.313+.014*Math.sin(u*Math.PI)-.03*(Math.abs(u-.5)*2)**2*0,.025+.074*v+.004*Math.sin(u*9),.0+s*(.012+.085*u)],false),ribbon);
+    put(new T.BoxGeometry(.03,.086,.034),ribbon,.312,.061,0);
+    // Pheasant feather tucked behind the bow
+    const quill = drawn('feather',64,256,(ctx,w,h) => { const r = dice(5); for (let y=6;y<h-4;y+=1.1) { const half = (w/2-2)*Math.sin(Math.min(1,y/h*1.12)*Math.PI)**.6*(.86+.14*r()); ctx.strokeStyle = (y/18|0)%2 ? '#6d3c18' : '#c99253'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(w/2-half,y-half*.7); ctx.lineTo(w/2,y); ctx.lineTo(w/2+half,y-half*.7); ctx.stroke(); } ctx.fillStyle = '#f0dfbd'; ctx.fillRect(w/2-1,0,2,h); });
+    const feather = put(sheet(6,16,(u,v) => [.03*Math.sin(v*2.2)+.012*Math.cos((u-.5)*3),v*.36,(u-.5)*.085],false),new T.MeshStandardMaterial({map:quill,alphaTest:.35,side:T.DoubleSide,roughness:.7}),.325,.05,-.02);
+    feather.rotation.set(-.55,0,-.12);
+    return hat;
+}
+
+/** Six cotton panels, a button, a stitched peak and a tin propeller. */
+function propeller() {
+    const {hat,put} = sew(), COLORS = ['#c9302f','#e8b52c','#2565b5'];
+    const panels = drawn('panels',1024,256,(ctx,w,h) => {
+        for (let i=0;i<6;i++) { ctx.fillStyle = COLORS[i%3]; ctx.fillRect(i*w/6,0,w/6+1,h); }
+        const r = dice(12); for (let i=0;i<26000;i++) { ctx.fillStyle = r() < .5 ? 'rgba(255,255,255,.05)' : 'rgba(20,8,0,.07)'; ctx.fillRect(r()*w,r()*h,2,1); }
+        for (let i=0;i<=6;i++) { const x = i*w/6; ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(x-2,0,4,h); ctx.strokeStyle = 'rgba(255,248,225,.75)'; ctx.lineWidth = 2; ctx.setLineDash([6,4]); for (const s of [-9,9]) { ctx.beginPath(); ctx.moveTo(x+s,0); ctx.lineTo(x+s,h); ctx.stroke(); } }
+    });
+    const dome = (u,v) => { const a = u*TAU, t = v*Math.PI/2, seam = Math.abs(Math.sin(a*3)), r = .335*Math.cos(t)**.82*(.965+.035*seam**.5), w = .004*wobble(a,v*3); return [Math.cos(a)*r,.29*Math.sin(t)**.93+w,Math.sin(a)*r*1.06]; };
+    put(sheet(96,24,dome),cloth(0xffffff,tile(twill(),14,5),.9,.25,{map:panels}));
+    put(tubeAlong(u => { const a = u*TAU; return [Math.cos(a)*.336,.006,Math.sin(a)*.356]; },.011),cloth(0x1d4c8c,twill(),.6));
+    const peak = lift => (u,v) => { const a = lerp(-1.12,1.12,u)+Math.PI/2, r = .335+.25*v*Math.sin(u*Math.PI)**.55; return [Math.cos(a)*r,.012+lift-.075*v*v-.05*Math.cos(a)**2*v*0+.035*v*Math.cos((u-.5)*3),Math.sin(a)*r*1.06]; };
+    const stitched = drawn('peak',256,256,(ctx,w) => { ctx.fillStyle = COLORS[0]; ctx.fillRect(0,0,w,w); ctx.strokeStyle = 'rgba(255,240,215,.6)'; ctx.lineWidth = 1.6; ctx.setLineDash([5,4]); for (let i=1;i<7;i++) { ctx.beginPath(); ctx.moveTo(0,i*36); ctx.lineTo(w,i*36); ctx.stroke(); } });
+    put(sheet(36,10,peak(.012),false),cloth(0xffffff,tile(twill(),8,4),.8,.2,{map:stitched})); put(sheet(36,10,peak(-.004),false),cloth(0x2f7a4d,tile(twill(),8,4),.8));
+    put(tubeAlong(u => { const k = Math.min(1,u*1.0001); return peak(.004)(k < .5 ? k*2 : 2-k*2,1); },.0085,60),cloth(0x9e2222,twill(),.4));
+    put(new T.SphereGeometry(.034,18,10),cloth(0x1d4c8c,twill(),.4),0,.285,0).scale.y = .55;
+    put(new T.CylinderGeometry(.0085,.0085,.12,12),gleam(0xd9dde2,.22),0,.345,0); put(new T.CylinderGeometry(.021,.026,.026,20),gleam(0xc79a3e,.3),0,.31,0);
+    for (const s of [-1,1]) put(sheet(22,8,(u,v) => { const l = .02+.2*u, w = .046*Math.sin(Math.min(1,u*1.15+.1)*Math.PI*.86)**.7*(v-.5)*2, twist = .55*(1-.45*u); return [s*l,Math.sin(twist)*w*s+.004*Math.sin(u*3),Math.cos(twist)*w]; },false),new T.MeshPhysicalMaterial({color:s > 0 ? 0xe8b52c : 0xc9302f,metalness:.35,roughness:.32,clearcoat:1,clearcoatRoughness:.18,envMap:ringLight(),envMapIntensity:1,side:T.DoubleSide}),0,.4,0);
+    put(new T.SphereGeometry(.019,18,12),gleam(0xc79a3e,.2),0,.408,0);
+    return hat;
+}
+
+/** Chased gold with set stones and a velvet cap, holes and all. */
+function crown() {
+    const {hat,put} = sew(), POINTS = 7;
+    const chased = drawn('chased',1024,256,(ctx,w,h) => {
+        ctx.fillStyle = '#808080'; ctx.fillRect(0,0,w,h); const r = dice(3);
+        for (let i=0;i<5000;i++) { ctx.fillStyle = `rgba(${r() < .5 ? '0,0,0' : '255,255,255'},.1)`; ctx.fillRect(r()*w,r()*h,1+r()*9,1); }
+        ctx.lineCap = 'round';
+        for (let i=0;i<POINTS*2;i++) { const x = (i+.5)*w/POINTS/2, s = i%2 ? 1 : -1; for (const [c,l,o] of [['#2c2c2c',7,2],['#eee',4,0]]) { ctx.strokeStyle = c; ctx.lineWidth = l; ctx.beginPath(); ctx.moveTo(x-30*s,h-62+o); ctx.bezierCurveTo(x-6*s,h-100+o,x+36*s,h-88+o,x+20*s,h-66+o); ctx.bezierCurveTo(x+8*s,h-52+o,x-4*s,h-68+o,x+8*s,h-76+o); ctx.stroke(); } }
+        // Cheese holes, hammered into the points
+        for (let i=0;i<46;i++) { const x = r()*w, y = r()*(h-120), q = 5+r()*13, g = ctx.createRadialGradient(x,y,q*.3,x,y,q); g.addColorStop(0,'#1e1e1e'); g.addColorStop(.8,'#444'); g.addColorStop(.9,'#ddd'); g.addColorStop(1,'#80808000'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,q,0,TAU); ctx.fill(); }
+    },false);
+    const gold = gleam(0xf0b03a,.24,{bumpMap:chased,bumpScale:2.4,side:T.DoubleSide}), plain = gleam(0xf6bd4c,.18);
+    const rise = a => { const k = Math.abs(((a/TAU*POINTS)%1+1)%1-.5)*2; return .15+.2*k**2.1; };
+    const wall = out => (u,v) => { const a = u*TAU, y = v*rise(a), r = .325+.09*y+out+.025*ease(y,.2,.36); return [Math.cos(a)*r,y,Math.sin(a)*r]; };
+    put(sheet(168,14,wall(0)),gold); put(sheet(168,14,wall(-.014)),plain); put(tubeAlong(u => wall(-.007)(u,1),.0085,168),plain);
+    for (const [y,r,k] of [[.012,.332,.016],[.105,.342,.0085]]) put(new T.TorusGeometry(r,k,10,72),plain,0,y,0).rotation.x = Math.PI/2;
+    const bead = new T.InstancedMesh(new T.SphereGeometry(.0088,10,8),plain,64), m = new T.Matrix4(); for (let i=0;i<64;i++) bead.setMatrixAt(i,m.makeTranslation(Math.cos(i*TAU/64)*.345,.036,Math.sin(i*TAU/64)*.345)); hat.add(bead);
+    const pearl = new T.MeshPhysicalMaterial({color:0xfff4e3,roughness:.22,clearcoat:1,clearcoatRoughness:.1,envMap:ringLight(),envMapIntensity:.7});
+    const stone = color => new T.MeshPhysicalMaterial({color,roughness:.04,metalness:.1,clearcoat:1,emissive:color,emissiveIntensity:.16,envMap:ringLight(),envMapIntensity:2.6,flatShading:true});
+    const stones = [stone(0xb30a2c),stone(0x0c7a4a),stone(0x1b3fae)], cut = new T.CylinderGeometry(.018,.031,.014,8).rotateX(Math.PI/2), cup = new T.TorusGeometry(.031,.0065,8,22);
+    for (let i=0;i<POINTS;i++) {
+        const a = i*TAU/POINTS, tip = wall(-.007)(i/POINTS,1); put(new T.SphereGeometry(.027,18,14),pearl,tip[0],tip[1]+.024,tip[2]); put(new T.TorusGeometry(.017,.006,8,18),plain,tip[0],tip[1]+.004,tip[2]).rotation.x = Math.PI/2;
+        for (const [b,s,k] of [[a,1.15,0],[a+Math.PI/POINTS,.72,1]]) { const x = Math.cos(b)*.352, z = Math.sin(b)*.352; for (const [g,mat,o] of [[cut,stones[(i+k)%3],.006],[cup,plain,0]]) { const q = put(g,mat,x+Math.cos(b)*o,.071,z+Math.sin(b)*o); q.rotation.y = Math.PI/2-b; q.scale.setScalar(s); } }
+    }
+    put(sheet(72,18,(u,v) => { const a = u*TAU, t = v*Math.PI/2, puff = 1-.05*Math.cos(a*POINTS)*Math.sin(t*2), r = .315*Math.cos(t)**.7*puff; return [Math.cos(a)*r,.07+.185*Math.sin(t)-.03*v**6,Math.sin(a)*r]; }),cloth(0x5d0b24,felt(),1.2,1,{sheenColor:new T.Color(0xff6d8c),sheenRoughness:.3}));
+    return hat;
+}
+
+/** Card dealer's eyeshade: green celluloid on a sweat-stained band. */
+function visor() {
+    const {hat,put} = sew(), green = new T.MeshPhysicalMaterial({color:0x0c6b40,transparent:true,opacity:.8,roughness:.12,clearcoat:1,clearcoatRoughness:.06,envMap:ringLight(),envMapIntensity:.9,side:T.DoubleSide,emissive:0x06502c,emissiveIntensity:.25});
+    const shade = (u,v) => { const a = lerp(-1.3,1.3,u)+Math.PI/2, r = .345+.31*v*Math.sin(u*Math.PI)**.5; return [Math.cos(a)*r,.05-.12*v*v-.02*v,Math.sin(a)*r]; };
+    put(sheet(48,12,shade,false),green);
+    const piping = cloth(0x1a120d,tile(ribs(),40,1),.6);
+    put(new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:40},(_,i) => new T.Vector3(...shade(i/39,1)))),80,.0085,7),piping);
+    const band = drawn('band',512,64,(ctx,w,h) => { const g = ctx.createLinearGradient(0,0,0,h); g.addColorStop(0,'#4a3322'); g.addColorStop(.5,'#6b4a30'); g.addColorStop(1,'#3a2618'); ctx.fillStyle = g; ctx.fillRect(0,0,w,h); const r = dice(8); for (let i=0;i<3000;i++) { ctx.fillStyle = `rgba(${r() < .6 ? '20,10,4' : '220,180,130'},.12)`; ctx.fillRect(r()*w,r()*h,1+r()*3,1); } ctx.strokeStyle = '#d6b98a'; ctx.lineWidth = 2; ctx.setLineDash([7,5]); for (const y of [7,h-7]) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); } });
+    const leather = new T.MeshPhysicalMaterial({map:band,bumpMap:band,bumpScale:1.5,roughness:.52,clearcoat:.25,clearcoatRoughness:.5,side:T.DoubleSide});
+    put(sheet(80,4,(u,v) => { const a = u*TAU, r = .343-.012*v+.006*Math.sin(v*Math.PI); return [Math.cos(a)*r,.0+.1*v,Math.sin(a)*r]; }),leather);
+    for (const y of [0,.1]) put(new T.TorusGeometry(y ? .331 : .343,.0055,6,72),piping,0,y,0).rotation.x = Math.PI/2;
+    for (const s of [-1,1]) { put(new T.CylinderGeometry(.018,.018,.012,18).rotateZ(Math.PI/2),gleam(0xc79a3e,.25),s*.345,.05,.04); put(new T.TorusGeometry(.022,.004,8,18).rotateY(Math.PI/2),gleam(0xc79a3e,.25),s*.35,.05,-.1); }
+    return hat;
+}
+
+/** Silk top hat with two aces up its band. */
+function aces() {
+    const {hat,put} = sew(), nap = new T.MeshPhysicalMaterial({color:0x17131c,roughness:.42,bumpMap:tile(silk(),2,2),bumpScale:.7,sheen:1,sheenRoughness:.28,sheenColor:new T.Color(0x8a7fa6),clearcoat:.35,clearcoatRoughness:.45,envMap:ringLight(),envMapIntensity:.55,side:T.DoubleSide});
+    put(sheet(72,36,(u,v) => { const a = u*TAU, up = Math.min(1,v/.72), over = clamp((v-.72)/.28,0,1), k = (1-.075*Math.sin(up*Math.PI*.92)+.035*up**3)*(1-over**2.2), y = .53*up-.018*ease(up,.93,1)*(1-over)+.012*Math.sin(over*Math.PI/2); return [Math.cos(a)*.312*k,y,Math.sin(a)*.345*k]; }),nap);
+    const brim = (u,v) => { const a = u*TAU, r = .3+.18*v, s = Math.cos(a)**2; return [Math.cos(a)*r*(1-.05*v*s),.012+.088*s*v**2.2-.03*(1-s)*v*v,Math.sin(a)*(r+.03)]; };
+    put(sheet(80,10,brim),nap); put(sheet(80,10,(u,v) => { const p = brim(u,v); p[1] -= .013; return p; }),nap);
+    const satin = cloth(0x5c1630,tile(ribs(),30,1),.9,1,{roughness:.4});
+    put(tubeAlong(u => { const p = brim(u,1); p[1] -= .006; return p; },.0115),satin);
+    put(sheet(72,3,(u,v) => { const a = u*TAU, k = 1.02-.012*v; return [Math.cos(a)*.312*k,.02+.088*v,Math.sin(a)*.345*k]; }),satin);
+    const card = (suit,color) => drawn('ace'+suit,192,268,(ctx,w,h) => { ctx.fillStyle = '#f6eedb'; ctx.fillRect(0,0,w,h); const r = dice(suit.charCodeAt(0)); for (let i=0;i<700;i++) { ctx.fillStyle = `rgba(120,80,30,${r()*.07})`; ctx.fillRect(r()*w,r()*h,3,3); } ctx.strokeStyle = '#cdbd9a'; ctx.lineWidth = 3; ctx.strokeRect(3,3,w-6,h-6); ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.font = 'bold 48px Georgia,serif'; ctx.fillText('A',28,50); ctx.font = '36px Georgia,serif'; ctx.fillText(suit,28,86); ctx.font = '118px Georgia,serif'; ctx.fillText(suit,w/2,h/2+44); });
+    for (const [suit,color,x,tilt,z] of [['♠','#17131a',-.055,.24,.349],['♥','#ad1a2e',.05,-.2,.357]]) {
+        const c = put(sheet(8,8,(u,v) => { const q = (u-.5)*.19; return [q,(v-.5)*.265,-q*q*1.5-.012*v]; },false),new T.MeshStandardMaterial({map:card(suit,color),roughness:.5,side:T.DoubleSide}),x,.185,z);
+        c.rotation.set(-.05,0,tilt);
+    }
+    return hat;
+}
+
+/** Mortarboard: a stiff board under cotton, with a tassel of real threads. */
+function graduate() {
+    const {hat,put} = sew(), cotton = cloth(0x1f2133,tile(twill(),10,5),.8,.4), gold = cloth(0xe0a02c,tile(ribs(),6,1),.8,1,{roughness:.45});
+    put(sheet(64,8,(u,v) => { const a = u*TAU, dip = .05*Math.max(0,Math.sin(a))*(1-v), k = .33+.045*v+.004*wobble(a,v*4); return [Math.cos(a)*k,.3*v-dip+.04,Math.sin(a)*k*1.04]; }),cotton);
+    const top = y => (u,v) => { const x = (u-.5)*1.02, z = (v-.5)*1.02, q = Math.max(Math.abs(x),Math.abs(z))/.51; return [x,y-.018*q**3+.004*Math.sin(x*9)*Math.sin(z*8),z]; };
+    for (const [y] of [[.352],[.33]]) put(sheet(24,24,top(y),false),cotton).rotation.y = Math.PI/4;
+    const edge = put(tubeAlong(u => { const s = u*4, k = s%1, i = s|0, [a,b] = [[[-.5,-.5],[.5,-.5]],[[.5,-.5],[.5,.5]],[[.5,.5],[-.5,.5]],[[-.5,.5],[-.5,-.5]]][i]; return [lerp(a[0],b[0],k)*1.02,.323,lerp(a[1],b[1],k)*1.02]; },.0125,120),cotton); edge.rotation.y = Math.PI/4;
+    put(new T.SphereGeometry(.036,20,10),gold,0,.355,0).scale.y = .55;
+    const path = [[0,.366,0],[.24,.362,.12],[.47,.352,.24],[.55,.325,.28],[.562,.22,.286]].map(p => new T.Vector3(...p));
+    for (const s of [-1,1]) put(new T.TubeGeometry(new T.CatmullRomCurve3(path.map((p,i) => p.clone().add(new T.Vector3(0,.005*Math.sin(i*3)*s,.006*s)))),44,.0075,7),gold);
+    put(new T.CylinderGeometry(.021,.027,.045,16),gold,.562,.205,.286); put(new T.TorusGeometry(.026,.007,8,20),gold,.562,.183,.286).rotation.x = Math.PI/2;
+    const r = dice(41), thread = new T.InstancedMesh(new T.CylinderGeometry(.0032,.0026,.17,4),gold,64), m = new T.Matrix4(), e = new T.Euler(), q = new T.Quaternion();
+    for (let i=0;i<64;i++) { const a = r()*TAU, k = Math.sqrt(r())*.023; m.compose(new T.Vector3(.562+Math.cos(a)*k*1.3,.098+r()*.01,.286+Math.sin(a)*k*1.3),q.setFromEuler(e.set(Math.sin(a)*.1,0,-Math.cos(a)*.1)),new T.Vector3(1,1,1)); thread.setMatrixAt(i,m); }
+    thread.castShadow = true; hat.add(thread);
+    return hat;
+}
+
+export const hatModels = {fedora,propeller,crown,visor,aces,graduate};

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {CatVfx} from '../systems/catVfx.js';
 import {COLORS,chamber,deck,glow,scope} from './labProps.js';
+import {dangerGlow,stains} from './xenoMarks.js';
 import {pawl,xenorat} from './xenoCast.js';
 import {WALL_HEIGHT,can,cardboardBox,ceilingHatch,lift,locker,terminal,vent,wallPanel} from './xenoProps.js';
 import {COLS,ROWS,TILE,center,dist} from './xenoRules.js';
@@ -15,7 +16,7 @@ export function createXenoRoom(game) {
     scene.fog = new T.Fog(0x030808,2.5,17);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)'), coarse = window.matchMedia('(pointer: coarse)').matches;
     const fx = new CatVfx(scene), screen = scope(), alien = xenorat(), rider = pawl();
-    let elapsed = 0, flash = 0, set = new T.Group(), props = null;
+    let elapsed = 0, flash = 0, set = new T.Group(), props = null, blood = null;
 
     const ambient = new T.HemisphereLight(0x5f8b93,0x0a1212,.55);
     // Pawl's fingertip lights the way.
@@ -24,7 +25,9 @@ export function createXenoRoom(game) {
     torch.shadow.mapSize.setScalar(coarse ? 512 : 1024);
     torch.shadow.bias = -.002; torch.shadow.normalBias = .03;
     Object.assign(torch.shadow.camera,{near:.3,far:15});
-    scene.add(ambient,torch,torch.target,halo);
+    const danger = dangerGlow();
+    scene.add(ambient,torch,torch.target,halo,danger);
+    const warm = new T.Color(0xffb27a), blooded = new T.Color(0xff2415);
     const lamps = [0,1,2].map(() => { const l = new T.PointLight(COLORS.red,5,6,1.6); scene.add(l); return l; });
     const exitLight = new T.PointLight(COLORS.amber,5,7,1.6), breathLight = new T.PointLight(0x9dffcf,0,4,1.5);
     // Its own light: cold when it wanders, a red pool on the floor ahead of it when it hunts.
@@ -57,6 +60,7 @@ export function createXenoRoom(game) {
             mesh.computeBoundingSphere();
             set.add(mesh);
         }));
+        return spots.flat();
     }
     const put = (obj,p,face = p.face ?? 0) => { obj.position.set(p.x,0,p.z); obj.rotation.y = face; set.add(obj); return obj; };
 
@@ -65,7 +69,8 @@ export function createXenoRoom(game) {
         set.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
         scene.remove(set);
         set = new T.Group(); scene.add(set);
-        walls();
+        blood?.geometry.dispose();
+        blood = stains(game,walls()); set.add(blood);
         props = {
             hides:game.hides.map((h,i) => { const made = h.kind === 'locker' ? locker(i%3) : cardboardBox(i); put(made.group,h,h.kind === 'box' ? Math.atan2(h.front.x-h.x,h.front.z-h.z) : h.face); return made; }),
             consoles:game.consoles.map((o,i) => { const made = terminal(i,screen.material); put(made.group,o); return made; }),
@@ -75,10 +80,7 @@ export function createXenoRoom(game) {
         put(props.lift.group,game.exit);
         put(props.hatch.group,game.start).position.y = WALL_HEIGHT;
         hatch(1);
-        // In whichever corner of the room has the least furniture.
-        const taken = [...game.hides,...game.vents.map(v => v.front)], room = o => Math.min(...taken.map(t => dist(t,o)));
-        const corner = [[-1,-1],[1,-1],[-1,1],[1,1]].map(([x,z]) => ({x:game.start.x+x*TILE*.95,z:game.start.z+z*TILE*.95})).sort((a,b) => room(b)-room(a))[0];
-        put(props.pod.group,corner).scale.setScalar(.7);
+        put(props.pod.group,game.pod).scale.setScalar(.7);
         props.pod.glass.visible = false; props.pod.top.rotation.z = .5; props.pod.top.position.set(.5,.5,.2);
         game.consoles.forEach((o,i) => lamps[i].position.set(o.x,1.5,o.z+(o.face ? -.5 : .5)));
         exitLight.position.set(game.exit.x,1.9,game.exit.z);
@@ -86,6 +88,8 @@ export function createXenoRoom(game) {
     }
     const flying = can(), ring = new T.Mesh(new T.RingGeometry(.95,1,48).rotateX(-Math.PI/2),glow(0xffdc94,.5));
     ring.position.y = .06; scene.add(flying,ring);
+    // The amber circle that marks the cheese in the heist: one for each console, the last for the lift.
+    const marks = [0,1,2,3].map(i => { const mark = new T.Mesh(new T.RingGeometry(i < 3 ? .665 : 1.0,i < 3 ? .72 : 1.055,48).rotateX(-Math.PI/2),glow(i < 3 ? 0xffcf61 : 0x78fff4,.85)); scene.add(mark); return mark; });
 
     /** 0 is shut, 1 hangs open. `shake` rattles it. */
     function hatch(open,shake = 0) {
@@ -97,12 +101,13 @@ export function createXenoRoom(game) {
     function drawXeno(dt) {
         const x = game.xeno, {group} = alien, caught = game.held > 0;
         group.visible = alien.ready && (x.state !== 'vent' || caught);
-        const chase = x.state === 'chase', fx = Math.sin(x.yaw), fz = Math.cos(x.yaw);
+        const chase = x.state === 'chase' || x.state === 'lunge', fx = Math.sin(x.yaw), fz = Math.cos(x.yaw);
         // Brighter while hidden, or there is nothing to see through the slats.
         breathLight.intensity = !group.visible ? 0 : caught ? 3 : game.hidden ? 2.6 : 1.3;
         stain.intensity = lerp(stain.intensity,!group.visible || caught ? 0 : chase ? 26 : 7,Math.min(1,dt*5));
         if (!group.visible) return;
-        group.position.set(x.x,0,x.z);
+        // It crouches before a leap and comes down on all fours.
+        group.position.set(x.x,x.state !== 'lunge' ? 0 : x.windup > 0 ? -.1 : Math.sin((x.leap ?? 0)*Math.PI)*.42,x.z);
         group.rotation.y = x.yaw;
         breathLight.position.set(x.x+fx*1.5,1.35,x.z+fz*1.5);
         stain.position.set(x.x+fx*.4,1.3,x.z+fz*.4); stain.target.position.set(x.x+fx*2.1,0,x.z+fz*2.1);
@@ -118,7 +123,9 @@ export function createXenoRoom(game) {
         const reach = (dx,dz) => game.reach(nest.front,{x:nest.front.x+dx*3,z:nest.front.z+dz*3}), room = len+reach(ox,oz), k = aside*aside*(3-2*aside);
         if (room > 3) {
             // Enough floor to stand back and stare straight in.
-            const push = Math.max(0,2.25-(rx*ox+rz*oz))*k;
+            let push = Math.max(0,2.25-(rx*ox+rz*oz))*k;
+            while (push > 0 && game.blocked({x:x.x+ox*push,z:x.z+oz*push},.4)) push -= .1;
+            push = Math.max(0,push);
             group.position.x += ox*push; group.position.z += oz*push;
         } else {
             // In a corridor it stands along the wall and drags its head past the slats.
@@ -141,7 +148,10 @@ export function createXenoRoom(game) {
         torch.target.position.set(cat.x+x*6,.25,cat.z+z*6);
         // Hiding or holding his breath, Pawl keeps the finger down.
         torch.intensity = lerp(torch.intensity,inside || film.dark || game.held > 0 ? 0 : (game.cloaked ? 5 : 34)*clamp(free/4,.1,1),Math.min(1,dt*(game.held > 0 ? 30 : 8)));
-        halo.position.set(cat.x,.75,cat.z); halo.intensity = inside ? 0 : (game.cloaked ? .5 : 1.8)*flick;
+        // The glow on her fur turns from lamplight to heart red as the Xenorat comes closer.
+        const dread = film.tidy ? 0 : game.fear, thump = reduced.matches ? .8 : .62+.38*Math.max(0,Math.sin(elapsed*(4+9*dread)));
+        halo.position.set(cat.x,lerp(.75,.42,dread),cat.z); halo.color.copy(warm).lerp(blooded,Math.min(1,dread*1.5));
+        halo.intensity = inside ? 0 : (game.cloaked ? .5 : 1.8)*flick*(1-dread*.6)+.4*dread*thump;
         const chase = game.xeno.state === 'chase', alarm = game.lift && !game.lift.open;
         const pulse = reduced.matches ? .7 : .5+.5*Math.sin(elapsed*(alarm ? 7 : 2.6));
         ambient.color.setHex(chase || alarm ? 0xa06a62 : 0x5f8b93);
@@ -177,10 +187,23 @@ export function createXenoRoom(game) {
             flying.rotation.set(time*14,0,time*9);
         }
         // Only loud, deliberate noise gets a ring. Footsteps stay for the ears.
-        const loud = game.noise && game.noise.kind !== 'step' && game.noise.kind !== 'beep' ? game.noise : null;
+        const loud = game.noise && !['step','run'].includes(game.noise.kind) ? game.noise : null;
         ring.visible = !!loud;
         if (loud) { ring.position.x = loud.x; ring.position.z = loud.z; ring.scale.setScalar(.3+(1-loud.life/.8)*3); ring.material.opacity = loud.life*.6; }
         drawXeno(dt);
+        // A red glow at the cat's paws leans toward the Xenorat. On Nightmare there is only the heart.
+        const playing = !film.tidy && !game.held, fear = playing && game.level < 2 && !inside ? game.fear : 0;
+        danger.visible = fear > 0;
+        if (fear) {
+            danger.position.set(cat.x,.035,cat.z);
+            danger.rotation.y = Math.atan2(game.xeno.x-cat.x,game.xeno.z-cat.z);
+            danger.material.opacity = (.25+.6*fear)*(reduced.matches ? 1 : .8+.2*Math.sin(elapsed*(4+8*fear)));
+        }
+        marks.forEach((mark,i) => {
+            const o = game.consoles[i];
+            mark.visible = o ? !o.on && !film.tidy : game.finished && !film.tidy;
+            if (mark.visible) mark.position.set((o ?? game.exit).x,.05,(o ?? game.exit).z);
+        });
         fx.update(dt);
     }
 
@@ -192,7 +215,7 @@ export function createXenoRoom(game) {
         rider.pose = game.work ? 'hack' : held || game.hidden ? 'hush' : 'ride';
         rider.held = held ? (game.breath < .35 ? 1.6 : .3) : 0;
         rider.talk = talking ? 1 : 0; rider.step = 0;
-        rider.wide = game.xeno.state === 'chase' ? 1 : game.fear > .5 ? .6 : 0;
+        rider.wide = ['chase','lunge'].includes(game.xeno.state) ? 1 : game.fear > .5 ? .6 : 0;
         rider.tip.material.color.setHex(game.work ? 0x9fffe6 : held ? 0x3a2a1e : 0xffa65c);
         rider.fade(held ? .35 : 1);
         rider.update(dt,elapsed);

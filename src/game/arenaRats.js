@@ -50,14 +50,15 @@ export function arenaRat(library, name) {
     }
     const aim = (key,x = 0,y = 0,z = 0) => joints[key]?.goal.set(x,y,z);
 
-    /** mood: idle, walk, crouch, tense, lunge, jab, charge, dizzy, down or fall. */
+    /** mood: idle, walk, crouch, tense, lunge, jab, charge, dizzy, down or fall, or a function that sets its own goals. */
     function pose(mood, time, dt, side = 1) {
         const breath = Math.sin(time*2.6), run = time*(mood === 'charge' ? 26 : 13);
         aim('head',.03*breath,.10*Math.sin(time*.9)); aim('body',0,0,0);
         for (const paw of PAWS) aim(paw);
         aim('tail',0,.16*Math.sin(time*1.7)); aim('tail2',0,.24*Math.sin(time*1.7-.9));
         aim('cape',-.03-.02*breath); aim('armor');
-        if (mood === 'walk' || mood === 'charge') {
+        if (typeof mood === 'function') mood(aim,time,breath);
+        else if (mood === 'walk' || mood === 'charge') {
             const reach = mood === 'charge' ? .75 : .42, step = Math.sin(run)*reach;
             aim('FL',step); aim('HR',step*.8); aim('FR',-step); aim('HL',-step*.8);
             aim('head',mood === 'charge' ? -.42 : .05*Math.sin(run*2),0);
@@ -94,5 +95,5 @@ export function arenaRat(library, name) {
             j.bone.quaternion.copy(turn).multiply(j.rest);
         }
     }
-    return {model,pose,materials:[...materials.values()]};
+    return {model,pose,bones,materials:[...materials.values()]};
 }

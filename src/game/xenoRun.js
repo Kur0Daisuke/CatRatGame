@@ -2,25 +2,29 @@ import * as T from 'three';
 import {gameSfx} from '../systems/gameSfx.js';
 import {matchesBind} from '../core/keybinds.js';
 import {createXenoHud} from '../ui/xenoHud.js';
-import {Hunt} from './xenoRules.js';
+import {pawlPortrait} from '../ui/pawlPortrait.js';
+import {Hunt,dist} from './xenoRules.js';
 import {castReady} from './xenoCast.js';
 import {createXenoFilm} from './xenoFilm.js';
 import {createXenoRoom} from './xenoRoom.js';
 
 const {lerp,clamp} = T.MathUtils;
 const DISTANCE = 2.7, QUIPS = 8;
+// Pawl says these once per run. After that the signs and sounds are enough.
+const ONCE = new Set(['hacking','consoleOn','hidden','learnHide','learnCan','winded','gasp','noCans','sniff','skillMiss','closeCall','heard','vent','seen']);
 
 /** Runs one hunt: the cat, the low camera, Pawl's comments and the sounds. */
 export function createXenoRun({player,camera,look,onEnd}) {
     const game = new Hunt();
     game.reset();
     const room = createXenoRoom(game), hud = createXenoHud(), cat = player.container.position;
-    const eye = new T.Vector3(), aim = new T.Vector3(), face = new T.Vector3();
+    const eye = new T.Vector3(), aim = new T.Vector3(), face = new T.Vector3(), chest = new T.Vector3();
     const film = createXenoFilm({game,room,player,camera,hud}), near = camera.near;
     // The models are large. Fetch them as soon as somebody opens the hunt.
     let ready = false, failed = false, waitingFilm = false, pressed = 0;
-    castReady().then(() => { ready = true; },error => { console.error('The hunt could not load its models:',error); failed = true; });
-    let active = false, over = false, zoom = DISTANCE, quip = 0, intro = 0, chatter = 0, thud = 0, heart = 0, said = '', bag = [], fov = 0;
+    const loaded = castReady();
+    loaded.then(() => { ready = true; },error => { console.error('The hunt could not load its models:',error); failed = true; });
+    let active = false, over = false, zoom = DISTANCE, quip = 0, intro = 0, thud = 0, growl = 9, heart = 0, said = '', bag = [], told = new Set(), fov = 0, nook = '';
 
     function start(level,withFilm = false) {
         active = true; over = false;
@@ -36,7 +40,7 @@ export function createXenoRun({player,camera,look,onEnd}) {
         player.headingYaw = look.yaw+Math.PI;
         player.container.visible = true;
         player.tractorX = player.tractorZ = player.empLeft = 0;
-        fov = camera.fov; zoom = DISTANCE; intro = 0; said = ''; quip = 34; bag = []; waitingFilm = withFilm;
+        fov = camera.fov; zoom = DISTANCE; intro = withFilm ? 1 : 0; said = ''; quip = 120; bag = []; told.clear(); waitingFilm = withFilm;
         document.body.classList.add('in-xeno');
         hud.show(true);
     }
@@ -50,7 +54,7 @@ export function createXenoRun({player,camera,look,onEnd}) {
     }
     function stop() {
         if (!active) return;
-        film.clear();
+        film.clear(); hush();
         active = false;
         player.runLocked = false; player.runSpeed = 4.85;
         player.applyInvulnLook(false,0);
@@ -84,37 +88,54 @@ export function createXenoRun({player,camera,look,onEnd}) {
         else if (pad.just.x) toss();
     }
 
-    const speak = (id,seconds) => { said = id; hud.speak(id,{n:game.chances},seconds); };
+    const speak = (id,seconds) => { if (ONCE.has(id)) { if (told.has(id)) return; told.add(id); } said = id; hud.speak(id,{n:game.chances},seconds); };
     /** Sounds and comments for what just happened. Clears the list, so nothing plays twice. */
     function react() {
         const x = game.xeno;
         for (const name of game.events) {
-            if (name === 'beep') gameSfx.xeno('beep',null,1-Math.min(1,(game.beepDistance ?? 13)/13));
-            else if (['tick','hiss','scream','rattle','open','ventIn','ventOut','lost'].includes(name)) gameSfx.xeno(name,name === 'tick' ? null : x);
-            else if (['hum','klaxon','gasp','cloak','exhale','empty'].includes(name)) gameSfx.xeno(name,name === 'hum' ? cat : name === 'klaxon' ? game.exit : null);
+            if (['hiss','scream','sniff','rattle','open','ventIn','ventOut','lost'].includes(name)) gameSfx.xeno(name,x);
+            else if (['klaxon','gasp','cloak','exhale','empty'].includes(name)) gameSfx.xeno(name,name === 'klaxon' ? game.exit : null);
+            else if (name === 'heard') { gameSfx.xeno('hiss',x); speak('heard'); }
+            else if (name === 'lunge') gameSfx.xeno('roar',x);
+            else if (name === 'slam') { gameSfx.xeno('open',x); gameSfx.xeno('thud',x); }
             else if (name === 'clatter') gameSfx.xeno(name,game.noise ?? cat);
             else if (name === 'caught') { gameSfx.xeno('scream',null); gameSfx.playMeow(); }
             else if (name === 'console' || name === 'liftOpen') gameSfx.tutorialSound('success');
-            else if (name === 'hide' || name === 'unhide') gameSfx.heistSound('vent');
-            else if (name === 'can' || name === 'toss') gameSfx.heistSound('swipe');
-            else if (name === 'trackerOn' || name === 'trackerOff') gameSfx.heistCountdown(6);
+            else if (name === 'hide' || name === 'unhide') {
+                nook = game.hidden?.spot.kind ?? nook;
+                if (nook === 'box') gameSfx.xeno('box',null,name === 'hide' ? 1 : .6); else gameSfx.heistSound('vent');
+            }
+            else if (name === 'can') gameSfx.heistSound('swipe');
+            else if (name === 'toss') gameSfx.xeno('toss');
             else if (name === 'lift') gameSfx.heistSound('door');
             else if (name === 'respawn') { zoom = DISTANCE; gameSfx.playTeleport(); room.fx.spawnYardSmoke(cat); }
             else if (name === 'skillWarn' || name === 'skillMiss') gameSfx.xeno(name);
             else if (name === 'skillHit') { gameSfx.playSkillHit(game.skills%4+1); hud.good(); }
             if (name === 'skillMiss') { hud.bad(); room.sparks(game.work ?? cat); }
             if (name === 'notFooled') speak('notFooled');
-            if (name === 'ventOut' && !hud.talking) speak('vent');
+            if (name === 'ventOut') { gameSfx.xeno('roar',x,.7); if (!hud.talking) speak('vent'); }
         }
         game.events = [];
-        if (game.notice) { speak(game.notice,game.noticeTime+.6); game.notice = ''; quip = 26; }
+        if (game.notice) { speak(game.notice,game.noticeTime+.6); game.notice = ''; }
     }
 
     function ears(dt) {
-        const x = game.xeno;
-        gameSfx.xenoEars(player,look.yaw);
+        const x = game.xeno, humming = game.consoles.filter(o => o.on).sort((a,b) => dist(a,cat)-dist(b,cat))[0];
+        // Sound comes round the corners: count the steps through the corridors, not the metres through the walls.
+        const ear = game.hidden?.spot.front ?? cat, field = game.field(ear);
+        gameSfx.xenoEars(player,look.yaw,p => {
+            const straight = dist(ear,p), clear = game.sees(ear,p), walk = game.walkFrom(field,p);
+            return {clear,far:clear ? straight : Math.max(straight,walk === 99 ? straight*1.4 : walk)};
+        });
+        // The console being restarted, the lift on its way, or the nearest machine left running.
+        if (game.held > 0) gameSfx.machine(null);
+        else if (game.work) gameSfx.machine(game.work);
+        else if (game.lift && !game.lift.open) gameSfx.machine(game.exit,.9);
+        else gameSfx.machine(humming,.28);
         if (x.state === 'vent') return;
-        if (x.moving && (thud -= dt*(.6+x.speed*.5)) <= 0) { thud = 1; gameSfx.xeno('thud',x,x.state === 'chase' ? 1 : .5); }
+        // Far away it is mostly quiet. Close by it never shuts up.
+        if (x.state !== 'open' && (growl -= dt) <= 0) { growl = lerp(3.2,11,clamp(x.near/18,0,1))+Math.random()*3; gameSfx.xeno('growl',x); }
+        if (x.moving && (thud -= dt*(.6+x.speed*.5)) <= 0) { thud = 1; gameSfx.xeno('thud',x,x.state === 'chase' || x.state === 'lunge' ? 1 : .7); }
     }
     /** The heartbeat is the warning: faster and harder the closer it gets. */
     function pulse(dt) {
@@ -126,14 +147,21 @@ export function createXenoRun({player,camera,look,onEnd}) {
     }
 
     function talk(dt) {
-        // One reminder, because the film may have been skipped.
+        // The film explains it all. Without it, one reminder.
         const lines = ['intro'];
         if (intro < lines.length) { if (!hud.talking) speak(lines[intro++],4.2); return; }
         if (hud.talking || game.xeno.state === 'chase' || game.held > 0 || game.xeno.near < 8) return;
         if ((quip -= dt) > 0) return;
-        quip = 38+Math.random()*20;
+        quip = 150+Math.random()*90;
         if (!bag.length) bag = Array.from({length:QUIPS},(_,i) => i).sort(() => Math.random()-.5);
         speak('quip'+bag.pop(),4.5);
+    }
+
+    /** Arrow and metres to the nearest dead console or the lift, the same pointer as in the cheese heist. */
+    function way() {
+        const goal = game.finished ? game.exit : game.consoles.filter(o => !o.on).sort((a,b) => dist(a,cat)-dist(b,cat))[0];
+        const angle = Math.atan2(cat.x-goal.x,cat.z-goal.z)-look.yaw;
+        return ['↑','↖','←','↙','↓','↘','→','↗'][(Math.round(angle*4/Math.PI)%8+8)%8]+' '+Math.round(dist(cat,goal))+' m';
     }
 
     function play(dt) {
@@ -150,13 +178,14 @@ export function createXenoRun({player,camera,look,onEnd}) {
         if (!game.hidden) cat.y = 0;
         if (pressed > 0) pressed -= dt;
         react(); ears(dt); pulse(dt); talk(dt);
-        if (hud.talking && (chatter -= dt) <= 0) { chatter = .1+Math.random()*.1; if (hud.talking > .6) gameSfx.xeno('babble'); }
+        gameSfx.alienVoice(hud.talking > .6 && game.held <= 0);
+        hud.face(game.held > 0 || ['chase','lunge'].includes(game.xeno.state) ? 'scared' : game.cloaked ? 'hush' : '');
         player.container.visible = !game.hidden && game.held <= 0;
         player.applyInvulnLook(game.cloaked,.5+.5*Math.sin(room.time*17));
         room.ride(dt,moving,hud.talking > .6);
-        hud.update(dt,game,cat,look.yaw);
+        hud.update(dt,game,way());
         if (!result) return;
-        over = true;
+        over = true; hush();
         onEnd(result,game);
     }
 
@@ -199,30 +228,41 @@ export function createXenoRun({player,camera,look,onEnd}) {
         camera.fov = lerp(camera.fov,view,Math.min(1,dt*4));
         camera.updateProjectionMatrix();
     }
+    /** The heart beats in the cat's own chest, wherever that is on screen. Hidden, it is yours. */
+    function placeHeart() {
+        if (game.hidden) { hud.chest(.5,innerHeight < 520 ? .6 : .68,1); return; }
+        chest.set(cat.x,.27,cat.z);
+        const far = camera.position.distanceTo(chest);
+        chest.project(camera);
+        hud.chest((chest.x+1)/2,(1-chest.y)/2,clamp(2.6/far,.8,1.4));
+    }
+    const hush = () => { gameSfx.alienVoice(false); gameSfx.machine(null); };
     function frame(dt,renderer) {
         if (!active) return;
         if (failed) { active = true; over = true; onEnd('failed',game); return; }
         if (!ready) { hud.wait(true); return; }
         hud.wait(false);
+        if (!hud.painted) hud.portrait(pawlPortrait(room.rider));
         if (waitingFilm) { waitingFilm = false; film.start(look.yaw,beginPlay); }
         if (film.active && film.frame(dt)) {
-            hud.update(dt,game,cat,look.yaw);
+            hud.update(dt,game);
             camera.fov = 46; camera.near = .04; camera.updateProjectionMatrix();
             room.tick(dt,film.lamp,look.yaw);
             renderer.render(room.scene,camera);
             return;
         }
-        if (dt && !over) play(dt);
+        if (dt && !over) play(dt); else hush();
         if (!active) return;
         follow(dt);
+        placeHeart();
         room.tick(dt,cat,look.yaw);
         renderer.render(room.scene,camera);
     }
-    return {start,stop,frame,use,cloak,toss,applyPad,game,room,
+    return {start,stop,frame,use,cloak,toss,applyPad,game,room,ready:loaded.catch(() => {}),
         get active() { return active; },
         get near() { return playable() || film.active; },
         get film() { return film; }, get checking() { return playable() && !!game.skill; },
         get said() { return said; },
-        get canToss() { return playable() && game.cans > 0 && !game.hidden; },
+        get canToss() { return playable() && game.cans > 0 && !game.flying; },
         get loud() { return active && !over && (game.xeno.state === 'chase' || !!game.lift && !game.lift.open); }};
 }

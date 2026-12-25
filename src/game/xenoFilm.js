@@ -31,6 +31,7 @@ export function createXenoFilm({game,room,player,camera,hud}) {
     function clear() {
         if (shot < 0) return false;
         shot = -1;
+        gameSfx.alienVoice(false);
         skip.hidden = true; subtitle.textContent = '';
         document.body.classList.remove('heist-film');
         film.key(null,0); film.door = null; film.dark = film.tidy = false; film.hatch(1);
@@ -68,7 +69,7 @@ export function createXenoFilm({game,room,player,camera,hud}) {
         },
         vent() {
             const p = spot(0,-.1), shake = time > .25 && time < 2.7 ? Math.max(0,Math.sin(time*5.2)) : 0;
-            rider.pose = 'stand'; rider.step = 0; rider.talk = time > .7 && time < 2.4; rider.wide = .8;
+            rider.pose = 'stand'; rider.step = 0; rider.talk = time > .7 && time < 2; rider.wide = .8;
             place(rider.group,p,along());
             if (rider.ready) rider.bones.head.rotation.x = -.75;
             film.hatch(0,shake);
@@ -109,7 +110,7 @@ export function createXenoFilm({game,room,player,camera,hud}) {
             rider.pose = time < .5 ? 'sit' : 'alarm'; rider.wide = 1; rider.talk = time > 1.5 && time < 4.4;
             place(rider.group,spot(.08,.32),along()); place(cat,spot(0,-.28),along());
             once(0,.15,() => {
-                gameSfx.xeno('scream',null,.6);
+                gameSfx.xeno('roar');
                 far = game.reach(game.start,spot(20,0)); far = Math.min(far-.5,8.5);
                 Object.assign(game.xeno,{state:'search',yaw:along()+Math.PI*.5,speed:0});
             });
@@ -153,7 +154,7 @@ export function createXenoFilm({game,room,player,camera,hud}) {
             place(cat,spot(0,0),a);
             rider.pose = time < 2.4 ? 'explain' : time < 3.5 ? 'grin' : 'ride'; rider.wide = 0; rider.talk = time > .3 && time < 3.3;
             place(rider.group,{x:lerp(from.x,up.x,jump),y:lerp(0,up.y,jump)+.42*Math.sin(jump*Math.PI),z:lerp(from.z,up.z,jump)},a+Math.PI*(1-jump));
-            once(0,3.5,() => gameSfx.heistSound('swipe'));
+            once(0,3.5,() => gameSfx.xeno('toss'));
             once(1,4.2,() => gameSfx.playMeow());
             const pull = smoothstep(time,3.4,5);
             look(spot(lerp(.35,-2.2,pull),lerp(1.25,.25,pull),lerp(.42,1.05,pull)),spot(lerp(.32,.9,pull),0,lerp(.34,.5,pull)));
@@ -168,7 +169,7 @@ export function createXenoFilm({game,room,player,camera,hud}) {
         if (time >= SHOTS[shot][1]) next();
         if (shot < 0) return false;
         cut();
-        if (rider.talk && (gap -= dt) <= 0) { gap = .09+Math.random()*.09; gameSfx.xeno('babble'); }
+        gameSfx.alienVoice(!!rider.talk && dt > 0);
         rider.tip.material.color.setHex(0xffa65c);
         rider.update(dt,room.time);
         // He looks up at the hatch, whatever his pose says.

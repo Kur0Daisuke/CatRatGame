@@ -137,7 +137,7 @@ function makePool(color, opacity) {
 export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted, onCatTaken,
     onAbductionDone, onRitualFailure, onArrival, onVictory, onTruceEnd, say }) {
     const view = createHarvesterView(scene, sky, player, CAT_LENGTH);
-    // What the cat broke in the UFO lab. It lasts until the next boss arrives.
+    // What Pawl broke on his way out. It lasts until the next boss arrives.
     let sabotaged = {};
     let boss = null, pending = null, schedule = visitSchedule();
     let nightFight = false, dogAway = 0, visit = 'fly';
@@ -824,9 +824,9 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
     }
 
     return {
-        sabotage(mission) {
-            if (mission === 'papers') sabotaged.weakBeam = true;
-            else if (mission === 'meltdown') sabotaged.damaged = true;
+        sabotage(part) {
+            if (part === 'beam') sabotaged.weakBeam = true;
+            else if (part === 'core') sabotaged.damaged = true;
         },
         garden: view.garden, modelReady, warmUp, begin, stop, update, restoreLights: view.restoreLights,
         get ritualBlocked() { return !!pending || state !== 'idle' || dogAway > 0 || schedule.cooldown > 0 || !!devUfoMode(); },

@@ -9,7 +9,7 @@ const position = rat => rat.ratContainer.position;
 const invitations = ['dlg.ritual.invite.0', 'dlg.ritual.invite.1', 'dlg.ritual.invite.2', 'dlg.ritual.invite.3'];
 const panic = ['dlg.ritual.panic.0', 'dlg.ritual.panic.1', 'dlg.ritual.panic.2'];
 
-/** Seconds a blackout in the UFO lab adds before the rats can gather again. */
+/** Seconds an escape with Pawl adds before the rats can gather again. */
 export const RITUAL_DELAY = 120;
 
 export function ritualTactics(catches) {

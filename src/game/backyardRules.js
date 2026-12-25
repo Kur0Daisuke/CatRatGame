@@ -12,6 +12,9 @@ export function canTurnGold(rat) {
         !rat.isAbducted && !rat.ritualRole && !rat.wizardHold && !rat.isEscorting && !rat.isBeingEscorted;
 }
 
+/** Which of the three burrows opens next: any but the last one. */
+export const pickBurrow = (last,random = Math.random) => last < 0 ? Math.floor(random()*3) : (last+1+Math.floor(random()*2))%3;
+
 const BURROW_INTERVAL = 2 * 60;
 
 /** Chance for a burrow at each check. Starts even and climbs with every miss. */

@@ -9,7 +9,9 @@ import bgUrl from '../music/Bg.mp3';
 import nightUrl from '../music/Bg_Night.mp3';
 import chaseUrl from '../music/Chase.mp3';
 import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
+import casinoUrl from '../music/LuckyWhisker.mp3';
 import caveChaseUrl from '../music/Cave_chase.mp3';
+import jailbreakUrl from '../music/Jailbreak.mp3';
 import caveUrl from '../music/Cave.mp3';
 import cave2Url from '../music/Cave2.mp3';
 import { audioSettings, onAudioChange } from '../core/audioSettings.js';
@@ -67,7 +69,7 @@ export function createGameMusic() {
     const nightEl = makeLoopingAudio(nightUrl);
     const chaseEl = makeLoopingAudio(chaseUrl);
     const sugarEl = makeLoopingAudio(sugarUrl);
-    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url),makeLoopingAudio(caveChaseUrl), makeLoopingAudio(fightUrl)];
+    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url),makeLoopingAudio(caveChaseUrl), makeLoopingAudio(fightUrl), makeLoopingAudio(jailbreakUrl),makeLoopingAudio(casinoUrl)];
 
     let ctx = null;
     let unlocked = false;
@@ -89,6 +91,7 @@ export function createGameMusic() {
     let dogCatchWasActive = false;
     let caveOn = false;
     let caveIndex = 0;
+    let caveLevel = 1;
 
     function wireGraph() {
         if (ctx) return;
@@ -217,7 +220,7 @@ export function createGameMusic() {
     }
 
     function mixCaves(delta, paused) {
-        const target = paused ? CAVE_VOLUME * 0.35 : CAVE_VOLUME;
+        const target = CAVE_VOLUME * caveLevel * (paused ? 0.35 : 1);
         caveEls.forEach((el, i) => {
             if (i === caveIndex) playBed(el, caveGains[i], target, delta);
             else {
@@ -458,8 +461,10 @@ export function createGameMusic() {
         }
 
         if (inGame && cave) {
-            // 2 is the heist chase and 3 the fight club. Anything lower is a quiet cave track.
-            const track = caveChase === 'fight' ? 3 : caveChase ? 2 : 0;
+            // 2 is the heist chase, 3 the fight club, 4 the hunt and 5 the casino. Anything lower is a quiet cave track.
+            const track = caveChase === 'casino' ? 5 : caveChase === 'fight' ? 3 : caveChase === 'hunt' || caveChase === 'hunted' ? 4 : caveChase ? 2 : 0;
+            // The hunt is played by ear, so its music stays far in the background and only rises a little in a chase.
+            caveLevel = caveChase === 'casino' ? .68 : caveChase === 'hunt' ? 0.18 : caveChase === 'hunted' ? 0.4 : 1;
             if (!caveOn || (caveIndex > 1 ? caveIndex : 0) !== track) {
                 caveIndex = track || pickCaveTrack();
                 caveEls[caveIndex].currentTime = 0;

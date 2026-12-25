@@ -16,19 +16,36 @@ function part(group,geometry,material,x = 0,y = 0,z = 0) {
     return mesh;
 }
 
+let rusted = null;
+/** Rusted plates. The picture is laid over the whole maze, so neighbouring walls never show the same patch. */
+function rust() {
+    if (rusted) return rusted;
+    const load = file => { const map = new T.TextureLoader().load('/lab/'+file+'.jpg'); map.wrapS = map.wrapT = T.RepeatWrapping; map.anisotropy = 8; return map; };
+    const map = load('rust'); map.colorSpace = T.SRGBColorSpace;
+    rusted = new T.MeshStandardMaterial({map,normalMap:load('rust_n'),roughness:.74,metalness:.3,envMap:ringLight(),envMapIntensity:.7,vertexColors:true});
+    rusted.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+            #ifdef USE_INSTANCING
+                vec3 plate = (instanceMatrix*vec4(position,1.)).xyz;
+                vMapUv = vNormalMapUv = vec2(plate.x+plate.z*1.13,plate.y)*.31;
+            #endif`);
+    };
+    return rusted;
+}
+
 /** One tile of corridor wall. `kind` varies the pipes and panels. */
 export function wallPanel(kind) {
     const kit = new Kit(700+kind,{ground:.45}), w = TILE, out = .05;
-    kit.box('steel',0,.62,-.02,w,1.24,.08,{soft:.01,tone:.62});
-    kit.box('steel',0,1.86,-.04,w,1.24,.08,{soft:.01,tone:.42});
+    kit.box('rust',0,.62,-.02,w,1.24,.08,{soft:.01,tone:1});
+    kit.box('rust',0,1.86,-.04,w,1.24,.08,{soft:.01,tone:.8});
     kit.box('steel',0,1.24,out,w,.09,.1,{soft:.01});
     kit.box('steel',0,.08,.04,w,.16,.14,{soft:.01,tone:.3});
-    for (const x of [-w/2+.05,w/2-.05]) kit.box('steel',x,1.25,.03,.1,2.5,.14,{soft:.012,tone:.5});
+    for (const x of [-w/2+.05,w/2-.05]) kit.box('rust',x,1.25,.03,.1,2.5,.14,{soft:.012,tone:.7});
     for (const x of [-.7,0,.7]) for (const y of [.3,1.08]) kit.rivet(x,y,.045,.018);
     if (kind === 0) {
         for (const [y,r] of [[2.1,.07],[1.92,.04]]) kit.rod(y > 2 ? 'brass' : 'steel',0,y,.13,r,w,{rz:Math.PI/2,tone:y > 2 ? 1 : .55});
     } else if (kind === 1) {
-        kit.box('steel',0,.68,.04,1.1,.7,.05,{soft:.02,tone:1.2});
+        kit.box('rust',0,.68,.04,1.1,.7,.05,{soft:.02,tone:1.25});
         for (let i=0;i<5;i++) kit.box('steel',0,.45+i*.11,.075,.9,.05,.02,{rx:.6,soft:.004,tone:.42});
         kit.rod('steel',0,2.12,.12,.05,w,{rz:Math.PI/2,tone:.55});
     } else {
@@ -36,7 +53,7 @@ export function wallPanel(kind) {
         kit.add('brass',new T.TorusGeometry(.13,.025,8,20),.42,1.05,.17);
         kit.box('steel',-.375,1.55,.1,.34,.08,.08,{tone:.7});
     }
-    return kit.build();
+    return kit.build(true,{rust:rust()});
 }
 
 /** Tall steel cabinet. The model is shared, only the doors move on their own. */

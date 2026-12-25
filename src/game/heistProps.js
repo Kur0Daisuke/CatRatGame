@@ -7,7 +7,7 @@ import {textured} from '../systems/surfaces.js';
 // The storeroom furniture. Every prop is a pile of small parts merged into one mesh per material,
 // with box-mapped UVs in metres and a little darkening near the floor.
 const TAU = Math.PI*2;
-const CASTERS = new Set(['timber','beam','brick','sack','steel']);
+const CASTERS = new Set(['timber','beam','brick','sack','steel','rust']);
 let shared = null;
 
 function tiled(name, options = {}) {
@@ -105,8 +105,8 @@ export class Kit {
     rivet(x, y, z, r = .016, material = 'steel') { return this.add(material,new T.OctahedronGeometry(r),x,y,z); }
 
     /** Finish as one group with a mesh per material. */
-    build(castShadow = true) {
-        const group = new T.Group(), materials = storeMaterials();
+    build(castShadow = true, extra = {}) {
+        const group = new T.Group(), materials = {...storeMaterials(),...extra};
         for (const [name,parts] of this.parts) {
             const mesh = new T.Mesh(mergeGeometries(parts),materials[name]);
             // Rivets, straw and cheese are too small to throw a shadow worth another draw.

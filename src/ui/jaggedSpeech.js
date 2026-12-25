@@ -70,7 +70,12 @@ export function traceJaggedBubble(ctx, { x, y, w, h, tail = 'none', seed = 1, am
         n += cols + 1;
     }
 
-    const left = edgePoints(x, y + h, x, y, rows, 'x', seed, amp, n).slice(1, -1);
+    let left = edgePoints(x, y + h, x, y, rows, 'x', seed, amp, n).slice(1, -1);
+    if (tail === 'left') {
+        const lower = edgePoints(x, y + h, x, y + h * 0.66, 2, 'x', seed, amp, n);
+        const upper = edgePoints(x, y + h * 0.34, x, y, 2, 'x', seed, amp, n + 3);
+        left = [...lower.slice(1), [x - reach, y + h * 0.5 + kick(seed, n, amp * 0.35, false)], ...upper.slice(0, -1)];
+    }
 
     const pts = [...top, ...right, ...bottom, ...left];
     ctx.beginPath();

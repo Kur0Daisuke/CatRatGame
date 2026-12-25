@@ -138,7 +138,7 @@ A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Fol
 
 The dog walks home for a one-minute nap in its doghouse after 70–120 seconds, then every 90–150 seconds, and soon after nightfall. With several dogs in Zen they take turns, one at a time, and the breaks are much shorter. A dog that sees the cat on the way chases it first, and dogs at the last pressure stage do not nap. The turns live in `src/game/dogNaps.js`. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
 
-Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Visits take turns: Cheese Heist on Normal, Project Meow on Normal, then the Rat Fight Club. The yard simulation pauses below ground, while Zen elapsed time continues.
+Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Each visit is picked at random from Cheese Heist on Normal, Project Pawl on Normal and the Rat Fight Club, never the same one twice in a row. The yard simulation pauses below ground, while Zen elapsed time continues.
 
 
 The quiet door that unlocks Zen has a 50% chance in the first hunt, 75% in the second and is certain from the third, until the cat steps through.
@@ -163,39 +163,46 @@ The Thief hat unlocks after a golden escape. Three consecutive unspotted wins un
 
 The storeroom props are built in `src/game/heistProps.js`. The planks, crates and beams use the shared `public/wood texture.jpg`, and stone, iron and sackcloth come from `public/heist/`. Collision comes from `layout()` in `src/game/heistRules.js`, so changing a prop does not change where the cat can walk.
 
-### Project Meow
+### Project Pawl
 
-Choose Minigames on the main menu, then Project Meow, for Easy or Normal. The rats are building a UFO in a lab under the yard. Each visit picks a different mission from the last one, and the room is mirrored at random.
+Choose Minigames on the main menu, then Project Pawl, for Normal, Hard or Nightmare. The power is out in a rat laboratory, a Xenorat is loose, and an alien called Pawl rides on your back. Restart three consoles, call the lift and survive until it opens. The maze, vents, hiding places and cans change every run.
 
-- **Power Failure:** switch off three generators in the order ▲ ● ■. The symbols move every run. A wrong switch turns all of them back on.
-- **Classified Information:** steal three folders and bring them to the blue ring. Getting caught puts carried folders back, but delivered ones are safe.
-- **Meltdown:** stop both coolant pumps, overload the reactor, then escape within 25 seconds (32 on Easy).
-
-Lasers and the spinning turbine shock the cat and alert every rat. Cameras only see movement, and a full sighting sends the tractor beam after the cat. Leave the beam's circle within two seconds. A cat that is caught by the beam or a rat goes to the holding tube and has to break the glass. That counts as one alarm, and the fourth ends the run. The breaker cabinet switches off cameras and lasers. Amber floor plates open the reactor gate for ten seconds. The rat in the yellow hard hat repairs anything that stays broken, including the cabinet. Dropped cheese distracts nearby rats, mechanic included.
-
-In Zen, a completed mission weakens the rats above ground. The lab does not award marks.
-
-| Mission | Effect in the same Zen run |
-| --- | --- |
-| Power Failure | The next rat ritual comes 2 minutes later |
-| Classified Information | The next Harvester pulls 40% less and takes 50% longer to capture the cat |
-| Meltdown | The next Harvester arrives with one core already broken |
-
-On the Vite development server, `?lab=power`, `?lab=papers` or `?lab=meltdown` fixes the mission. Rules and difficulty live in `src/game/labRules.js`, the room in `labRoom.js`, its props in `labProps.js`, and the intro and HUD in `labRun.js`.
-
-#### The Hunt (test)
-
-Project Meow, then The Hunt, opens a playable test of the next version. The power is out, a Xenorat is loose, and an alien called Pawl rides on your back. Restart three consoles, call the lift and survive until it opens. The maze, vents, hiding places and cans change every run.
+In Zen, a burrow can lead here on Normal. An escape weakens the rats above ground and awards no marks. The effects take turns: the next ritual comes 2 minutes later, the next Harvester pulls 40% less and takes 50% longer to capture the cat, or it arrives with one core already broken.
 
 The opening film plays once per visit and can be skipped. The cat falls out of a vent onto Pawl, who was escaping too, and he explains the plan. The shots are in `src/game/xenoFilm.js`.
 
-- Climb control: use, hide, or switch the motion tracker on and off. The tracker beeps, and the Xenorat hears it.
-- Skill control: Pawl holds his breath and you both turn invisible for a few seconds. It also works inside a hiding place that is being opened.
-- Pounce control: throw a can to make a noise somewhere else.
-- Heart: it appears within 15 metres of the Xenorat and beats faster as it gets closer. Walls do not hide it.
+- Climb control: restart a console, hide or call the lift.
+- Skill control: Pawl holds his breath and you both turn invisible for a few seconds.
+- Pounce control: throw a can to make a noise somewhere else, also from inside a locker or box.
+- Hearing: a can or a failed skill check makes the Xenorat lunge at the spot. Running brings it over fast from up to 14 metres of corridor, walking only from 4, sneaking not at all.
+- Heart: it beats in the cat's chest within 15 metres of the Xenorat, faster as it gets closer, and glows brighter. Walls do not hide it. On Normal and Hard a red glow at the cat's paws also leans toward the Xenorat.
+- The sign at the top points to the nearest dead console, and later the lift, with an arrow and a distance. An amber circle on the floor marks each one, like the cheese in the heist.
+- Sound: every noise walks through the corridors to the cat. Close by it is loud and sharp, far away or round a corner it is quiet, dull and full of echo. See `xeno()` and `xenoEars()` in `src/systems/gameSfx.js`.
+- Hiding: the Xenorat always sniffs before it opens a locker or box, for 3 seconds on Normal, 2.4 on Hard and 2.2 on Nightmare. Hold your breath until it leaves. That works even if it saw the cat climb in, and it then leaves that spot alone for 25 seconds.
 - Skill checks: restarting a console brings up the same timing bar as the yard, on the skill control. A hit saves time. A miss loses time and throws sparks the Xenorat can hear.
 
-The Xenorat checks the kind of hiding place you use most, and stops falling for cans. Normal and Hard restart you at the last console. Nightmare gives you one life. The rules are in `src/game/xenoRules.js`, and each level's numbers are in `huntTiers`. `src/game/xenoCast.js` loads and moves the Xenorat, Pawl and the lockers. Their models (`xenorat.glb`, `pawl.glb` and `locker.glb`) were sculpted for this game.
+The Xenorat starts checking a kind of hiding place once you have used it twice, and stops falling for cans. Normal and Hard restart you at the last console. Nightmare gives you one life. The rules are in `src/game/xenoRules.js`, and each level's numbers are in `huntTiers`. `src/game/xenoCast.js` loads and moves the Xenorat, Pawl and the lockers. Their models (`xenorat.glb`, `pawl.glb` and `locker.glb`) were sculpted for this game. The four achievements cover any escape, one on Hard, one on Nightmare and one without being caught.
+
+The rust and blood pictures are in `public/lab/`, and `src/game/xenoMarks.js` places the stains anew each run. The music is `Jailbreak.mp3`. The creature, alien and machine recordings are in `src/sfx/`.
+
+### Lucky Whisker
+
+Choose Minigames on the main menu, then Lucky Whisker, for a casino evening. A short film opens the first visit. Chips are kept for the next visit, and the house tops the purse up to 1,000 when purse and safe together hold less. Chips in the cashier’s safe cannot be bet, fined or stolen. In Zen, a burrow at night can lead there instead, with a buy-in that is exchanged one for one and paid back at the cashier. Walk around with the usual controls and press the climb control beside a table, a machine or a rat.
+
+- Bets: type any amount from one chip up at every table and machine. A bet of half the purse or more asks once more. After a round, choose Next round or Stand up.
+- Find the Cheese: follow the cup, then click it or press its number. The dealer sometimes flicks the cheese across to another cup. Swat him while he does it to win at once. Swat an honest shuffle and it gets faster. The cheese now slips across inside an ordinary swap, honest dealers fidget too, and the room keeps distracting you.
+- Blackjack: ask the neighbour for advice, or peek at the hidden card.
+- Texas Hold’em: rats with good cards sit tall and rats without fidget. Nib gives himself away most, Fang least. One stare per hand always tells the truth, and one hiss per hand can scare weak hands out. Raise by any amount or go all in. Rats never push the price past about a third of your chips. All hands are shown at the end, folded ones too.
+- Fat Cat slots: about 95% comes back. One machine per visit is warm for its first 14 spins, and Squint sells its number.
+- Snap Roulette: six mousetraps, one live. You and Nicky take turns, and the stake is every chip in your purse. A win pays 1.9 times the stake. Once per visit.
+- Limits: 200 chips at the cups, 500 at blackjack, a 100 ante and 1,000 per hand at poker, 100 at the slots and side bets, 5,000 with the Don.
+- The Don: opens after three dares or at 3,000 chips. Best of three rounds of cups, and he always cheats. Any stake from 1,000 up.
+
+Peeking, hissing, swiping and wrong swats raise Security. At three, the bouncer takes up to 150 chips. Three quiet rounds, a tip for the band, a round at the bar or a bribe calm it down. Dolly has three random dares per visit worth 150 chips each, Vinnie lends 300 for 400, Moe plays slaps, and a pickpocket goes for full purses. Slick, by the door, sells three coats and three hats for 5,000 to 100,000 chips.
+
+Rules without a scene are in `src/game/casinoRules.js` and the floor plan is in `src/game/casinoLayout.js`. `casinoRoom.js` builds the room, `casinoArt.js` paints its textures, `casinoCast.js` moves the rats, `casinoTable.js` handles cards, chips, cups and reels, `casinoGames.js` runs the games, `casinoFilm.js` the opening film, `casinoSnap.js` the traps, `casinoMischief.js` the distractions, `hatModels.js` the hats, `catFinery.js` the patterned coats and `casino.js` the evening around them. The interface is `src/ui/casinoPanel.js`.
+
+Minigame rooms are prepared by `src/game/roomLoader.js`: the first visit builds the room, compiles its shaders and uploads its textures behind a short title card, so that the game does not freeze on the first frame.
 
 ### Rat Fight Club
 

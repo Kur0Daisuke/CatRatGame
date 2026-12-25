@@ -1,6 +1,6 @@
 import {heistProgress} from '../game/heistRules.js';
 import {fightFeats} from '../game/fightRules.js';
-import {MISSIONS,labProgress} from '../game/labRules.js';
+import {huntFeats} from '../game/xenoRules.js';
 import { dbToMeterFill } from './catSound.js';
 import { qteRankInfo, qteSkill } from './qteDifficulty.js';
 import { t } from '../i18n/index.js';
@@ -44,11 +44,20 @@ export const ACHIEVEMENTS = [
     {id:'not-a-scratch',name:'Not a Scratch',detail:'Win the Fight Club tournament without taking a hit.'},
     {id:'fries-included',name:'Fries Included',detail:'Defeat the Fight Club Champion.'},
     {id:'twelve-times',name:'Twelve Times Better',detail:'Win all six bouts in one run without taking a hit.'},
-    {id:'lab-power',name:'Lights Out',detail:'Complete Power Failure in Project Meow.'},
-    {id:'lab-papers',name:'Paper Trail',detail:'Complete Classified Information in Project Meow.'},
-    {id:'lab-meltdown',name:'Hot Paws',detail:'Complete Meltdown in Project Meow.'},
-    {id:'lab-ghost',name:'Not in the Report',detail:'Win a Project Meow mission on Normal without being caught.'},
-    {id:'lab-all',name:'Mad Scientist',detail:'Complete all three Project Meow missions.',goal:3,stat:'labCount'},
+    {id:'pawl-out',name:'Unlikely Friends',detail:'Escape with Pawl in Project Pawl.'},
+    {id:'pawl-hard',name:'Soft Paws',detail:'Escape in Project Pawl on Hard or Nightmare.'},
+    {id:'pawl-nightmare',name:'Last Cat Breathing',detail:'Escape in Project Pawl on Nightmare.'},
+    {id:'pawl-ghost',name:'Not on the Menu',detail:'Escape in Project Pawl without being caught once.'},
+    {id:'casino-first',name:'Beginner’s Luck',detail:'Win a hand or a round at any casino table.'},
+    {id:'casino-eyes',name:'Sharp Eyes',detail:'Track the cheese five times in a row in one visit.'},
+    {id:'casino-natural',name:'Nine Lives, Twenty-One',detail:'Get three natural blackjacks.'},
+    {id:'casino-bluff',name:'Poker Face',detail:'Make every rat fold with a high-card bluff after the flop.'},
+    {id:'casino-high',name:'High Roller',detail:'Reach 5,000 chips.'},
+    {id:'casino-rich',name:'From Rags to Riches',detail:'Reach 10,000 chips in one visit.'},
+    {id:'casino-all',name:'House Cat',detail:'Win at all three Lucky Whisker tables.'},
+    {id:'casino-don',name:'Made Cat',detail:'Beat the Don at his own table.'},
+    {id:'casino-thief',name:'Paws Off',detail:'Catch the pickpocket before he reaches the door.'},
+    {id:'casino-empty',name:'The House Always Wins',detail:'Lose your last chip.'},
 ];
 
 const listeners = new Set();
@@ -57,8 +66,7 @@ function emptySave() {
     return {
         unlocked: {},
         cleanHeists: 0,
-        labMissions: [],
-        labCount: 0,
+        tablesWon:0,blackjackWins:0,naturals:0,
         catches: 0,
         caughtDumb: 0,
         caughtScout: 0,
@@ -77,12 +85,13 @@ function load() {
     try {
         const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
         if (!data || typeof data !== 'object') return emptySave();
-        const labMissions = Array.isArray(data.labMissions) ? MISSIONS.filter((id) => data.labMissions.includes(id)) : [];
         return {
-            labMissions,
-            labCount: labMissions.length,
-            unlocked: data.unlocked && typeof data.unlocked === 'object' ? data.unlocked : {},
+            // Trophies of modes that were removed must not count toward the total.
+            unlocked: Object.fromEntries(ACHIEVEMENTS.filter(({ id }) => data.unlocked?.[id]).map(({ id }) => [id, data.unlocked[id]])),
             cleanHeists: Number.isInteger(data.cleanHeists) ? Math.max(0,Math.min(3,data.cleanHeists)) : 0,
+            tablesWon:Number(data.tablesWon)&7,
+            blackjackWins:Number(data.blackjackWins)||0,
+            naturals:Number(data.naturals)||0,
             catches: Number(data.catches) || 0,
             caughtDumb: Number(data.caughtDumb) || 0,
             caughtScout: Number(data.caughtScout) || 0,
@@ -350,6 +359,26 @@ export function noteDogBite() {
     persist();
 }
 
+export function noteCasino({table,cash,won,streak,natural,bluff,don,thief}){
+    const titles=[];
+    if(don)grant(titles,'casino-don');
+    if(thief)grant(titles,'casino-thief');
+    if(won){
+        grant(titles,'casino-first');
+        save.tablesWon |= 1<<table;
+        if(save.tablesWon===7)grant(titles,'casino-all');
+        if(table===1)save.blackjackWins++;
+    }
+    if(natural && ++save.naturals>=3)grant(titles,'casino-natural');
+    if(streak>=5)grant(titles,'casino-eyes');
+    if(bluff)grant(titles,'casino-bluff');
+    if(cash>=5000)grant(titles,'casino-high');
+    if(cash>=10000)grant(titles,'casino-rich');
+    if(cash===0)grant(titles,'casino-empty');
+    persist();
+    return {titles,visor:save.blackjackWins>=10};
+}
+
 export function noteDelivery(){return unlock('cheese-runner');}
 
 export function breakHeistStreak(){
@@ -365,13 +394,10 @@ export function noteHeist(result,game){
     return {streak,titles};
 }
 
-/** Returns the names of achievements this visit to the UFO lab unlocked. */
-export function noteLab(result,game){
-    const {missions,awards}=labProgress(save.labMissions,result,game);
-    save.labMissions=missions;save.labCount=missions.length;
+/** Returns the names of achievements this run of Project Pawl unlocked. */
+export function noteHunt(result,game){
     const titles=[];
-    for(const id of awards)grant(titles,id);
-    persist();
+    for(const id of huntFeats(result,game))grant(titles,id);
     return titles;
 }
 

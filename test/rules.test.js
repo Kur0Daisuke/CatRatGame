@@ -17,11 +17,11 @@ import { createHuntCombo } from '../src/game/huntCombo.js';
 import { adaptiveResolution } from '../src/core/adaptiveResolution.js';
 import { instanceModel } from '../src/world/instances.js';
 import { mergeParts } from '../src/core/mergeParts.js';
-import { burrowChance, burrowSchedule, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
+import { burrowChance, burrowSchedule, pickBurrow, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
 import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
-import { BREATH_SECONDS, COLS, HEARTBEAT_RANGE, Hunt, LIFT_SECONDS, ROWS, TILE, huntTiers } from '../src/game/xenoRules.js';
+import { BREATH_SECONDS, COLS, HEARTBEAT_RANGE, Hunt, LIFT_SECONDS, PAWL_PRIZES, ROWS, TILE, huntFeats, huntTiers } from '../src/game/xenoRules.js';
 import { describe, it } from 'node:test';
 
 it('shows actual mapped inputs for tutorial and HUD prompts', () => {
@@ -1968,6 +1968,16 @@ it('burrow odds start even, climb after each miss and reset after an opening',()
     assert.deepEqual(counts,[0,0,0,1,1]);
 });
 
+it('burrows are random, but never the same one twice in a row',()=>{
+    const orders=new Set();
+    for(let run=0;run<40;run++){
+        let last=-1;const seen=[];
+        for(let i=0;i<8;i++){const next=pickBurrow(last);assert.ok([0,1,2].includes(next)&&next!==last);seen.push(last=next);}
+        orders.add(seen.join(''));
+    }
+    assert.ok(orders.size>20);
+});
+
 it('a blocked burrow location retries after three seconds without rolling again',()=>{
     let rolls=0,attempts=0;
     const tick=burrowSchedule(()=>{rolls++;return 0;});
@@ -2375,170 +2385,12 @@ describe('naps and statues', () => {
     });
 });
 
-import { Lab, MISSIONS, WORK_SECONDS, HOLD_SECONDS, labProgress, pickMission } from '../src/game/labRules.js';
 import en from '../src/i18n/en.js';
 import ja from '../src/i18n/ja.js';
 import my from '../src/i18n/my.js';
 
-describe('Project Meow', () => {
-    /** Where the cat can work on a machine without the turbine arms reaching it. */
-    const front = s => ({ x: s.x, z: s.z + (s.z < -6 ? s.x ? 1 : 1.15 : -1) });
-    /** A lab with a fixed layout. `quiet` leaves out the rats, cameras, lasers and beam. */
-    function visit(mission, { level = 1, quiet = true } = {}) {
-        const game = new Lab(), cat = { x: 0, z: 6.55 };
-        game.reset(level, mission, () => 0.4);
-        if (quiet) { game.rats = []; game.cameras = []; game.lasers = []; game.tractor.rest = 1e9; }
-        const wait = (seconds, moving = false) => {
-            const seen = [];
-            for (let i = 0; i < Math.round(seconds * 20); i++) {
-                const result = game.update(0.05, cat, false, false, moving);
-                seen.push(...game.events);
-                if (result) return result;
-            }
-            return seen;
-        };
-        const sabotage = s => { Object.assign(cat, front(s)); game.use(cat); return wait(WORK_SECONDS + 0.1); };
-        return { game, cat, wait, sabotage };
-    }
-    /** Walk the real floor plan, through doors and around machines. */
-    function walk({ game, cat }, target) {
-        for (let i = 0; i < 900 && dist(cat, target) > 0.25; i++) {
-            const step = game.route(cat, target), d = dist(cat, step) || 1;
-            cat.x += (step.x - cat.x) / d * Math.min(d, 0.1); cat.z += (step.z - cat.z) / d * Math.min(d, 0.1);
-            const result = game.update(0.05, cat, false, false, true);
-            if (result) return result;
-        }
-        assert.ok(dist(cat, target) < 0.3, `could not reach ${target.x}, ${target.z}`);
-    }
-
-    it('can finish every mission on foot, in both mirrored rooms', () => {
-        for (const mission of MISSIONS) for (const side of [0.2, 0.8]) {
-            const run = visit(mission), { game, cat } = run;
-            game.reset(1, mission, () => side);
-            Object.assign(game, { rats: [], cameras: [], lasers: [] });
-            game.tractor.rest = 1e9;
-            const visitSpot = target => {
-                const inside = p => Math.abs(p.x) < 2 && p.z < -3.3;
-                if (!game.gate.open && inside(target) !== inside(cat)) walk(run, game.plates[inside(cat) ? 1 : 0]);
-                return walk(run, target);
-            };
-            let result;
-            if (mission === 'papers') for (const paper of [...game.papers]) visitSpot({ ...paper.home });
-            else for (const s of [...game.stations]) {
-                visitSpot(front(s));
-                game.use(cat);
-                run.wait(WORK_SECONDS + 0.1);
-                assert.equal(s.on, false, `${mission} ${s.kind}`);
-            }
-            result = visitSpot(entry);
-            assert.equal(result, 'won', mission);
-            assert.ok(game.time > 0);
-        }
-    });
-
-    it('never repeats the last mission', () => {
-        for (const last of MISSIONS) for (const roll of [0, 0.49, 0.99]) assert.notEqual(pickMission(last, () => roll), last);
-        assert.ok(MISSIONS.includes(pickMission(undefined, () => 0.99)));
-    });
-
-    it('restarts all generators after a wrong switch', () => {
-        const { game, sabotage } = visit('power');
-        sabotage(game.stations[0]);
-        assert.equal(game.stations[0].on, false);
-        assert.ok(sabotage(game.stations[2]).includes('wrong'));
-        assert.ok(game.stations.every(s => s.on));
-    });
-
-    it('needs both pumps off before the reactor overloads, then starts the escape clock', () => {
-        const { game, cat, sabotage, wait } = visit('meltdown');
-        const [first, second, reactor] = game.stations;
-        sabotage(first);
-        Object.assign(cat, { x: 0, z: reactor.z + 1.15 });
-        assert.notEqual(game.use(cat), 'work');
-        sabotage(second); sabotage(reactor);
-        assert.equal(game.meltdown, true);
-        assert.equal(game.gate.open, true);
-        assert.ok(game.time <= 25);
-        assert.equal(wait(26), 'lost');
-    });
-
-    it('sends the mechanic to repair sabotage, and cheese keeps it away', () => {
-        const { game, cat } = visit('power', { quiet: false });
-        game.cameras = []; game.lasers = []; game.tractor.rest = 1e9;
-        const mechanic = game.rats.at(-1);
-        game.rats = [mechanic];
-        const run = seconds => { for (let i = 0; i < seconds * 20; i++) { game.grace = 1; game.update(0.05, cat, false, false, false); } };
-        game.sabotage(game.stations[0]);
-        run(game.repairDelay - 1);
-        assert.equal(game.stations[0].on, false);
-        run(25);
-        assert.equal(game.stations[0].on, true);
-
-        game.sabotage(game.stations[0]);
-        run(game.repairDelay - 1);
-        game.baits.push({ x: mechanic.x, z: mechanic.z, eaten: 0 });
-        run(3);
-        assert.ok(mechanic.eating > 0);
-        assert.equal(game.stations[0].on, false);
-    });
-
-    it('hides a still cat from cameras, and sends the beam after a moving one', () => {
-        const { game, cat, wait } = visit('papers');
-        const eye = { x: 0, z: -2.92, home: 0, swing: 0, yaw: 0, phase: 0, width: 0.4, range: 4.8, suspicion: 0, locked: 0 };
-        game.cameras = [eye];
-        Object.assign(cat, { x: 0, z: -1.9 });
-        wait(2);
-        assert.equal(eye.suspicion, 0);
-        assert.ok(wait(1.2, true).includes('camera'));
-        assert.ok(game.tractor.hunt > 0);
-    });
-
-    it('drags a trapped cat to the tube, returns stolen folders, and lets it break out', () => {
-        const { game, cat, wait } = visit('papers');
-        Object.assign(cat, { ...game.papers[0].home });
-        wait(0.1);
-        assert.equal(game.carry, 1);
-        Object.assign(cat, { x: game.chamber.exit.x, z: game.chamber.exit.z });
-        Object.assign(game.tractor, { x: cat.x, z: cat.z, rest: 0 });
-        game.grace = 0;
-        wait(HOLD_SECONDS + 0.2);
-        assert.equal(game.alarm, 1);
-        assert.equal(game.carry, 0);
-        assert.equal(game.papers[0].taken, false);
-        assert.ok(game.held);
-        for (let i = 0; i < 3; i++) { wait(1.2); game.use(cat); }
-        assert.equal(game.held, null);
-        assert.ok(dist(cat, game.chamber.exit) < 0.01);
-    });
-
-    it('ends the run on the last alarm and does not let the cat break out first', () => {
-        const { game, cat, wait } = visit('papers');
-        for (let i = 1; i < game.strikes; i++) { game.catch(cat); game.breakOut(cat); }
-        game.catch(cat);
-        wait(1.4);
-        assert.equal(game.use(cat), null);
-        assert.equal(wait(1), 'lost');
-    });
-
-    it('shocks a cat that touches a live laser and lets it pass when the power is cut', () => {
-        for (const cut of [false, true]) {
-            const { game, cat, wait } = visit('papers');
-            game.lasers = [{ x: 0, z: 4.9, half: 1.5, span: 0, rate: 0, phase: 0, live: true, a: { x: 0, z: 4.9 }, b: { x: 0, z: 4.9 } }];
-            game.grace = 0;
-            if (cut) game.sabotage(game.panel);
-            Object.assign(cat, { x: 0, z: 4.95 });
-            assert.equal(wait(0.1).includes('zap'), !cut);
-        }
-    });
-
-    it('tracks completed missions and the clean win', () => {
-        const first = labProgress([], 'won', { mission: 'power', alarm: 0, level: 1 });
-        assert.deepEqual(first, { missions: ['power'], awards: ['lab-power', 'lab-ghost'] });
-        assert.deepEqual(labProgress(['power'], 'lost', { mission: 'papers', alarm: 4, level: 1 }), { missions: ['power'], awards: [] });
-        assert.deepEqual(labProgress(['power', 'papers'], 'won', { mission: 'meltdown', alarm: 1, level: 0 }).awards, ['lab-meltdown', 'lab-all']);
-    });
-
-    it('delays the next ritual after a blackout, even late in a run', () => {
+describe('what an escape with Pawl changes', () => {
+    it('delays the next ritual, even late in a run', () => {
         const wait = delay => {
             const ritual = createRatRitual(() => 0.25), rats = [];
             ritual.reset(50);
@@ -2573,7 +2425,7 @@ describe('Project Meow', () => {
     });
 
     it('has every line in English, Japanese and Burmese', () => {
-        const keys = Object.keys(en).filter(key => /^(lab\.|ach\.lab-|mini\.lab)/.test(key));
+        const keys = Object.keys(en).filter(key => /^(xeno\.|ach\.pawl-|mini\.lab)/.test(key));
         assert.ok(keys.length > 70);
         for (const key of keys) for (const texts of [ja, my]) {
             assert.ok(texts[key], key);
@@ -2582,7 +2434,7 @@ describe('Project Meow', () => {
     });
 });
 
-describe('the hunt under the lab', () => {
+describe('Project Pawl', () => {
     const seeded = seed => () => { seed = seed+0x6D2B79F5|0; let n = Math.imul(seed^seed>>>15,1|seed); n = n+Math.imul(n^n>>>7,61|n)^n; return ((n^n>>>14)>>>0)/4294967296; };
     const hunt = (level = 0,seed = 1) => { const game = new Hunt(); game.reset(level,seeded(seed)); return {game,cat:{x:game.start.x,z:game.start.z}}; };
     const run = (game,cat,seconds,how = {}) => { let result = null; const seen = []; for (let left=seconds;left>0 && !result;left-=.05) { result = game.update(.05,cat,how); seen.push(...game.events); } return {result,seen}; };
@@ -2601,18 +2453,45 @@ describe('the hunt under the lab', () => {
         }
         assert.ok(maps.size > 35);
     });
-    it('is drawn to the tracker, but not to a cat who leaves it off', () => {
-        const near = on => {
-            const {game,cat} = hunt(0,3);
-            const spot = game.maze.at ? {x:cat.x+TILE*1.5,z:cat.z} : cat;
-            game.grace = 99; game.cloaked = false;
-            release(game,spot.x,spot.z); game.sees = () => false;
-            if (on) game.tracker = true;
-            game.sound(cat,on ? 9 : 0,'beep');
-            return game.xeno.state;
-        };
-        assert.equal(near(true),'search');
-        assert.equal(near(false),'prowl');
+    /** The cat hides while the Xenorat is right behind it and watching. */
+    const cornered = (level,kind = 'box',seed = 2) => {
+        const {game,cat} = hunt(level,seed), spot = game.hides.find(h => h.kind === kind);
+        Object.assign(cat,spot.front); game.grace = 0;
+        release(game,spot.front.x,spot.front.z,'chase'); game.sinceSeen = .1; game.xeno.last = {...spot.front};
+        game.use(cat);
+        assert.ok(game.hidden.watched);
+        return {game,cat,spot};
+    };
+    it('sniffs for a while before it opens a hiding place, even when it saw the cat climb in', () => {
+        for (const level of [0,1,2]) {
+            const {game,cat} = cornered(level), {chances} = game;
+            let warned = 0;
+            for (let i=0;i<400 && game.chances === chances;i++) { game.update(.02,cat); if (game.sniffing) warned += .02; }
+            assert.ok(Math.abs(warned-huntTiers[level].sniff) < .1,`${warned} seconds of warning on level ${level}`);
+        }
+    });
+    it('always leaves a cat alone that holds its breath through the sniffing', () => {
+        for (const kind of ['box','locker']) for (let seed=1;seed<=12;seed++) {
+            const {game,cat,spot} = cornered(seed%3,kind,seed), {chances} = game;
+            game.breath = .7;
+            let left = false;
+            for (let i=0;i<500 && !left;i++) { game.update(.02,cat); if (game.sniffing && !game.cloaked && !left) game.cloak(); left = game.events.includes('closeCall'); }
+            assert.ok(left && game.chances === chances,`${kind} in seed ${seed}`);
+            assert.equal(game.xeno.state,'prowl');
+            assert.ok(spot.safe > game.elapsed+20);
+        }
+    });
+    it('does not open hiding places at random on Normal until the same kind was used three times', () => {
+        const {game} = hunt(0,2);
+        game.random = () => .001;
+        const box = game.hides.find(h => h.kind === 'box');
+        Object.assign(game.xeno,box.front);
+        game.uses.box = 2; game.planChecks();
+        assert.equal(game.xeno.plan.length,0);
+        game.uses.box = 3; game.planChecks();
+        assert.equal(game.xeno.plan[0].kind,'box');
+        box.safe = 99; game.planChecks();
+        assert.ok(!game.xeno.plan.includes(box));
     });
     it('goes to a thrown can at first, and later to whoever keeps throwing', () => {
         const {game,cat} = hunt(0,5), can = {x:cat.x+TILE,z:cat.z};
@@ -2620,8 +2499,46 @@ describe('the hunt under the lab', () => {
         game.random = () => .5;
         game.throws = 1; game.sound(can,19,'can',cat);
         assert.deepEqual([game.xeno.last.x,game.xeno.last.z],[can.x,can.z]);
-        game.throws = 6; game.sound(can,19,'can',cat);
+        game.throws = 9; game.sound(can,19,'can',cat);
         assert.deepEqual([game.xeno.last.x,game.xeno.last.z],[cat.x,cat.z]);
+    });
+    it('walks around furniture instead of through it, and still gets everywhere', () => {
+        for (let seed=1;seed<=12;seed++) {
+            const {game} = hunt(seed%3,seed), x = game.xeno;
+            release(game,game.exit.x,game.exit.z);
+            for (const goal of [...game.hides.map(h => h.front),...game.vents.map(v => v.front),...game.maze.rooms]) {
+                let there = false;
+                x.path = []; x.replan = 0;
+                for (let i=0;i<900 && !there;i++) { there = game.go(1/30,goal,3); assert.ok(!game.blocked(x,.36),'inside furniture in seed '+seed); }
+                assert.ok(there,`stuck in seed ${seed}`);
+            }
+        }
+    });
+    it('lunges at a can, comes fast for running paws and ignores sneaking', () => {
+        const {game,cat} = hunt(0,5), x = game.xeno, can = {x:game.exit.x,z:game.exit.z};
+        cat.x = 99; game.pushOut = Hunt.prototype.pushOut;
+        release(game,game.consoles[0].room.x,game.consoles[0].room.z);
+        game.walkFrom = () => TILE*3; game.sound(can,19,'can',game.start);
+        assert.equal(x.state,'lunge');
+        delete game.walkFrom;
+        let fastest = 0, slam = false;
+        for (let i=0;i<300 && !slam;i++) { game.events = []; const from = {x:x.x,z:x.z}; game.pounceAt(1/30); fastest = Math.max(fastest,Math.hypot(x.x-from.x,x.z-from.z)*30); slam = game.events.includes('slam'); }
+        assert.ok(slam && x.state === 'search' && Math.hypot(x.x-can.x,x.z-can.z) < 1);
+        assert.ok(fastest > huntTiers[2].chase);
+        const heard = how => { const h = hunt(0,5); h.game.grace = 99; release(h.game,h.game.exit.x,h.game.exit.z); h.game.xeno.yaw = 0; h.game.sees = () => false; h.game.walkFrom = () => TILE*5; run(h.game,h.cat,.3,{moving:true,...how}); return h.game.xeno; };
+        assert.ok(heard({running:true}).rush);
+        assert.equal(heard({}).state,'prowl');
+        assert.equal(heard({sneaking:true}).state,'prowl');
+    });
+    it('throws cans out of a hiding place without leaving it', () => {
+        for (const kind of ['locker','box']) {
+            const {game,cat} = hunt(0,2), spot = game.hides.find(h => h.kind === kind), {cans} = game;
+            Object.assign(cat,spot.front); game.update(.01,cat); game.use(cat);
+            game.toss(cat,Math.atan2(spot.front.x-spot.x,spot.front.z-spot.z));
+            assert.ok(game.hidden && game.flying && game.cans === cans-1);
+            const {seen} = run(game,cat,1.2);
+            assert.ok(seen.includes('clatter') && game.hidden);
+        }
     });
     it('learns a favourite kind of hiding place', () => {
         const {game,cat} = hunt(0,2), box = game.hides.find(h => h.kind === 'locker');
@@ -2672,7 +2589,7 @@ describe('the hunt under the lab', () => {
         release(bad.game,bad.cat.x+TILE*3,bad.cat.z); bad.game.sees = () => false; bad.game.walkFrom = () => TILE*5;
         bad.game.judge(false);
         assert.ok(bad.o.time < kept);
-        assert.equal(bad.game.xeno.state,'search');
+        assert.equal(bad.game.xeno.state,'lunge');
         const left = checking(4), was = left.o.time;
         left.game.use(left.cat);
         assert.ok(left.o.time < was,'walking away in the middle counts as a miss');
@@ -2696,11 +2613,220 @@ describe('the hunt under the lab', () => {
             assert.ok(o.on);
         }
         Object.assign(cat,{x:game.exit.x,z:game.exit.z});
-        rest(); game.update(.01,cat); game.tracker = false; game.use(cat);
+        rest(); game.update(.01,cat); game.use(cat);
         assert.ok(game.lift && !game.lift.open);
         let result = null, waited = 0;
         while (!result && waited < 60) { rest(); result = game.update(.05,cat); waited += .05; }
         assert.equal(result,'won');
         assert.ok(waited > LIFT_SECONDS-.2);
+    });
+    it('hands out trophies for escapes only, by difficulty and for a clean run', () => {
+        assert.deepEqual(huntFeats('lost',{level:2,caughtTimes:0}),[]);
+        assert.deepEqual(huntFeats('won',{level:0,caughtTimes:1}),['pawl-out']);
+        assert.deepEqual(huntFeats('won',{level:0,caughtTimes:0}),['pawl-out','pawl-ghost']);
+        assert.deepEqual(huntFeats('won',{level:2,caughtTimes:0}),['pawl-out','pawl-hard','pawl-nightmare','pawl-ghost']);
+    });
+    it('has a line for every prize an escape can bring in Zen', () => {
+        for (const prize of [...PAWL_PRIZES,'lost']) for (const texts of [en,ja,my]) assert.ok(texts['xeno.exit.'+prize],prize);
+    });
+});
+
+import {Blackjack,Poker,pokerRank,shufflePlan,shellLevels,total,deck} from '../src/game/casinoRules.js';
+import {GOODS,LIMITS,Snap,SNAP_PAYS,openPurse,advise,plotCheat,readTell,slotReturn,slotWin,spinSlot,Visit} from '../src/game/casinoRules.js';
+import {DOOR,pushOut as clearOf,route,spots} from '../src/game/casinoLayout.js';
+import {HATS,SPECIAL_COATS} from '../src/game/wardrobe.js';
+describe('Lucky Whisker',()=>{
+    it('tracks the same cheese through every physical swap',()=>{
+        for(const [level,info] of shellLevels.entries()){
+            for(let n=0;n<50;n++){
+                const plan=shufflePlan(level);
+                const order=Array.from({length:info.cups},(_,i)=>i);
+                for(const [a,b] of plan.moves){
+                    const i=order.indexOf(a),j=order.indexOf(b);
+                    assert.notEqual(i,j);
+                    [order[i],order[j]]=[b,a];
+                }
+                assert.deepEqual(order,plan.slots);
+                assert.ok(order.includes(plan.cheese));
+            }
+        }
+    });
+    it('pays naturals, resolves pushes and counts soft aces',()=>{
+        assert.equal(total(['A♠','A♥','9♦']),21);
+        assert.equal(new Blackjack(1000,50,['9♥','9♠','A♦','T♥']).balance,1075);
+        assert.equal(new Blackjack(1000,50,['A♥','K♠','A♦','T♥']).balance,1000);
+        const game=new Blackjack(1000,50,['A♥','6♠','8♦','3♥','Q♦']);
+        game.play('Double');
+        assert.equal(game.balance,1100);
+        game.play('Hit');
+        assert.equal(game.balance,1100);
+    });
+    it('settles both split hands and never doubles beyond the available balance',()=>{
+        const g=new Blackjack(100,50,['9♠','9♥','8♠','8♥','5♣','K♣','Q♥']);
+        g.play('Split');
+        assert.deepEqual(g.actions,['Hit','Stand']);
+        g.play('Stand');g.play('Hit');
+        assert.ok(g.done);
+        assert.equal(g.balance,50);
+    });
+    it('evaluates the best five cards with kickers and low aces',()=>{
+        const hand=s=>pokerRank(s.split(' '));
+        assert.equal(hand('T♠ J♠ Q♠ K♠ A♠ 3♥ 4♦').name,'Straight flush');
+        assert.equal(hand('K♥ K♠ K♦ 2♣ 2♥ 2♠ A♣').name,'Full house');
+        assert.ok(hand('A♠ 2♦ 3♠ 4♣ 5♥').score<hand('2♠ 3♦ 4♠ 5♣ 6♥').score);
+        assert.ok(hand('8♠ 8♣ A♥ K♠ Q♣').score>hand('8♠ 8♣ A♥ K♠ J♣').score);
+    });
+    it('caps raises, resolves all-ins and deals without duplicate cards',()=>{
+        assert.equal(new Set(deck()).size,52);
+        for(let i=0;i<80;i++){
+            const balance=100+i*19;
+            const game=new Poker(balance,100);
+            for(let j=0;j<16 && !game.done;j++)game.play(game.actions[j%2 && game.raise?1:0]);
+            assert.ok(game.done);
+            assert.ok(game.seats.every(s=>s.paid<=balance));
+            assert.ok(game.balance>=0 && game.balance<=balance*4);
+            const all=[...game.board,...game.seats.flatMap(s=>s.cards),...game.cards];
+            assert.equal(new Set(all).size,52);
+        }
+    });
+    it('folding forfeits only committed chips',()=>{
+        const game=new Poker(1000,100);
+        game.play('Fold');
+        assert.equal(game.balance,900);
+        assert.ok(game.done);
+    });
+});
+
+describe('An evening at the Lucky Whisker',()=>{
+    it('keeps a small house edge on the slots, and a warm machine pays for a tip',()=>{
+        assert.ok(slotReturn()>.9 && slotReturn()<1,String(slotReturn()));
+        assert.ok(slotReturn(true)>1.05 && slotReturn(true)<1.3,String(slotReturn(true)));
+        assert.equal(slotWin([0,0,0]),500);
+        assert.equal(slotWin([3,0,3]),4);
+        assert.equal(slotWin([0,1,5]),0);
+        for(let i=0;i<200;i++)assert.ok(spinSlot().every(s=>s>=0 && s<8));
+        assert.deepEqual(spinSlot(false,()=>.999999),[7,7,7]);
+    });
+    it('moves a cheated cheese to another cup, in the middle of the shuffle',()=>{
+        for(let level=0;level<4;level++)for(let i=0;i<100;i++){
+            const plan=shufflePlan(level),cheat=plotCheat(plan,level,1);
+            assert.notEqual(cheat.to,plan.cheese);
+            assert.ok(cheat.to>=0 && cheat.to<shellLevels[level].cups);
+            assert.ok(cheat.at>=2 && cheat.at<plan.moves.length);
+        }
+        assert.equal(plotCheat(shufflePlan(0),0,0),null);
+    });
+    it('lets the rats leak what they hold, the rookie most of all',()=>{
+        const right=[0,0,0,0];
+        for(let i=1;i<4;i++)for(let n=0;n<4000;n++){
+            if(readTell(i,true)==='proud')right[i]++;
+        }
+        assert.ok(right[1]>right[2] && right[2]>right[3] && right[3]>2200);
+        let checked=0;
+        for(let n=0;n<40;n++){
+            const game=new Poker(2000,100);
+            const i=[1,2,3].find(k=>!game.seats[k].folded);
+            if(!i || game.done)continue;
+            assert.equal(game.stare(i),game.seats[i].strong?'proud':'nervous');
+            assert.equal(game.stare(i),'');
+            checked++;
+        }
+        assert.ok(checked>20);
+    });
+    it('only scares rats with weak hands, once per hand, and pays when all of them run',()=>{
+        for(let n=0;n<150;n++){
+            const game=new Poker(1000,100);
+            if(game.done)continue;
+            const scared=game.hiss();
+            assert.ok(scared.every(i=>game.seats[i].folded && !game.seats[i].strong));
+            assert.deepEqual(game.hiss(),[]);
+            if(game.seats.slice(1).every(s=>s.folded))assert.ok(game.done && game.balance>1000);
+            for(let j=0;j<16 && !game.done;j++)game.play(game.actions[0]);
+            assert.ok(game.done);
+            assert.ok(game.log.every(e=>e.i>=0 && e.paid<=1000));
+        }
+    });
+    it('counts dares once, forgives honest players and halves one insured loss',()=>{
+        const visit=new Visit();
+        assert.equal(new Set(visit.dares.map(d=>d.id)).size,3);
+        for(const d of visit.dares){
+            for(let i=1;i<d.need;i++)assert.equal(visit.note(d.id).length,0);
+            assert.equal(visit.note(d.id).length,1);
+            assert.equal(visit.note(d.id).length,0);
+        }
+        assert.ok(visit.swept);
+        assert.equal(visit.suspicion(),false);
+        visit.behaved();visit.behaved();visit.behaved();
+        assert.equal(visit.heat,0);
+        visit.suspicion();visit.suspicion();
+        assert.equal(visit.suspicion(),true);
+        assert.equal(visit.fine(90),90);
+        assert.equal(visit.heat,0);
+        visit.insured=true;
+        assert.equal(visit.refund(-20),0);
+        assert.equal(visit.refund(101),50);
+        assert.equal(visit.refund(100),0);
+        visit.debt=400;
+        assert.equal(visit.owed(250),250);
+    });
+    it('takes a raise of any size and keeps rats from betting the cat broke',()=>{
+        for(let n=0;n<200;n++){
+            const g=new Poker(1000,7);
+            while(!g.done){assert.ok(g.price<=350);g.play(g.actions[0]);}
+            assert.equal(g.balance,1000-g.seats[0].paid+g.winnings);
+        }
+        const g=new Poker(1000,10,()=>.5);
+        const price=g.price;
+        g.play('Raise',137);
+        assert.equal(g.log.find(e=>e.i===0).paid,price+137);
+        const all=new Poker(1000,10,()=>.5);
+        all.play('AllIn');
+        assert.equal(all.log.find(e=>e.i===0).paid,1000);
+        assert.ok(all.done && all.log.find(e=>e.i===0).all);
+        const fold=new Poker(1000,10,()=>.5), left=fold.balance;
+        fold.play('Fold');fold.runOut();
+        assert.equal(fold.board.length,5);
+        assert.equal(fold.balance,left);
+        assert.ok(fold.seats.every(s=>s.rank.name));
+    });
+    it('plays the traps fairly and leaves the house a small edge',()=>{
+        for(const spins of [false,true]){
+            let won=0;
+            for(let n=0;n<20000;n++){
+                const g=new Snap();let mine=true,pulls=0;
+                if(spins){assert.equal(g.spin(),true);assert.equal(g.spin(),false);}
+                while(!g.pull()){mine=!mine;assert.ok(++pulls<6);}
+                if(!mine)won++;
+            }
+            assert.ok(Math.abs(won/20000-.5)<.02);
+        }
+        assert.ok(SNAP_PAYS<2);
+        assert.ok(LIMITS.ante<=LIMITS.poker);
+        const g=new Snap(()=>.5);
+        g.pull();g.spin();
+        assert.equal(g.left,6);
+    });
+    it('keeps chips for the next visit and never opens with an empty purse',()=>{
+        assert.deepEqual(openPurse(null),{chips:1000,safe:0,gift:1000});
+        assert.deepEqual(openPurse({chips:12345,safe:7}),{chips:12345,safe:7,gift:0});
+        assert.deepEqual(openPurse({chips:0,safe:400}),{chips:600,safe:400,gift:600});
+        assert.deepEqual(openPurse({chips:0,safe:5000}),{chips:0,safe:5000,gift:0});
+        assert.deepEqual(openPurse({chips:'x',safe:-4}),{chips:1000,safe:0,gift:1000});
+        for(const g of GOODS)assert.ok((g.kind==='hat'?HATS:SPECIAL_COATS).some(x=>x.id===g.id));
+    });
+    it('gives sound blackjack advice',()=>{
+        const hint=(...cards)=>advise(new Blackjack(1000,50,cards));
+        assert.equal(hint('6♥','9♠','8♦','8♥','2♣'),'Split');
+        assert.equal(hint('6♥','9♠','5♦','6♥','2♣'),'Double');
+        assert.equal(hint('T♥','9♠','T♦','6♥','2♣'),'Hit');
+        assert.equal(hint('6♥','9♠','T♦','3♥','2♣'),'Stand');
+    });
+    it('can be walked from the door to every spot',()=>{
+        for(const s of spots){
+            const path=route(DOOR,clearOf({x:s.x,z:s.z}));
+            assert.ok(path.length>1,s.id+' is cut off');
+            const from=clearOf({x:s.x,z:s.z});
+            assert.ok(spots.some(o=>o.id===s.id && Math.hypot(o.x-from.x,o.z-from.z)<o.range),s.id+' is out of reach');
+        }
     });
 });

@@ -13,6 +13,7 @@ import { codeMatchesBind, getBind, onKeybindsChange } from '../core/keybinds.js'
 import { applyEquippedHat } from './catHats.js';
 import { equippedCoatId } from './wardrobe.js';
 import { wearScars } from './catScars.js';
+import { wearFinery } from './catFinery.js';
 
 export const CAT_MODELS = [
     { id: 'original', label: 'Original', url: '/models/cat-original.glb', swatch: '#75695d' },
@@ -23,7 +24,10 @@ export const CAT_MODELS = [
     { id: 'nebula', label: 'Nebula', url: '/models/cat-original.glb', swatch: '#bc63ff', tint: 0xbc63ff },
     { id: 'midnight', label: 'Midnight', url: '/models/cat-original.glb', swatch: '#202336', tint: 0x575c73 },
     { id: 'scarred', label: 'Battle-scarred', url: '/models/cat-original.glb', swatch: '#8d5a4c', scars: true },
-    { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', swatch: '#52fff1', tint: 0x52fff1 }
+    { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', swatch: '#52fff1', tint: 0x52fff1 },
+    { id: 'tuxedo', label: 'Tuxedo', url: '/models/cat-original.glb', swatch: 'linear-gradient(135deg,#17161c 55%,#f4efe6 56%)', finery: true },
+    { id: 'tiger', label: 'Tiger', url: '/models/cat-original.glb', swatch: 'repeating-linear-gradient(115deg,#e8842c 0 6px,#1d120c 6px 9px)', finery: true },
+    { id: 'gold', label: 'Solid Gold', url: '/models/cat-original.glb', swatch: 'linear-gradient(135deg,#fff0a8,#e2a21d 45%,#8f5a0c)', finery: true }
 ];
 
 /** Coat colors shown on the menu; original stays the default until a swatch is picked. */
@@ -168,6 +172,7 @@ export class Player {
                     child.material = Array.isArray(child.material) ? next : next[0];
                 });
                 if (variant.scars) await wearScars(scene);
+                if (variant.finery) wearFinery(scene, id);
                 return scene;
             }).catch((error) => {
                 this.modelCache.delete(id);
