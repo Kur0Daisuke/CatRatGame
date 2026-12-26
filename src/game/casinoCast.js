@@ -46,31 +46,18 @@ function dressSlick({model,bones}) {
     model.parent?.updateMatrixWorld(true); bones.head.attach(hat);
 }
 
-/** Every rat in the house. Each has a home, a mood and, when it has to be, legs. */
-export function createCast(scene) {
-    const rats = new Map();
-    const frustum = new T.Frustum(), view = new T.Matrix4(), ball = new T.Sphere();
-    let time = 0, party = 0;
-    function add(id, cast, x, z, yaw, {y = 0,size = SIZE,mood = 'idle',hide = []} = {}) {
-        const holder = new T.Group();
-        holder.position.set(x,y,z); holder.rotation.y = yaw;
-        scene.add(holder);
-        const rat = {id,cast,size,hide,holder,mood,rest:mood,yaw,home:{x,z,yaw,y},hold:0,turn:null,path:null,speed:0,seed:rats.size*1.7,model:null,
-            /** Where a speech bubble starts. */
-            mouth:into => into.set(holder.position.x,holder.position.y+(rat.rest === 'idle' ? .62 : .95)*size/SIZE,holder.position.z)};
-        rats.set(id,rat);
-        return rat;
-    }
+/** Everybody who works or drinks at the Lucky Whisker. */
+function regulars(add) {
     const face = Math.PI;
     for (const t of tables) {
         const north = seatAt(t,0);
-        add(t.id+'-dealer',{cups:'rogue',blackjack:'announcer',poker:'twinB',don:'champion',snap:'boxer'}[t.id],north.x,north.z,face,{y:.24,mood:'sit',size:t.id === 'don' ? .42 : .36,hide:t.id === 'snap' ? ['boxer_glove'] : []});
+        add(t.id+'-dealer',{cups:'rogue',blackjack:'announcer',poker:'twinB',snap:'boxer'}[t.id],north.x,north.z,face,{y:.24,mood:'sit',size:.36,hide:t.id === 'snap' ? ['boxer_glove'] : []});
         seats[t.id].forEach((a,i) => {
             const p = seatAt(t,a), cast = {cups:['twinA','ninja'],blackjack:['boxer','twinA'],poker:['rookie','tank']}[t.id][i];
             add(t.id+'-'+i,cast,p.x,p.z,Math.atan2(-(t.x-p.x),-(t.z-p.z)),{y:.24,mood:'sit',hide:cast === 'boxer' ? ['boxer_glove'] : []});
         });
     }
-    for (const g of guests) add(g.id,g.cast,g.x,g.z,g.yaw+Math.PI,{mood:g.id === 'dolly' || g.id === 'bouncer' ? 'stand' : 'idle',size:g.id === 'vinnie' || g.id === 'bouncer' ? .4 : SIZE,hide:g.id === 'bouncer' ? ['boxer_glove'] : []});
+    for (const g of guests) add(g.id,g.cast,g.x,g.z,g.yaw+Math.PI,{mood:g.id === 'dolly' || g.id === 'bouncer' || g.id === 'guard' ? 'stand' : 'idle',size:g.id === 'vinnie' || g.id === 'bouncer' || g.id === 'guard' ? .4 : SIZE,hide:g.id === 'bouncer' ? ['boxer_glove'] : [],dress:g.id === 'slick' ? dressSlick : null});
     add('bouncer2','tank',-1.45,6.45,Math.PI*.16,{size:.4,mood:'stand'});
     add('barkeep','twinA',-7.45,BAR.z-.6,-Math.PI/2,{y:.5,mood:'wipe'});
     add('drinker','rookie',BAR.x+.86,BAR.z+1.15,Math.PI/2,{y:.38,mood:'sit'});
@@ -78,15 +65,32 @@ export function createCast(scene) {
     add('drums','ninja',1.75,STAGE.z-.25,face,{y:STAGE.h+.03,mood:'drum'});
     add('bass','rogue',-1.8,STAGE.z-.1,face,{y:STAGE.h+.03,mood:'bass'});
     add('singer','twinB',0,STAGE.z+.25,face,{y:STAGE.h+.03,mood:'sing',size:.38});
-    add('waiter','twinA',-5.3,.1,0);
+    add('waiter','twinA',-5.3,.1,0,{dress:(body,holder) => holder.add(tray())});
     add('thief','ninja',7.4,6.6,0).holder.visible = false;
+}
+
+/** Every rat in a room. Each has a home, a mood and, when it has to be, legs. `crew` puts them there. */
+export function createCast(scene, crew = regulars) {
+    const rats = new Map();
+    const frustum = new T.Frustum(), view = new T.Matrix4(), ball = new T.Sphere();
+    let time = 0, party = 0;
+    function add(id, cast, x, z, yaw, {y = 0,size = SIZE,mood = 'idle',hide = [],dress = null} = {}) {
+        const holder = new T.Group();
+        holder.position.set(x,y,z); holder.rotation.y = yaw;
+        scene.add(holder);
+        const rat = {id,cast,size,hide,dress,holder,mood,rest:mood,first:mood,yaw,home:{x,z,yaw,y},hold:0,turn:null,path:null,speed:0,seed:rats.size*1.7,model:null,
+            /** Where a speech bubble starts. */
+            mouth:into => into.set(holder.position.x,holder.position.y+(rat.rest === 'idle' ? .62 : .95)*size/SIZE,holder.position.z)};
+        rats.set(id,rat);
+        return rat;
+    }
+    crew(add);
 
     const ready = loadArenaRats().then(library => {
         for (const rat of rats.values()) {
             const body = arenaRat(library,rat.cast);
             body.model.traverse(o => { if (o.isMesh && rat.hide.some(h => o.name.includes(h))) o.visible = false; });
-            if (rat.id === 'slick') dressSlick(body);
-            if (rat.id === 'waiter') rat.holder.add(tray());
+            rat.dress?.(body,rat.holder);
             rat.body = body; rat.model = body.model; rat.skins = [];
             body.model.traverse(o => { if (o.isMesh && o.castShadow) rat.skins.push(o); });
             rat.model.scale.setScalar(rat.size);
@@ -124,7 +128,7 @@ export function createCast(scene) {
         stop(id) { rats.get(id).path = null; },
         reset() {
             party = 0;
-            for (const r of rats.values()) { r.hold = 0; r.path = null; r.turn = null; r.holder.position.set(r.home.x,r.home.y,r.home.z); r.holder.rotation.y = r.home.yaw; r.holder.visible = r.id !== 'thief'; }
+            for (const r of rats.values()) { r.hold = 0; r.path = null; r.turn = null; r.holder.position.set(r.home.x,r.home.y,r.home.z); r.holder.rotation.y = r.home.yaw; r.holder.visible = r.id !== 'thief'; r.rest = r.first; }
         },
         /** Rats behind the camera neither move nor cost anything. */
         cull(camera, lit) {

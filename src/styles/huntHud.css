@@ -137,7 +137,6 @@ body.using-pad :is(.settings,.menu-popup,.handbook,.lesson-window) :is(button,in
 }
 body.using-pad :is(.wood-toggle,.wood-slider):focus-within,
 body.using-pad .settings-tab:focus,
-body.using-pad .cat-option:focus{color:#ffeab7;background-color:#ffcb6229}
 body.using-pad .pad-setup button:not(:focus){background:linear-gradient(#43382f,#221b17);color:#f4e4c9}
 body.using-pad .menu-nav .menu-item.is-active{color:#fff4cf;background:linear-gradient(90deg,#e9bc594d,transparent)}
 body.using-pad .menu-nav .menu-item.is-active::after{content:"";position:absolute;left:-8px;top:17%;height:66%;width:3px;background:#ffdc8b}

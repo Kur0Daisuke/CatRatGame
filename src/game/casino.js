@@ -11,19 +11,22 @@ import {createCasinoFilm} from './casinoFilm.js';
 import {applyEquippedHat} from './catHats.js';
 import {isCoatUnlocked,isHatUnlocked,setEquippedCoat,setEquippedHat,unlockCoat,unlockHat} from './wardrobe.js';
 import {createGames} from './casinoGames.js';
-import {BUY_IN,DARE_PRIZE,DEBT,FINE,GOODS,LIMITS,LOAN,DON_CHIPS,openPurse,Visit} from './casinoRules.js';
-import {chairOf,DOOR,guests,nearestSpot,pushOut,ROOM,spots,STAGE} from './casinoLayout.js';
+import {createDonLair} from './donLair.js';
+import {DON_INVITE,DON_MIN} from './donRules.js';
+import {BUY_IN,DARE_PRIZE,DEBT,FINE,GOODS,LIMITS,LOAN,openPurse,Visit} from './casinoRules.js';
+import {chairOf,DOOR,GATE,guests,nearestSpot,pushOut,ROOM,spots,STAGE} from './casinoLayout.js';
 
 const {clamp,damp,lerp,smoothstep} = T.MathUtils;
 const BEST = 'lucky-whisker-best', PURSE = 'lucky-whisker-purse', LOOT = [30,70];
 
 /** An evening at the Lucky Whisker: walking about, talking to the rats, and everything between two hands of cards. */
-export function createCasino({player,camera,look,hooks,useLabel}) {
+export function createCasino({player,camera,look,hooks,useLabel,load}) {
     const room = createCasinoRoom(), {scene} = room, cast = createCast(scene), props = createTableProps(room);
     const pos = player.container.position, eye = new T.Vector3(), aim = new T.Vector3(), focus = new T.Vector3(), spot = new T.Vector3(), chest = new T.Vector3();
     let active = false, time = 0, last = 0, film = '', near = null, view = null, fresh = true;
     let visit = new Visit(), cash = 0, zen = false, best = BUY_IN, wins = 0, paw = 0, meals = 0, wanted = false, lessons = new Set();
     let safe = 0, gift = 0, entered = 0, seen = false, wager = 50, jolt = 0;
+    let lair = null, escort = null, met = '';
     let thief = null, prowl = 60, chatter = 6, slap = null, after = null;
 
     const catMouth = into => into.set(pos.x,pos.y+.62,pos.z);
@@ -34,6 +37,7 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
         ui.bubbles.say(who,t(count > 1 ? base+'.'+(Math.random()*count|0) : base),rat ? rat.mouth : catMouth,seconds);
         if (rat) gameSfx.playRatSqueak();
     }
+    const band = hooks.band;
     const ui = casinoPanel({hooks,use,onPick:(x,y,press) => games.pick(x,y,press)});
     const house = {props,cast,ui,room,camera,say,
         get cash() { return cash; }, set cash(n) { cash = n; paint(); },
@@ -68,20 +72,16 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
         /** Called after every round that ends, won or lost. */
         played(won) { meals++; if (won) wins++; visit.behaved(); if (!zen && cash > best) localStorage.setItem(BEST,String(best = cash)); paint(); },
         trouble() { if (wanted) fine(); else if (cash < 1) broke(); },
-        donReady:() => visit.swept || cash >= DON_CHIPS,
-        donDone(won) {
-            const {titles} = noteCasino({table:-1,cash,won:false,don:won});
-            house.played(won); games.leave();
-            if (cash < 1) return broke();
-            talk('don',{title:t(won ? 'lw.don.won' : 'lw.don.lost'),from:t(won ? 'lw.don.wonLine' : 'lw.don.lostLine'),lines:titles.length ? ['★ '+titles.join('  ·  ')] : [],actions:[{label:t('lw.onward'),run:house.stand}],cancel:house.stand,stay:true});
-        },
         shake(n) { jolt = n; },
         paw(loud) { paw = loud ? .5 : .34; }
     };
     const mischief = house.mischief = createMischief({props,cast,ui,room,say});
     const games = createGames(house);
     props.onSound = kind => { if (kind === 'chip') gameSfx.casinoClick(); else gameSfx.casinoCard(); };
-    const films = createCasinoFilm({cast,room});
+    const films = createCasinoFilm({cast,room,escort:{
+        walk(u) { const z = -2.9-2.9*u; pos.set(GATE.x,Math.abs(Math.sin(u*26))*.02,z); player.container.rotation.set(0,Math.PI,0); for (const [id,s] of [['bouncer',-1],['guard',1]]) { const r = cast.get(id); r.holder.position.set(GATE.x+s*.78,0,z+.25); r.holder.rotation.y = 0; r.turn = null; r.home.yaw = 0; } },
+        gate(u) { const k = smoothstep(u,.12,.7); room.gate.forEach((leaf,i) => { leaf.rotation.y = (i ? -1 : 1)*k*1.5; }); pos.z = -5.8-.9*u; }
+    }});
     const paint = () => { ui.status(cash,visit,safe); if (!zen && active) keep(); };
     /** Chips wait for the next visit. Zen chips are marks and go back to the yard instead. */
     function keep() { try { localStorage.setItem(PURSE,JSON.stringify({chips:cash-visit.owed(cash),safe})); } catch { /* private mode */ } }
@@ -91,7 +91,7 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
     function start(isZen) {
         active = true; zen = isZen;
         visit = new Visit(); lessons = new Set(); wager = 50;
-        ({chips:cash,safe,gift} = isZen ? {chips:BUY_IN,safe:0,gift:0} : openPurse(saved())); entered = cash+safe; wins = meals = 0; wanted = false; thief = null; slap = null; after = null; prowl = 55; chatter = 6;
+        ({chips:cash,safe,gift} = isZen ? {chips:BUY_IN,safe:0,gift:0} : openPurse(saved())); entered = cash+safe; wins = meals = 0; wanted = false; thief = null; slap = null; after = null; escort = null; met = ''; prowl = 55; chatter = 6;
         best = Math.max(BUY_IN,Number(localStorage.getItem(BEST)) || 0);
         cast.reset(); games.reset(); mischief.reset(); props.clear(); ui.reset(); ui.sign('');
         scene.add(player.container); player.container.visible = true;
@@ -108,14 +108,15 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
     function opening() { if (seen) return arrive(); seen = true; roll('intro'); }
     function stop() {
         if (!active) return;
-        active = false; film = ''; films.stop(); games.abort(); props.clear(); ui.reset(); ui.hud.hidden = true; ui.prompt('');
+        band.clear();
+        active = false; film = ''; films.stop(); lair?.stop(); closeGate(); games.abort(); props.clear(); ui.reset(); ui.hud.hidden = true; ui.prompt('');
         document.body.classList.remove('in-casino');
     }
     const keys = () => ui.keys([]);
     function roll(name) { film = name; films.start(name,endFilm); view = null; ui.bubbles.clear(); ui.sign(''); ui.line(''); ui.untag(); }
     function endFilm(was) {
         film = ''; fresh = true; pos.y = 0;
-        if (was === 'security') cashier(); else arrive();
+        if (was === 'security') cashier(); else if (was === 'escort') void enterLair(); else arrive();
     }
     function arrive() {
         ui.sign(t('casino.title')); ui.line(t(gift === BUY_IN || !saved() ? 'lw.welcome' : gift ? 'lw.gift' : 'lw.back2',{n:money(cash)}));
@@ -150,10 +151,53 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
             actions:[{label:t('lw.safe.put'),off:cash < 1,run:() => shift(Math.min(n,cash))},{label:t('lw.safe.out'),kind:'is-plain',off:safe < 1,run:() => shift(-Math.min(n,safe))}],quit:{label:t('lw.back'),run:cashier}});
     }
 
+    // --- the Don ------------------------------------------------------------------------
+    /** Only for cats with a name, or with money, and only once an evening. */
+    const donReady = () => !met && cash >= DON_MIN && (visit.swept || cash >= DON_INVITE);
+    const walkers = ['bouncer','guard'];
+    /** Two of his rats come and fetch the cat. After a no they go back, and either of them will still open the door. */
+    function tickEscort(dt) {
+        if (!escort) {
+            if (!donReady() || thief || after || cast.get('bouncer').path) return;
+            escort = {state:'coming',time:0,again:0}; gameSfx.heistSound('door'); ui.toast(t('dn.coming'),4); return;
+        }
+        if (escort.state !== 'coming') return;
+        escort.time += dt;
+        if (!donReady()) return sendHome();
+        if ((escort.again -= dt) <= 0) { escort.again = .45; walkers.forEach((id,i) => cast.run(id,{x:pos.x+(i ? .7 : -.7),z:pos.z+.2},2.7)); }
+        const gap = Math.min(...walkers.map(id => { const p = cast.get(id).holder.position; return Math.hypot(p.x-pos.x,p.z-pos.z); }));
+        if (gap < 1.15 || escort.time > 14) { walkers.forEach(id => { cast.stop(id); cast.look(id,pos.x,pos.z); }); escort.state = 'asked'; summons(true); }
+    }
+    function sendHome() { for (const id of walkers) { const r = cast.get(id), [x,z,yaw] = r.post; r.home.yaw = yaw; r.turn = null; cast.run(id,{x,z},2.2); } if (escort) escort.state = 'later'; }
+    for (const id of walkers) { const {home} = cast.get(id); cast.get(id).post = [home.x,home.z,home.yaw]; }
+    function closeGate() { room.gate.forEach(leaf => { leaf.rotation.y = 0; }); room.hush(false); }
+    /** `came`: they walked up to the cat. Otherwise the cat walked up to one of them. */
+    function summons(came, id = 'bouncer') {
+        const later = () => { house.stand(); if (came) sendHome(); ui.toast(t('dn.waits'),4.5); }, p = cast.get(id).holder.position;
+        talk(id,{title:t('dn.summons'),from:t('dn.escort'),lines:[t('dn.escortText')],at:{x:p.x,z:p.z},actions:[{label:t('dn.go.yes'),run() { house.stand(); escort = {state:'gone'}; roll('escort'); }}],quit:{label:t('dn.go.no'),run:later}});
+    }
+    async function enterLair() {
+        const visitNow = visit;
+        met = 'inside'; await load('don');
+        if (!active || visit !== visitNow) return;
+        closeGate(); theLair().start();
+    }
+    const theLair = () => lair ??= createDonLair({player,camera,ui,house,leave:leaveLair});
+    /** Back at the red door. `how`: won, lost, walked, or empty when the cat never sat down. */
+    function leaveLair(how, stake) {
+        met = how; sendHome(); for (const id of walkers) { const r = cast.get(id), [x,z,yaw] = r.post; cast.stop(id); r.holder.position.set(x,0,z); r.holder.rotation.y = yaw; }
+        scene.add(player.container); pos.set(GATE.x,0,-5.3); player.headingYaw = 0; player.container.rotation.set(0,0,0); look.yaw = Math.PI; view = null; fresh = true; ui.sign(''); ui.line(''); paint();
+        if (!how) { escort = {state:'later'}; return house.stand(); }
+        const won = how === 'won', {titles} = noteCasino({table:-1,cash,won:false,don:won}), prize = won && unlockHat('don',{silent:true});
+        house.played(won); if (won) { room.cheer(6); cast.party(5); gameSfx.tutorialSound('success'); }
+        if (cash < 1) return broke();
+        talk('guard',{title:t('dn.end.'+how),from:t('dn.end.'+how+'Line'),lines:[...(won ? [t('dn.end.prize',{n:money(stake)})] : []),...(prize ? ['★ '+t('hat.don')] : []),...(titles.length ? ['★ '+titles.join('  ·  ')] : [])],actions:[{label:t('lw.onward'),run:house.stand}]});
+    }
+
     // --- talking --------------------------------------------------------------------
     /** A wooden card beside the rat it belongs to. */
-    function talk(id, {title = t('lw.rat.'+id),from,lines = [],actions = [],cancel = house.stand,quit = null,stay = false,amount = null,wide = false}) {
-        if (!stay || !view) { const g = guests.find(g => g.id === id) ?? spots.find(s => s.id === id) ?? {x:5.5,z:-5.9}; house.view('talk',g); }
+    function talk(id, {title = t('lw.rat.'+id),from,lines = [],actions = [],cancel = house.stand,quit = null,stay = false,amount = null,wide = false,at = null}) {
+        if (!stay || !view) { const g = at ?? guests.find(g => g.id === id) ?? spots.find(s => s.id === id) ?? {x:5.5,z:-5.9}; house.view('talk',g); }
         if (cast.get(id)) cast.look(id,pos.x,pos.z);
         ui.card({title,from,lines,actions,cancel,quit,amount,wide});
     }
@@ -196,7 +240,8 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
                 done('dolly',t(won ? 'lw.flip.won' : 'lw.flip.lost'),won ? 'nervous' : 'cheer'); ui.toast((won ? '+' : '−')+money(wager)); if (cash < 1) after = {left:1.4,run:broke};
             }})),swipe('dolly')],quit:{label:t('lw.later'),run:house.stand}}),
         moe:() => talk('moe',{from:t('lw.moe.line'),lines:[t('lw.moe.rules')],amount:stakeBox(),actions:[{label:t('lw.moe.play'),detail:() => '◉ '+money(wager)+' → '+money(wager*2),off:cash < 1,run:startSlap},swipe('moe')],quit:{label:t('lw.later'),run:house.stand}}),
-        bouncer:() => talk('bouncer',{from:t(visit.heat ? 'lw.bouncer.heat' : 'lw.bouncer.line'),actions:[{label:t('lw.bouncer.bribe'),...pay(80,() => { visit.heat = 0; done('bouncer',t('lw.bouncer.thanks'),'proud'); }),...(visit.heat && cash >= 80 ? {} : {off:true})}],quit:{label:t('lw.later'),run:house.stand}}),
+        guard:() => donReady() ? summons(false,'guard') : talk('guard',{from:t(met ? 'dn.guard.after' : 'dn.guard.closed'),lines:met ? [] : [t('dn.guard.how',{n:money(DON_INVITE)})],actions:[],quit:{label:t('lw.later'),run:house.stand}}),
+        bouncer:() => donReady() && escort ? summons(false) : talk('bouncer',{from:t(visit.heat ? 'lw.bouncer.heat' : 'lw.bouncer.line'),actions:[{label:t('lw.bouncer.bribe'),...pay(80,() => { visit.heat = 0; done('bouncer',t('lw.bouncer.thanks'),'proud'); }),...(visit.heat && cash >= 80 ? {} : {off:true})}],quit:{label:t('lw.later'),run:house.stand}}),
         bar:() => { house.view('talk',{x:-7.45,z:-3.7,high:1.5}); ui.card({title:t('lw.bar.title'),from:t('lw.bar.line'),actions:[
             {label:t('lw.bar.milk'),detail:t('lw.bar.milkDoes')+' · ◉ 40',off:cash < 40,run() { cash -= 40; visit.slow = 3; drink('milk'); }},
             {label:t('lw.bar.fizz'),detail:t('lw.bar.fizzDoes')+' · ◉ 60',off:cash < 60,run() { cash -= 60; visit.sober = 3; drink('fizz'); }},
@@ -204,8 +249,32 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
     };
     function drink(what) { paint(); house.stand(); cast.act('barkeep','cheer',1.4); ui.bubbles.say('barkeep',t('lw.bar.'+what+'Say'),cast.get('barkeep').mouth,3); gameSfx.tutorialSound('success'); }
     function tipBand() {
-        if (cash < 25) return;
-        cash -= 25; visit.heat = Math.max(0,visit.heat-1); room.cheer(5); cast.party(3.5); say('singer','lw.say.band',3,1); gameSfx.tutorialSound('success'); house.dare('band');
+        if (!band.current) return;
+        if (band.queued) return ui.toast(t('lw.band.next')+' · '+band.queued.title);
+        if (cash < 25) return ui.toast(t('lw.band.short'));
+        house.view('talk',{x:STAGE.x,z:STAGE.z+.25,high:1});
+        songPicker();
+    }
+    function songPicker() {
+        ui.card({
+            tone:'lw-requests', wide:true, kicker:t('lw.band.live'), title:t('lw.band.choose'),
+            lines:[t('lw.band.cost')],
+            actions:band.songs.map(song=>({
+                id:'track-'+song.index, label:song.title, off:song===band.current,
+                detail:song===band.current?'♫  '+t('lw.band.now'):'◉ 25',
+                run(){
+                    if(cash<25 || !band.request(song))return;
+                    cash-=25;
+                    visit.heat=Math.max(0,visit.heat-1);
+                    house.stand();
+                    room.cheer(5); cast.party(3.5);
+                    say('singer','lw.say.band',3,1);
+                    gameSfx.tutorialSound('success');
+                    house.dare('band');
+                }
+            })),
+            quit:{label:t('lw.later'),run:house.stand}
+        });
     }
 
     // --- red paws --------------------------------------------------------------------
@@ -267,6 +336,7 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
     // --- on foot ----------------------------------------------------------------------------
     function use() {
         if (!active || ui.visible) return;
+        if (lair?.active) return lair.use();
         if (film) return films.skip();
         const s = near;
         if (!s || !player.isDeployed) return;
@@ -285,7 +355,7 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
             const close = [...cast.rats.values()].filter(r => r.holder.visible && r.id !== 'thief' && Math.hypot(r.holder.position.x-pos.x,r.holder.position.z-pos.z) < 3.4);
             if (close.length) say(close[Math.random()*close.length|0].id,'lw.idle',24,1,2.8);
         }
-        tickThief(dt);
+        tickThief(dt); tickEscort(dt);
     }
     function place() {
         if (view) {
@@ -308,6 +378,8 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
         }
     }
     function frame(dt, renderer) {
+        if (lair?.active) { ui.updateSong(null,null); return lair.frame(dt,renderer); }
+        if (ui.updateSong(band.current,band.queued) && ui.choosingSong) songPicker();
         const now = performance.now(), busy = ui.visible;
         // Menus stop the yard's clock, but not the evening.
         const delta = dt || (busy ? Math.min(.05,(now-last)/1000) : 0);
@@ -333,10 +405,13 @@ export function createCasino({player,camera,look,hooks,useLabel}) {
         if (jolt) { camera.position.x += jolt*.09*Math.sin(time*71); camera.position.y += jolt*.07*Math.sin(time*57); }
         camera.lookAt(focus); camera.updateMatrixWorld();
         cast.cull(camera,room.lit);
-        if (!busy) ui.prompt(film ? '' : near ? useLabel()+'  '+t('lw.use.'+(near.kind === 'guest' ? 'talk' : near.kind === 'table' || near.kind === 'slot' ? 'game' : near.kind),{name:t(near.kind === 'guest' ? 'lw.rat.'+near.id : 'lw.game.'+near.id)}) : '');
+        if (!busy && !film && near?.kind==='band' && band.queued) ui.prompt('');
+        else if (!busy) ui.prompt(film ? '' : near ? useLabel()+'  '+t('lw.use.'+(near.kind === 'guest' ? 'talk' : near.kind === 'table' || near.kind === 'slot' ? 'game' : near.kind),{name:t(near.kind === 'guest' ? 'lw.rat.'+near.id : 'lw.game.'+near.id)}) : '');
         ui.frame(delta,camera,spot);
         renderer.render(scene,camera);
     }
-    return {start,stop,frame,use,house,games,cast,scene,ready:cast.ready,
-        get balance() { return cash-visit.owed(cash); },get active() { return active; },get near() { return !!film || !!near; }};
+    return {start,stop,frame,use,house,games,cast,scene,ready:cast.ready,get lair() { return theLair(); },
+        /** Which music fits. */
+        get mood() { return lair?.active ? 'don' : 'casino'; },
+        get balance() { return cash-visit.owed(cash); },get active() { return active; },get near() { return !!film || !!near || !!lair?.filming; }};
 }

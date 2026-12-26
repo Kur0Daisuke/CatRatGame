@@ -828,6 +828,9 @@ export function createGameSfx() {
             playUrlVaried(pickRandom(SQUEAK_URLS), 0.12, 0.24, 0.92, 1.14, RAT_VOICE, worldPos);
         },
 
+        /** The same rats, one very large. */
+        donVoice() { playUrlVaried(pickRandom(SQUEAK_URLS), 0.3, 0.4, 0.44, 0.54); },
+
         playDogSpeak(worldPos) {
             playUrlVaried(pickRandom(DOG_SPEAK_URLS), 0.28, 0.55, 0.86, 1.14, DOG_NEAR, worldPos);
         },

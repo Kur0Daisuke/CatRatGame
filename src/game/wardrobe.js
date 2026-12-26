@@ -20,18 +20,21 @@ export const SPECIAL_COATS = [
     { id: 'tuxedo', label: 'Tuxedo', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'tiger', label: 'Tiger', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'gold', label: 'Solid Gold', how: 'Buy it from Slick at the Lucky Whisker.' },
+    { id: 'camo', label: 'Camouflage', how: 'Clear the officers’ lounge in Ratshot and beat the Sardine Tank.' },
     { id: 'comet', label: 'Comet', how: 'Defeat the Harvester with Nebula unlocked.' }
 ];
 
 export const HATS = [
     { id: 'propeller', label: 'Propeller cap', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'fedora', label: 'Mob fedora', how: 'Buy it from Slick at the Lucky Whisker.' },
+    { id: 'don', label: 'The Don’s hat', how: 'Beat the Don in his own room.' },
     { id: 'crown', label: 'Cheese crown', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'visor', label: 'Dealer’s visor', how: 'Win ten blackjack rounds.' },
     { id: 'aces', label: 'Ace of hearts', how: 'Win a poker showdown.' },
     { id: 'thief', label: 'Thief hat', how: 'Escape with the golden cheese.' },
     { id: 'headband', label: 'Boxer headband', how: 'Win the Fight Club tournament.' },
     { id: 'belt', label: 'Champion belt', how: 'Defeat the Fight Club Champion.' },
+    { id: 'helmet', label: 'Military helmet', how: 'Beat the Sardine Tank in Ratshot.' },
     { id: 'graduate', label: 'Graduation cap', how: 'Complete the Hunter’s Handbook.' },
     { id: 'tophat', label: 'Top hat', how: 'Spin the menu cat until it dances.' },
     { id: 'fisher', label: 'Fisherman hat', how: 'Find the quiet door and open Zen.' },

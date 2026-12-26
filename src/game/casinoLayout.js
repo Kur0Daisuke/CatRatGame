@@ -8,7 +8,6 @@ export const tables = [
     {id:'cups',x:-3.5,z:2.1,rx:1.5,rz:1},
     {id:'blackjack',x:3.4,z:2.1,rx:1.5,rz:1},
     {id:'poker',x:0,z:-1.9,rx:1.6,rz:1.05},
-    {id:'don',x:5.5,z:-4.7,rx:1.35,rz:.9},
     {id:'snap',x:-4.45,z:-5.6,rx:.92,rz:.8}
 ];
 export const SLOTS = [.4,1.75,3.1,4.45].map(z => ({id:'slot',x:7.75,z}));
@@ -16,6 +15,8 @@ export const STAGE = {x:0,z:-6.5,w:6.2,d:1.8,h:.32};
 export const BAR = {x:-6.5,z:-3.1,w:.62,d:4.4,h:.86};
 export const CAGE = {x:-5.4,z:6.75,w:2.5,d:1.1};
 export const DOOR = {x:0,z:7.25};
+/** The red door to the Don's own room. */
+export const GATE = {x:5.8,z:-7.4};
 
 /** Rats who are here for a chat. `yaw` is where they look. */
 export const guests = [
@@ -24,10 +25,11 @@ export const guests = [
     {id:'dolly',cast:'twinB',x:6.35,z:-1.5,yaw:-1.9},
     {id:'moe',cast:'ninja',x:1.6,z:-4.65,yaw:.3},
     {id:'slick',cast:'rogue',x:7.15,z:6.45,yaw:2.4+Math.PI/2},
-    {id:'bouncer',cast:'boxer',x:1.45,z:6.45,yaw:Math.PI-.5}
+    {id:'bouncer',cast:'boxer',x:1.45,z:6.45,yaw:Math.PI-.5},
+    {id:'guard',cast:'tank',x:7,z:-6.3,yaw:.45}
 ];
 /** Stools around a table, as angles from the north seat. */
-export const seats = {cups:[-1.25,1.25],blackjack:[-1.2,1.2],poker:[-1.12,1.12],don:[],snap:[]};
+export const seats = {cups:[-1.25,1.25],blackjack:[-1.2,1.2],poker:[-1.12,1.12],snap:[]};
 export const seatAt = (table,angle,out = .42) => ({x:table.x+Math.sin(angle)*(table.rx+out),z:table.z-Math.cos(angle)*(table.rz+out)});
 export const chairOf = table => ({x:table.x,z:table.z+table.rz+.5});
 
@@ -42,7 +44,7 @@ export const solids = [
     ...guests.map(({x,z}) => ({x,z,rx:.3,rz:.3})),
     {x:7.75,z:5.55,hx:.4,hz:.3},
     {x:-1.45,z:6.45,rx:.3,rz:.3},
-    {x:3.55,z:-4.27,hx:.06,hz:.95}
+    {x:4.55,z:-6.1,hx:.06,hz:.75}
 ];
 
 /** Keeps a round body out of the furniture and inside the walls. */

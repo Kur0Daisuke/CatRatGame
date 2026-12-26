@@ -268,7 +268,7 @@ export function slotReturn(hot=false){
 
 // --- the visit -------------------------------------------------------------
 export const DARES={cups:3,hard:1,swat:1,exact:1,double:1,showdown:1,hiss:1,triple:1,paw:1,band:1,beatRat:2};
-export const DARE_PRIZE=150,DON_STAKE=1000,DON_CHIPS=3000,HOUSE_GIFT=1000,SNAP_STAKE=100,SNAP_PAYS=1.9,LOAN=300,DEBT=400,FINE=150;
+export const DARE_PRIZE=150,HOUSE_GIFT=1000,SNAP_STAKE=100,SNAP_PAYS=1.9,LOAN=300,DEBT=400,FINE=150;
 /** Security, favours, debts and dares of one evening. No scene, so it can be tested. */
 export class Visit {
     constructor(random=Math.random){
@@ -326,7 +326,7 @@ export const openPurse=saved=>{
     return {chips:chips+gift,safe,gift};
 };
 /** The most one round can cost, so that a full purse cannot simply be doubled. For poker it counts for the whole hand. */
-export const LIMITS={cups:200,blackjack:500,poker:1000,ante:100,slot:100,side:100,don:5000};
+export const LIMITS={cups:200,blackjack:500,poker:1000,ante:100,slot:100,side:100,don:10000};
 /** Six traps, one with a live spring. The cat goes first and may have the table spun again once. */
 export class Snap{
     constructor(random=Math.random){this.random=random;this.spun=false;this.load();}

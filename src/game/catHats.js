@@ -16,7 +16,7 @@ const HAT_URL = {
 };
 
 /** Brim width relative to the cat's body. Wide brims are meant to stick out. */
-const BRIM_FIT = { propeller: .74, fedora: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
+const BRIM_FIT = { propeller: .74, fedora: 1.08, don: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, helmet: .92, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
 
 const templates = new Map();
 
@@ -123,7 +123,7 @@ function boundsInModel(model, mesh) {
  * Moves the hat so the brim sits on `localAnchor` in the body mesh's space.
  * Measured on an unrotated holder so the cat's current pose cannot shift the brim.
  */
-function seatBrim(mesh, hat, localAnchor) {
+function seatBrim(mesh, hat, localAnchor, brimHeight) {
     const holder = new THREE.Group();
     holder.add(hat);
     holder.updateWorldMatrix(true, true);
@@ -133,6 +133,7 @@ function seatBrim(mesh, hat, localAnchor) {
         box.min.y,
         (box.min.z + box.max.z) * 0.5
     );
+    if (brimHeight !== undefined) brim.set(0, brimHeight, 0).multiply(hat.scale).applyQuaternion(hat.quaternion);
     hat.position.copy(localAnchor).sub(brim);
     mesh.add(hat);
 }
@@ -201,7 +202,7 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
         }
         hat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up.transformDirection(toMesh));
         anchor.applyMatrix4(toMesh);
-        seatBrim(mesh, hat, anchor);
+        seatBrim(mesh, hat, anchor, template.userData.brim);
         return true;
     }).catch((error) => {
         console.error('Could not load hat', error);

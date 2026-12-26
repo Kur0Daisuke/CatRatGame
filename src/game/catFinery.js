@@ -14,6 +14,14 @@ const PATTERN = {
         vec3 coat=mix(vec3(.83,.29,.045)*(.55+fur*1.5),vec3(.85,.78,.66)*(.7+fur*.8),belly);
         diffuseColor.rgb=mix(coat,vec3(.022,.014,.011),stripes*(1.-belly*.7));
         diffuseColor.rgb=mix(diffuseColor.rgb,skin*vec3(3.4,1.65,.62),face);`,
+    camo:`vec3 q=vCoat*vec3(7.,8.,13.);
+        float blot=sin(q.x+sin(q.z*.9)*1.6)+sin(q.y*1.1+q.z*.8+1.7)+sin(q.z*1.3-q.x*.7)+wob*.22;
+        float spots=sin(q.x*1.3-q.y*.8+4.)+sin(q.z*1.1+q.y*1.2)+sin(q.x*.6+q.z*.7+2.)+wob*.22;
+        vec3 cloth=vec3(.235,.225,.085);
+        cloth=mix(cloth,vec3(.065,.095,.03),smoothstep(.42,.5,blot));
+        cloth=mix(cloth,vec3(.38,.27,.125),smoothstep(.78,.86,spots));
+        cloth=mix(cloth,vec3(.022,.024,.014),smoothstep(1.3,1.38,blot-spots));
+        diffuseColor.rgb=mix(cloth*(.62+fur*1.1),skin*vec3(1.7,1.5,1.),face);`,
     gold:`diffuseColor.rgb=vec3(1.,.63,.16)*(.72+fur*.9);`
 };
 

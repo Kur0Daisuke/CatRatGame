@@ -16,21 +16,22 @@ import { wearScars } from './catScars.js';
 import { wearFinery } from './catFinery.js';
 
 export const CAT_MODELS = [
-    { id: 'original', label: 'Original', url: '/models/cat-original.glb', swatch: '#75695d' },
-    { id: 'orange', label: 'Orange', url: '/models/cat-orange.glb', swatch: '#df9755' },
-    { id: 'white', label: 'White', url: '/models/cat-white.glb', swatch: '#e8e6df' },
-    { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb', swatch: '#6f8eaa' },
-    { id: 'green', label: 'Alien Green', url: '/models/cat-original.glb', swatch: '#3caf62', tint: 0x3dcc6a },
-    { id: 'nebula', label: 'Nebula', url: '/models/cat-original.glb', swatch: '#bc63ff', tint: 0xbc63ff },
-    { id: 'midnight', label: 'Midnight', url: '/models/cat-original.glb', swatch: '#202336', tint: 0x575c73 },
-    { id: 'scarred', label: 'Battle-scarred', url: '/models/cat-original.glb', swatch: '#8d5a4c', scars: true },
-    { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', swatch: '#52fff1', tint: 0x52fff1 },
-    { id: 'tuxedo', label: 'Tuxedo', url: '/models/cat-original.glb', swatch: 'linear-gradient(135deg,#17161c 55%,#f4efe6 56%)', finery: true },
-    { id: 'tiger', label: 'Tiger', url: '/models/cat-original.glb', swatch: 'repeating-linear-gradient(115deg,#e8842c 0 6px,#1d120c 6px 9px)', finery: true },
-    { id: 'gold', label: 'Solid Gold', url: '/models/cat-original.glb', swatch: 'linear-gradient(135deg,#fff0a8,#e2a21d 45%,#8f5a0c)', finery: true }
+    { id: 'original', label: 'Original', url: '/models/cat-original.glb' },
+    { id: 'orange', label: 'Orange', url: '/models/cat-orange.glb' },
+    { id: 'white', label: 'White', url: '/models/cat-white.glb' },
+    { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb' },
+    { id: 'green', label: 'Alien Green', url: '/models/cat-original.glb', tint: 0x3dcc6a },
+    { id: 'nebula', label: 'Nebula', url: '/models/cat-original.glb', tint: 0xbc63ff },
+    { id: 'midnight', label: 'Midnight', url: '/models/cat-original.glb', tint: 0x575c73 },
+    { id: 'scarred', label: 'Battle-scarred', url: '/models/cat-original.glb', scars: true },
+    { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', tint: 0x52fff1 },
+    { id: 'tuxedo', label: 'Tuxedo', url: '/models/cat-original.glb', finery: true },
+    { id: 'tiger', label: 'Tiger', url: '/models/cat-original.glb', finery: true },
+    { id: 'camo', label: 'Camouflage', url: '/models/cat-original.glb', finery: true },
+    { id: 'gold', label: 'Solid Gold', url: '/models/cat-original.glb', finery: true }
 ];
 
-/** Coat colors shown on the menu; original stays the default until a swatch is picked. */
+/** Coats to earn; original is the cat's own. */
 export const CAT_SWATCHES = CAT_MODELS.filter((cat) => cat.id !== 'original');
 
 export function getCatLabel(id) {

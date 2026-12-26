@@ -63,8 +63,8 @@ const crownAt = (rx, rz, height, taper, round) => (u, v) => {
 };
 
 /** Snap-brim felt hat: a teardrop crease, two pinches, a grosgrain band with a bow. */
-function fedora() {
-    const {hat,put} = sew(), wool = cloth(0x2c2a31,tile(felt(),3,2),1.6,.7), base = crownAt(.3,.355,.4,.84,1);
+function fedora(color = 0x2c2a31, band = 0x8f1329, edge = 0x1b1a20) {
+    const {hat,put} = sew(), wool = cloth(color,tile(felt(),3,2),1.6,.7), base = crownAt(.3,.355,.4,.84,1);
     put(sheet(72,44,(u,v) => {
         let [x,y,z] = base(u,v); const a = u*TAU;
         y += .035*ease(z,-.1,.3)*ease(y,.2,.4);
@@ -75,8 +75,8 @@ function fedora() {
     const drop = (a,t) => { const front = Math.sin(a), side = Math.abs(Math.cos(a)); return .012+t*t*(front > 0 ? -.075*front**2+.055*side : .085*-front+.055*side); };
     const brim = (u,v) => { const a = u*TAU, t = v, r = .285+.31*t; return [Math.cos(a)*r*.97,drop(a,t),Math.sin(a)*(r+.055)]; };
     put(sheet(80,10,brim),wool); put(sheet(80,10,(u,v) => { const p = brim(u,v); p[1] -= .014; return p; }),wool);
-    put(tubeAlong(u => { const p = brim(u,1); p[1] -= .007; return p; },.0105),cloth(0x1b1a20,tile(ribs(),40,1),.8,.2));
-    const ribbon = cloth(0x8f1329,tile(ribs(),26,1),1.2,.8,{roughness:.55});
+    put(tubeAlong(u => { const p = brim(u,1); p[1] -= .007; return p; },.0105),cloth(edge,tile(ribs(),40,1),.8,.2));
+    const ribbon = cloth(band,tile(ribs(),26,1),1.2,.8,{roughness:.55});
     put(sheet(72,3,(u,v) => { const a = u*TAU, k = 1.02-.028*v; return [Math.cos(a)*.3*k,.02+.082*v,Math.sin(a)*.355*k]; }),ribbon);
     // Flat bow on the left side
     for (const s of [-1,1]) put(sheet(10,8,(u,v) => [.313+.014*Math.sin(u*Math.PI)-.03*(Math.abs(u-.5)*2)**2*0,.025+.074*v+.004*Math.sin(u*9),.0+s*(.012+.085*u)],false),ribbon);
@@ -187,4 +187,28 @@ function graduate() {
     return hat;
 }
 
-export const hatModels = {fedora,propeller,crown,visor,aces,graduate};
+/** A kitchen colander with a chin strap: standard issue for cats who took it from a tank. */
+function helmet() {
+    const {hat,put} = sew(), enamel = new T.MeshPhysicalMaterial({color:0x54663a,roughness:.42,clearcoat:.6,clearcoatRoughness:.25,envMap:ringLight(),envMapIntensity:.8,side:T.DoubleSide,alphaTest:.5,
+        alphaMap:drawn('colander',1024,256,(ctx,w,h) => { ctx.fillStyle = '#fff'; ctx.fillRect(0,0,w,h); ctx.fillStyle = '#000'; for (let y=0;y<6;y++) for (let x=0;x<36;x++) { ctx.beginPath(); ctx.arc((x+.5*(y%2)+.25)*w/36,64+y*25,5.4,0,TAU); ctx.fill(); } },false)});
+    put(sheet(96,24,(u,v) => { const a = u*TAU, q = v*Math.PI/2; return [Math.cos(a)*.375*Math.cos(q)**.82,.03+.31*Math.sin(q),Math.sin(a)*.4*Math.cos(q)**.82]; }),enamel);
+    const rim = gleam(0x6d7b52,.3), steel = gleam(0xb9c0bd,.22), strap = cloth(0x4b2f1c,twill(),.7,.3);
+    put(sheet(72,6,(u,v) => { const a = u*TAU, r = .37+.075*v; return [Math.cos(a)*r,.03-.018*v*v,Math.sin(a)*(r+.025)]; }),new T.MeshPhysicalMaterial({color:0x54663a,roughness:.42,clearcoat:.6,envMap:ringLight(),envMapIntensity:.8,side:T.DoubleSide}));
+    const ring = put(new T.TorusGeometry(.445,.0125,10,80),rim,0,.012,0); ring.rotation.x = Math.PI/2; ring.scale.y = 1.056;
+    for (const s of [-1,1]) {
+        // The two pan handles stick out over the ears.
+        put(new T.TubeGeometry(new T.CatmullRomCurve3([[.42,.02,-.1],[.52,.03,-.085],[.55,.035,0],[.52,.03,.085],[.42,.02,.1]].map(([x,y,z]) => new T.Vector3(x*s,y,z))),30,.0145,8),steel);
+        for (const z of [-.1,.1]) put(new T.SphereGeometry(.019,12,8),steel,s*.425,.035,z);
+        put(new T.TubeGeometry(new T.CatmullRomCurve3([[.36,.02,.05],[.355,-.13,.08],[.24,-.28,.12],[0,-.335,.14]].map(([x,y,z]) => new T.Vector3(x*s,y,z))),30,.0135,7),strap);
+    }
+    // One gold star, awarded by the wearer.
+    const star = new T.Shape(); for (let i=0;i<10;i++) { const r = i%2 ? .027 : .064, a = i*Math.PI/5+Math.PI/2; star[i ? 'lineTo' : 'moveTo'](Math.cos(a)*r,Math.sin(a)*r); }
+    const badge = put(new T.ExtrudeGeometry(star,{depth:.012,bevelEnabled:true,bevelSize:.005,bevelThickness:.005,bevelSegments:2}),gleam(0xf0b03a,.2),0,.15,.385); badge.rotation.x = -.42;
+    // The strap hangs below the brim, so say where the brim is.
+    hat.userData.brim = .012;
+    return hat;
+}
+
+/** The Don's own: bone white with a black band. */
+const don = () => fedora(0xd9cfba,0x0e0c10,0x15131a);
+export const hatModels = {fedora,don,propeller,crown,visor,aces,graduate,helmet};

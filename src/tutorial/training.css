@@ -22,7 +22,6 @@
 .book-go:hover{background:#79472c}
 .book-award{animation:stamp .55s ease-out;transform:rotate(-5deg);margin:17px auto 0;color:#983924;border:4px double currentColor;padding:6px;font:bold 21px Georgia;text-transform:uppercase}
 @keyframes stamp{from{opacity:0;transform:scale(2.4) rotate(5deg)}to{opacity:1}}
-.cat-hat[data-hat=graduate]::before{content:'';position:absolute;inset:23% 4% 17%;background:linear-gradient(90deg,#27283c 79%,#d29433 80% 87%,#27283c 88%);clip-path:polygon(50% 0,100% 32%,87% 40%,87% 89%,80% 89%,80% 45%,74% 50%,74% 80%,50% 100%,23% 80%,23% 48%,0 32%)}
 @media(max-width:480px){.handbook{padding:27px 21px 19px}.book-list button{font-size:15px;gap:6px}.book-list span{font-size:9px}}
 @media(max-height:730px){
 .handbook{padding-block:18px}

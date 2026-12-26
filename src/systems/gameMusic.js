@@ -9,7 +9,12 @@ import bgUrl from '../music/Bg.mp3';
 import nightUrl from '../music/Bg_Night.mp3';
 import chaseUrl from '../music/Chase.mp3';
 import sugarUrl from '../music/Sugar_High_Pursuit.mp3';
-import casinoUrl from '../music/LuckyWhisker.mp3';
+import donUrl from '../music/LuckyWhisker.mp3';
+import dropTheCall from '../music/Don_t_You_Drop_The_Call.mp3';
+import gravity from '../music/Gravity_Never_heard_of_it.mp3';
+import hound from '../music/hound_at_the_gate.mp3';
+import whiskers from '../music/Whiskers_in_the_Vault.mp3';
+import { bandLevel, createBand } from './casinoBand.js';
 import caveChaseUrl from '../music/Cave_chase.mp3';
 import jailbreakUrl from '../music/Jailbreak.mp3';
 import caveUrl from '../music/Cave.mp3';
@@ -69,7 +74,21 @@ export function createGameMusic() {
     const nightEl = makeLoopingAudio(nightUrl);
     const chaseEl = makeLoopingAudio(chaseUrl);
     const sugarEl = makeLoopingAudio(sugarUrl);
-    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url),makeLoopingAudio(caveChaseUrl), makeLoopingAudio(fightUrl), makeLoopingAudio(jailbreakUrl),makeLoopingAudio(casinoUrl)];
+    const caveEls = [makeLoopingAudio(caveUrl), makeLoopingAudio(cave2Url),makeLoopingAudio(caveChaseUrl), makeLoopingAudio(fightUrl), makeLoopingAudio(jailbreakUrl),makeLoopingAudio(donUrl)];
+    // The Don hears the house tune slowly, from behind a closed door.
+    const donTrack = caveEls.length-1, slow = caveEls[donTrack];
+    slow.preservesPitch = false; slow.defaultPlaybackRate = slow.playbackRate = .7;
+    const bandStart = caveEls.length;
+    const band = createBand([
+        ['Don’t You Drop the Call', dropTheCall],
+        ['Gravity Never Heard of It', gravity],
+        ['Hound at the Gate', hound],
+        ['Whiskers in the Vault', whiskers]
+    ].map(([title, url]) => {
+        const song = makeLoopingAudio(url);
+        song.loop = false;
+        return { title, index: caveEls.push(song) - 1 };
+    }));
 
     let ctx = null;
     let unlocked = false;
@@ -91,6 +110,7 @@ export function createGameMusic() {
     let dogCatchWasActive = false;
     let caveOn = false;
     let caveIndex = 0;
+    let caveTrack = 0;
     let caveLevel = 1;
 
     function wireGraph() {
@@ -215,6 +235,7 @@ export function createGameMusic() {
     }
 
     function stopCaves() {
+        band.clear();
         caveEls.forEach((el, i) => stopBed(el, caveGains[i]));
         caveOn = false;
     }
@@ -461,12 +482,15 @@ export function createGameMusic() {
         }
 
         if (inGame && cave) {
-            // 2 is the heist chase, 3 the fight club, 4 the hunt and 5 the casino. Anything lower is a quiet cave track.
-            const track = caveChase === 'casino' ? 5 : caveChase === 'fight' ? 3 : caveChase === 'hunt' || caveChase === 'hunted' ? 4 : caveChase ? 2 : 0;
+            // The band shares the cave mixer, including its pause and master volume controls.
+            const casino = caveChase === 'casino';
+            const don = caveChase === 'don', track = don ? donTrack : casino ? bandStart : caveChase === 'fight' ? 3 : caveChase === 'hunt' || caveChase === 'hunted' ? 4 : caveChase ? 2 : 0;
             // The hunt is played by ear, so its music stays far in the background and only rises a little in a chase.
-            caveLevel = caveChase === 'casino' ? .68 : caveChase === 'hunt' ? 0.18 : caveChase === 'hunted' ? 0.4 : 1;
-            if (!caveOn || (caveIndex > 1 ? caveIndex : 0) !== track) {
-                caveIndex = track || pickCaveTrack();
+            caveLevel = don ? .55 : casino ? bandLevel(player.container.position) : caveChase === 'hunt' ? 0.18 : caveChase === 'hunted' ? 0.4 : 1;
+            if (!caveOn || caveTrack !== track || (casino && (!band.current || caveEls[caveIndex].ended))) {
+                caveTrack = track;
+                if (!casino && !don) band.clear();
+                caveIndex = casino ? band.next().index : track || pickCaveTrack();
                 caveEls[caveIndex].currentTime = 0;
                 caveOn = true;
             }
@@ -532,6 +556,7 @@ export function createGameMusic() {
             freq.exponentialRampToValueAtTime(16000, now + seconds);
         },
         unlock,
+        band,
         playVictory,
         playLose,
         stopVictory,

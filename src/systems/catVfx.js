@@ -5,6 +5,9 @@ import { createSoftPointsMaterial } from './softParticleTexture.js';
 const SMOKE_COUNT = 72;
 const LEAF_COLORS = [0x4a7c34, 0x5f9a42, 0x3d5c28, 0x8b7355, 0x6b8f4e];
 
+/** Used puffs keep their material: a shader that nobody uses is thrown away, and building it again takes a visible moment. */
+const spareMaterials = [];
+
 function makeBurst(scene, count, color, size, life, spawnFn) {
     const positions = new Float32Array(count * 3);
     const velocities = [];
@@ -18,12 +21,13 @@ function makeBurst(scene, count, color, size, life, spawnFn) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const material = createSoftPointsMaterial({
-        size,
+    const material = spareMaterials.pop() ?? createSoftPointsMaterial({
         opacity: 0.55,
         vertexColors: true,
         blending: THREE.NormalBlending
     });
+    material.size = size;
+    material.opacity = 0.55;
     const points = new THREE.Points(geometry, material);
     scene.add(points);
 
@@ -44,6 +48,16 @@ export class CatVfx {
         this.scene = scene;
         this.bursts = [];
         this._ground = new THREE.Vector3();
+    }
+
+    /** A single grain, so that a room can prepare the smoke before anyone sees it. Returns a function that takes it away. */
+    sample() {
+        const burst = makeBurst(this.scene, 1, 0xffffff, 0.01, 1, (i, positions, velocities, colors) => colors.fill(1));
+        return () => {
+            this.scene.remove(burst.points);
+            burst.geometry.dispose();
+            spareMaterials.push(burst.material);
+        };
     }
 
     spawnDogDust(pos) {
@@ -195,7 +209,7 @@ export class CatVfx {
             if (burst.life <= 0) {
                 this.scene.remove(burst.points);
                 burst.geometry.dispose();
-                burst.material.dispose();
+                spareMaterials.push(burst.material);
                 this.bursts.splice(b, 1);
             }
         }

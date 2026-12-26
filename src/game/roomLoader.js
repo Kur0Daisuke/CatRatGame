@@ -6,7 +6,8 @@ const patience = (promise, ms) => Promise.race([Promise.resolve(promise).catch((
 /**
  * Gets a minigame's room ready behind a curtain: builds it, waits for its models, compiles its shaders and
  * uploads its textures. Without this, all of that happens inside the first frame and the game freezes.
- * `rooms` maps a name to a function that returns the room's scene and a promise for its models.
+ * `rooms` maps a name to a function that returns the room's scene, a promise for its models and, if it has one,
+ * a function that draws what is hidden at first.
  */
 export function createRoomLoader({renderer,camera,player,rooms}) {
     const curtain = document.createElement('div'), done = new Set();
@@ -16,7 +17,7 @@ export function createRoomLoader({renderer,camera,player,rooms}) {
     let busy = 0;
 
     async function prepare(name) {
-        const {scene,ready} = rooms[name]();
+        const {scene,ready,warm} = rooms[name]();
         await frame();
         await patience(ready,15000);
         const textures = new Set();
@@ -32,6 +33,8 @@ export function createRoomLoader({renderer,camera,player,rooms}) {
             renderer.initTexture(map);
             if (performance.now()-since > 12) { await frame(); since = performance.now(); }
         }
+        // Things that are still hidden, such as smoke, get their first drawing here too.
+        if (warm) await warm(renderer,camera,player,frame);
         done.add(name);
     }
     return {

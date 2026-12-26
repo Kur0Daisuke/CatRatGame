@@ -4,7 +4,7 @@ import {Kit,dice} from './heistProps.js';
 import {ringLight} from './ringLight.js';
 import {hatModels} from './hatModels.js';
 import {carpetMap,clothMap,fishbone,leatherMap,neonMap,paint,paw,reelMap,SERIF,TAU,wallpaperMap,posterMap} from './casinoArt.js';
-import {BAR,CAGE,chairOf,ROOM,seatAt,seats,SLOTS,STAGE,tables,TOP} from './casinoLayout.js';
+import {BAR,CAGE,chairOf,GATE,ROOM,seatAt,seats,SLOTS,STAGE,tables,TOP} from './casinoLayout.js';
 import {REEL} from './casinoRules.js';
 
 const {lerp,damp,smoothstep} = T.MathUtils;
@@ -95,7 +95,7 @@ export function createCasinoRoom() {
 
     // --- tables ---------------------------------------------------------
     const oval = (rx,rz,y) => new T.CatmullRomCurve3(Array.from({length:48},(_,i) => new T.Vector3(Math.cos(i*TAU/48)*rx,y,Math.sin(i*TAU/48)*rz)),true);
-    const titles = {cups:'FIND THE CHEESE',blackjack:'BLACKJACK PAYS 3 TO 2',poker:'TEXAS HOLD’EM',don:'DOUBLE OR NOTHING',snap:'ONE TRAP'};
+    const titles = {cups:'FIND THE CHEESE',blackjack:'BLACKJACK PAYS 3 TO 2',poker:'TEXAS HOLD’EM',snap:'ONE TRAP'};
     const furniture = new Kit(303,{ground:.5});
     const legProfile = lathe([[.0,0],[.42,0],[.44,.04],[.3,.075],[.17,.12],[.13,.2],[.2,.27],[.21,.31],[.13,.36],[.16,.42],[.34,.47],[.36,.5],[0,.5]]);
     const cushion = lathe([[0,0],[.25,0],[.285,.03],[.285,.075],[.22,.115],[0,.125]],24);
@@ -244,9 +244,26 @@ export function createCasinoRoom() {
     furniture.box('beam',7.75,.25,5.55,.78,.5,.58); furniture.box('timber',7.75,.5,5.55,.86,.04,.66,{along:0}); put(cube,velvet,7.75,.53,5.55,.76,.03,.56);
     [['crown',7.58,5.6,.36],['propeller',7.95,5.5,.36]].forEach(([id,x,z,s]) => { const hat = hatModels[id](); hat.position.set(x,.545,z); hat.scale.setScalar(s); hat.rotation.y = -1.2; scene.add(hat); });
     put(new T.CylinderGeometry(.008,.008,H-2.15,6),dark,7.25,(H+2.15)/2,6); put(ball,glow(0xffdca0),7.25,2.1,6,.055); halo(0xffb060,7.25,2.1,6,.9,.5); contact(7.75,5.55,1.4,1.1);
-    // Rope to the Don's corner
-    for (const [x,z] of [[3.55,-3.35],[3.55,-5.2]]) furniture.add('brass',lathe([[0,0],[.15,0],[.14,.03],[.025,.05],[.025,.72],[.05,.76],[0,.82]],16),x,0,z);
-    { const c = new T.CatmullRomCurve3([new T.Vector3(3.55,.7,-3.35),new T.Vector3(3.55,.45,-4.27),new T.Vector3(3.55,.7,-5.2)]); put(new T.TubeGeometry(c,20,.03,8),velvet,0,0,0); }
+    // The Don's door: red leather, brass nails, a peephole and nobody who will tell you more
+    const gate = [];
+    {
+        const {x,z} = GATE;
+        rug(x,z+2.15,1.35,3.7);
+        for (const s of [-1,1]) {
+            furniture.box('beam',x+s*.86,1.25,z+.1,.24,2.5,.3); furniture.box('brass',x+s*.73,1.2,z+.24,.03,2.36,.03);
+            const leaf = new T.Group(); leaf.position.set(x+s*.72,0,z+.21); scene.add(leaf); gate.push(leaf);
+            put(cube,leather,-s*.355,1.2,0,.7,2.36,.08,leaf);
+            const pins = new T.InstancedMesh(new T.SphereGeometry(.02,10,8),brass,28), m = new T.Matrix4(); let n = 0;
+            for (let row=0;row<7;row++) for (let k=0;k<4;k++) pins.setMatrixAt(n++,m.makeTranslation(-s*(.09+k*.175+(row%2 ? .03 : 0)),.25+row*.32,.045)); leaf.add(pins);
+            put(new T.CylinderGeometry(.02,.02,.5,12),brass,-s*.63,1.15,.1,1,1,1,leaf);
+        }
+        furniture.box('beam',x,2.52,z+.1,1.96,.24,.34); put(plane,new T.MeshBasicMaterial({color:0x050203}),x,1.2,z+.15,1.5,2.4,1);
+        const eyelet = put(new T.CircleGeometry(.05,20),glow(0xff5a38),.36,1.75,.045,1,1,1,gate[0]); eyelet.name = 'peephole';
+        put(ball,glow(0xff6a48),x,2.8,z+.22,.07); halo(0xff3a22,x,2.8,z+.25,1.5,.6);
+        contact(x,z+.5,2.2,1.2);
+        for (const q of [-6.8,-5.4]) furniture.add('brass',lathe([[0,0],[.15,0],[.14,.03],[.025,.05],[.025,.72],[.05,.76],[0,.82]],16),4.55,0,q);
+        put(new T.TubeGeometry(new T.CatmullRomCurve3([[4.55,.7,-6.8],[4.55,.45,-6.1],[4.55,.7,-5.4]].map(p => new T.Vector3(...p))),20,.03,8),velvet,0,0,0);
+    }
 
     // --- pictures and lamps on the walls ------------------------------------------
     const frames = new Kit(307,{ground:1}), loader = new T.TextureLoader();
@@ -259,7 +276,7 @@ export function createCasinoRoom() {
     picture('/minigames/heist.jpg',ROOM.x,2.75,-1.7,-Math.PI/2,1.5,.9); picture('/minigames/fight.jpg',-ROOM.x,2.55,2.7,Math.PI/2,1.6,.95); picture('/minigames/lab.jpg',4.7,2.55,ROOM.z,Math.PI,1.6,.95);
     // Posters of films that every gambler has seen too often
     for (const [kind,x,z,yaw] of [['hunter',-4.75,-ROOM.z,0],['royale',ROOM.x,-4.35,-Math.PI/2],['rounders',-ROOM.x,.15,Math.PI/2],['eleven',-ROOM.x,5.5,Math.PI/2]]) picture(posterMap(kind),x,2.45,z,yaw,.82,1.2);
-    const shadeGlass = glow(0xffc477), sconceSpots = [[-ROOM.x,1.2,Math.PI/2],[-ROOM.x,4.4,Math.PI/2],[ROOM.x,-3.1,-Math.PI/2],[ROOM.x,-5.6,-Math.PI/2],[-5.6,-ROOM.z,0],[5.4,-ROOM.z,0],[-2.6,ROOM.z,Math.PI],[2.6,ROOM.z,Math.PI],[6.6,ROOM.z,Math.PI]];
+    const shadeGlass = glow(0xffc477), sconceSpots = [[-ROOM.x,1.2,Math.PI/2],[-ROOM.x,4.4,Math.PI/2],[ROOM.x,-3.1,-Math.PI/2],[-5.6,-ROOM.z,0],[4.55,-ROOM.z,0],[7.05,-ROOM.z,0],[-2.6,ROOM.z,Math.PI],[2.6,ROOM.z,Math.PI],[6.6,ROOM.z,Math.PI]];
     const wash = add(0xff9a4a,.34,soft), scallop = lathe([[.04,0],[.12,.05],[.16,.16],[.17,.24]],18);
     shadeGlass.side = T.DoubleSide;
     for (const [x,z,yaw] of sconceSpots) {
@@ -275,7 +292,7 @@ export function createCasinoRoom() {
     const shadeShape = lathe([[.05,.34],[.09,.33],[.12,.27],[.3,.12],[.42,.0],[.43,-.03],[.4,-.03],[.29,.09],[.1,.24]],32), shaft = add(0xffc887,.075,paint(8,128,ctx => { const g = ctx.createLinearGradient(0,0,0,128); g.addColorStop(0,'#fff'); g.addColorStop(1,'#000'); ctx.fillStyle = g; ctx.fillRect(0,0,8,128); }));
     const enamel = new T.MeshStandardMaterial({color:0x0f3b30,roughness:.25,metalness:.35,envMap,envMapIntensity:.8,side:T.DoubleSide});
     const spotAt = (l,t) => { l.position.set(t.x,3.02,t.z+.12); l.target.position.set(t.x,0,t.z+.12); l.target.updateMatrixWorld(); };
-    const POWER = 34, warm = [0xffd9a0,0xffd9a0,0xffd9a0,0xff9a7a,0xffa070];
+    const POWER = 34, warm = [0xffd9a0,0xffd9a0,0xffd9a0,0xffa070];
     const lamps = tables.map((t,i) => {
         // The corner table only has the moving lamp: one light less for every surface in the house.
         const l = t.id === 'snap' ? {intensity:0} : new T.SpotLight(warm[i],POWER,8,.86,.75,1.7); if (l.isLight) { spotAt(l,t); scene.add(l,l.target); }
@@ -290,7 +307,7 @@ export function createCasinoRoom() {
     Object.assign(star.shadow.camera,{near:.5,far:5}); scene.add(star,star.target);
     let bright = -1;
     const point = (color,power,x,y,z,reach) => { const l = new T.PointLight(color,power,reach,1.6); l.position.set(x,y,z); scene.add(l); return l; };
-    const stageLight = point(0xff8f86,15,0,2.3,-4.9,7), barLight = point(0xffa04c,10,-6.9,2.1,bz,6), slotLight = point(0xff9a8c,5,6.5,1.9,2.4,6), slickLight = point(0xffbd75,6,7,2,5.9,4), cageLight = point(0xffb763,8,CAGE.x+.6,2.3,CAGE.z-1.5,6), doorLight = point(0xffa968,11,-.4,2.4,4.6,7), company = point(0xffd9b0,1.6,0,1.3,0,3.2);
+    const stageLight = point(0xff8f86,15,0,2.3,-4.9,7), barLight = point(0xffa04c,10,-6.9,2.1,bz,6), slotLight = point(0xff9a8c,5,6.5,1.9,2.4,6), slickLight = point(0xffbd75,6,7,2,5.9,4), cageLight = point(0xffb763,8,CAGE.x+.6,2.3,CAGE.z-1.5,6), doorLight = point(0xffa968,11,-.4,2.4,4.6,7), gateLight = point(0xff4a30,9,GATE.x,2.5,GATE.z+1.3,5), company = point(0xffd9b0,1.6,0,1.3,0,3.2);
     for (const x of [-1.6,0,1.6]) { const beam = put(new T.CylinderGeometry(.07,.75,2.9,24,1,true),add([0xff5c7e,0xffc070,0x55e0d0][(x+1.6)/1.6|0],.06,shaft.map),x*1.05,1.72,-6.3); beam.rotation.x = -.12; }
 
     // Slow smoke in the lamplight
@@ -302,7 +319,7 @@ export function createCasinoRoom() {
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let party = 0, shiver = 0, quiet = false, dim = 1;
-    return {scene,get lit() { return tables[Math.max(0,bright)]; },cloths,reels,levers,brass,envMap,put,
+    return {scene,gate,get lit() { return tables[Math.max(0,bright)]; },cloths,reels,levers,brass,envMap,put,
         /** Lights flash for a while after something worth cheering. */
         cheer(seconds = 2) { party = Math.max(party,seconds); },
         /** The lamps stutter for a moment. */

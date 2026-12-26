@@ -1,0 +1,55 @@
+/* Ratshot. Signs, hearts and banners come from the arena in minigames.css. */
+.shot-sight{position:absolute;left:0;top:0;width:0;height:0;z-index:1}
+.shot-sight i{position:absolute;left:-15px;top:-15px;width:30px;height:30px;box-sizing:border-box;border:2px solid #fff0cfcc;border-radius:50%;filter:drop-shadow(0 1px 1px #000);transition:transform .1s,border-color .1s}
+.shot-sight i::before,.shot-sight i::after{content:'';position:absolute;left:50%;top:50%;background:#fff0cf}
+.shot-sight i::before{width:4px;height:4px;margin:-2px;border-radius:50%}
+.shot-sight i::after{width:42px;height:2px;margin:-1px -21px;background:linear-gradient(90deg,currentColor 9px,#0000 0 33px,currentColor 0)}
+.shot-sight.is-locked i{transform:scale(.82);border-color:#ff7651}
+.shot-sight.is-locked i::before{background:#ff7651}
+.shot-sight.is-hit i{animation:shot-hit .16s}
+@keyframes shot-hit{50%{transform:scale(1.35);border-color:#ffe14f}}
+.shot-warnings{position:absolute;left:50%;top:50%}
+.shot-warnings i{position:absolute;left:-15px;top:-11px;width:30px;height:22px;background:#ff7651;clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%);animation:heist-pulse .4s infinite}
+.shot-gun{display:grid;grid-template-columns:auto auto 1fr;align-items:baseline;column-gap:6px;margin-top:5px}
+.shot-gun b{grid-column:1/-1;font:600 13px/1.3 Oswald,sans-serif;letter-spacing:.04em;color:#eee0c9}
+.shot-gun strong{font:600 30px/1 Oswald,sans-serif;color:#ffdb83;min-width:1.2em}
+.shot-gun span{font-size:15px;color:#d8c5a4}
+.shot-gun .stamina-meter-track{grid-column:1/-1;margin-top:4px}
+.ratshot-hud .stamina-meter-track::after{display:none!important}
+.shot-gun.is-reloading strong{opacity:.4}
+.shot-gun.is-reloading .stamina-meter-fill{background:#8be9ff}
+.shot-other{margin-top:5px;font-size:12px;color:#c9b48f;white-space:nowrap}
+/* What the cat has picked up, and dark corners around the picture. */
+.shot-perks{display:flex;flex-wrap:wrap;gap:3px;margin-top:7px;max-width:270px}
+.shot-perks:empty{display:none}
+.shot-chip{font:600 10px/1.2 Oswald,sans-serif;letter-spacing:0;color:#fbeed4;background:#2a1a10d9;border-left:3px solid #ffb545;border-radius:3px;padding:3px 6px 3px 5px;white-space:nowrap}
+.shot-chip.is-paws,.shot-card.is-paws{--kind:#7dff9a}.shot-chip.is-luck,.shot-card.is-luck{--kind:#ff9ac2}.shot-chip.is-shot,.shot-card.is-shot{--kind:#ffb545}.shot-card.is-gun{--kind:#6fe3ff}
+.shot-chip.is-paws,.shot-chip.is-luck,.shot-chip.is-shot{border-color:var(--kind)}
+.shot-chip.is-used{opacity:.45;text-decoration:line-through}
+.ratshot-hud::before{content:'';position:absolute;inset:0;z-index:-2;background:radial-gradient(ellipse at 50% 52%,#0000 52%,#0a040299 100%)}
+.ratshot-hud.is-rush::before{background:radial-gradient(ellipse at 50% 52%,#0000 50%,#c65a0b88 100%)}
+/* High up, so the cat and the sights stay in view. */
+.ratshot-hud .fight-banner{top:15%;padding:8px 40px 13px}
+.ratshot-hud .fight-banner strong{font-size:clamp(22px,3vw,36px)}
+.ratshot-hud .fight-call{top:44%}
+.ratshot-hud .fight-dim.is-hurt{opacity:1;box-shadow:inset 0 0 22vmin #c8291ccc}
+.ratshot-panel .shot-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ratshot-panel .shot-card{display:flex;flex-direction:column;justify-content:flex-start;gap:8px;min-height:150px;padding:18px 14px;text-align:center}
+.ratshot-panel .shot-card.shot-card::before{display:none!important}
+.ratshot-panel .shot-card b{font-size:20px;line-height:1.2}
+.ratshot-panel .shot-card i{align-self:center;font:600 12px/1.15 Oswald,sans-serif;letter-spacing:0;color:#1d120a;background:var(--kind,#ffb545);border-radius:3px;padding:5px 9px}
+.ratshot-panel .shot-deeper{color:#ffdb83}
+.ratshot-panel .shot-marks{color:#ffdb83;font-size:19px}
+body.heist-film.in-ratshot .touch-controls{visibility:hidden}
+body.in-ratshot .play-status:not(.fight-hud .play-status) .game-hud{display:none}
+.touch-controls.is-shot [data-action="run"]{display:none}
+.touch-controls.is-shot [data-action="climb"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E")}
+@media(max-width:620px),(max-height:460px){
+    .shot-perks{max-width:190px;max-height:92px;overflow:hidden}.shot-chip{font-size:9px;padding:2px 4px}
+    .ratshot-panel .shot-cards{gap:7px}
+    .ratshot-panel .shot-card{min-height:104px;padding:10px 7px}
+    .ratshot-panel .shot-card b{font-size:15px}
+    .ratshot-panel .shot-card span{font-size:12px;line-height:1.3}
+}
+@media(max-width:520px){.ratshot-panel .shot-cards{grid-template-columns:1fr}.ratshot-panel .shot-card{min-height:0}}
+@media(prefers-reduced-motion:reduce){.shot-warnings i,.shot-sight.is-hit i{animation:none}}

@@ -13,18 +13,21 @@ export function casinoPanel({hooks,use,onPick}) {
     hud.className = 'lw-hud'; hud.hidden = true;
     hud.innerHTML = `
         <div class="lw-tags"></div><div class="lw-talk"></div>
-        <div class="lw-top"><p class="yard-event lw-sign"></p><p class="lw-line" role="status"></p></div>
+        <div class="lw-top"><p class="yard-event lw-sign"></p><div class="lw-duel" hidden><b></b><i><u></u></i><b></b></div><p class="lw-line" role="status"></p></div>
         <p class="lw-toast" role="status"></p>
         <button type="button" class="yard-marker lw-prompt" hidden></button>
         <div class="play-status"><section class="game-hud"><div class="hud-bars">
             <div class="lw-purse"><b></b><span class="lw-heat" role="img"></span></div>
             <ul class="lw-dares"></ul><p class="lw-favours"></p>
+            <div class="lw-music" aria-live="polite" hidden><p></p><p></p></div>
         </div></section><div class="hunt-inputs lw-keys"></div></div>`;
     const dialog = document.createElement('dialog');
     dialog.className = 'lw-dialog';
     document.body.append(hud,dialog);
     const find = name => hud.querySelector('.lw-'+name);
     const sign = find('sign'), line = find('line'), toast = find('toast'), prompt = find('prompt'), tags = find('tags');
+    const music = find('music');
+    let playing, requested;
     const bubbles = createSpeechBubbles(find('talk'));
     const vertical = createHoldRepeat(), horizontal = createHoldRepeat(), labels = new Map();
     let back = null, seated = false, toastLeft = 0, keys = [];
@@ -89,6 +92,15 @@ export function casinoPanel({hooks,use,onPick}) {
         hud,bubbles,words:t,
         get visible() { return dialog.open; },
         get seated() { return seated; },
+        get choosingSong() { return dialog.open && !!dialog.querySelector('.lw-requests'); },
+        updateSong(current,queued) {
+            if (playing===current && requested===queued) return false;
+            playing=current; requested=queued;
+            music.hidden=!current;
+            music.firstChild.textContent=current?'♫  '+t('lw.band.now')+' · '+current.title:'';
+            music.lastChild.textContent=queued?t('lw.band.next')+' · '+queued.title:'';
+            return true;
+        },
         /** A row of buttons under the table. `number` lets the number keys press them. */
         bar(actions, {cancel,focus,number} = {}) {
             seated = true;
@@ -130,8 +142,16 @@ export function casinoPanel({hooks,use,onPick}) {
             const heat = find('heat');
             heat.innerHTML = [0,1,2].map(i => `<i class="${i < visit.heat ? 'is-on' : ''}"></i>`).join('');
             heat.setAttribute('aria-label',t('lw.security')+' '+visit.heat+'/3'); heat.dataset.heat = visit.heat;
-            find('dares').replaceChildren(...visit.dares.map(d => { const el = element('li',d.have >= d.need ? 'is-done' : '',t('lw.dare.'+d.id)); if (d.need > 1) el.append(element('b','',' '+d.have+'/'+d.need)); return el; }));
+            find('dares').replaceChildren(...visit.dares.map(d => { const el = element('li',d.have >= d.need ? 'is-done' : '',d.label ?? t('lw.dare.'+d.id)); if (d.need > 1) el.append(element('b','',' '+d.have+'/'+d.need)); return el; }));
             find('favours').textContent = favours.join('  ·  ');
+        },
+        /** The cat's stack against the Don's, pulling on one rope. */
+        duel(match = null) {
+            const el = find('duel'); el.hidden = !match;
+            if (!match) return;
+            const [mine,his] = el.querySelectorAll('b'), all = match.mine+match.his;
+            mine.textContent = t('lw.you')+'  ◉ '+money(match.mine); his.textContent = '◉ '+money(match.his)+'  '+t('lw.rat.don');
+            el.querySelector('u').style.width = (all ? match.mine/all*100 : 50)+'%'; el.dataset.phase = match.phase;
         },
         /** A small label that stays over something on the table. */
         tag(key, text = '', where = null, tone = '') {
@@ -141,7 +161,7 @@ export function casinoPanel({hooks,use,onPick}) {
             tag.el.textContent = text; tag.el.className = 'lw-tag '+tone; tag.where = where;
         },
         untag() { for (const tag of labels.values()) tag.el.remove(); labels.clear(); },
-        reset() { api.untag(); bubbles.clear(); api.line(); api.prompt(''); toast.classList.remove('is-on'); if (dialog.open) dialog.close(); seated = false; back = null; },
+        reset() { api.untag(); api.duel(); bubbles.clear(); api.line(); api.prompt(''); toast.classList.remove('is-on'); if (dialog.open) dialog.close(); seated = false; back = null; },
         frame(dt, camera, spot) {
             if (toastLeft > 0 && (toastLeft -= dt) <= 0) toast.classList.remove('is-on');
             bubbles.update(dt,camera);

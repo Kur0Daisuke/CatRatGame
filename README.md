@@ -36,6 +36,8 @@ The simulation caps physics steps at 50 ms. The hunt timer uses uncapped elapsed
 
 On HTTPS or localhost, the production build saves the game shell, all music, sound effects and models during the first online load. Wait for “Ready for offline play” before disconnecting. If you select “Play while saving”, stay online until the download finishes. The complete cache is about 85 MB. Offline play uses local progress. Live leaderboard updates and feedback require a connection. Clearing site data or browser storage eviction requires another online visit. The game saves downloaded models in browser Cache Storage when available. Each file is versioned by content at build time or dev server startup. Restart the dev server after changing models. Returning to the menu reuses loaded scenery and prepares a fresh yard in the background. A first visit requires a network connection.
 
+The wardrobe under Customization shows every coat and hat as a poster of the film it borrows from. Titles, years and poster colours are in `src/game/wardrobeFilms.js`, the cat's line is `film.<id>` in the text files, and the photo is `public/wardrobe/<id>.webp`, 300 by 340 pixels with a clear background. A new coat or hat needs all three, and `npm test` checks them. `src/ui/wardrobePanel.js` builds the screen.
+
 Cat variants are standalone GLB models in `public/models/`. Run `node scripts/create-cat-variants.cjs` to regenerate them from `public/models/cat-original.glb`.
 
 ## Controllers
@@ -138,7 +140,7 @@ A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Fol
 
 The dog walks home for a one-minute nap in its doghouse after 70–120 seconds, then every 90–150 seconds, and soon after nightfall. With several dogs in Zen they take turns, one at a time, and the breaks are much shorter. A dog that sees the cat on the way chases it first, and dogs at the last pressure stage do not nap. The turns live in `src/game/dogNaps.js`. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
 
-Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Each visit is picked at random from Cheese Heist on Normal, Project Pawl on Normal and the Rat Fight Club, never the same one twice in a row. The yard simulation pauses below ground, while Zen elapsed time continues.
+Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Each visit is picked at random from Cheese Heist on Normal, Project Pawl on Normal, the Rat Fight Club and Ratshot, never the same one twice in a row. The yard simulation pauses below ground, while Zen elapsed time continues.
 
 
 The quiet door that unlocks Zen has a 50% chance in the first hunt, 75% in the second and is certain from the third, until the cat steps through.
@@ -187,7 +189,7 @@ The rust and blood pictures are in `public/lab/`, and `src/game/xenoMarks.js` pl
 
 ### Lucky Whisker
 
-Choose Minigames on the main menu, then Lucky Whisker, for a casino evening. A short film opens the first visit. Chips are kept for the next visit, and the house tops the purse up to 1,000 when purse and safe together hold less. Chips in the cashier’s safe cannot be bet, fined or stolen. In Zen, a burrow at night can lead there instead, with a buy-in that is exchanged one for one and paid back at the cashier. Walk around with the usual controls and press the climb control beside a table, a machine or a rat.
+Choose Minigames on the main menu, then Lucky Whisker, for a casino evening. A short film opens the first visit: the cat squeezes through a crack in the wall behind a squad at target practice and takes a gun off a crate. Chips are kept for the next visit, and the house tops the purse up to 1,000 when purse and safe together hold less. Chips in the cashier’s safe cannot be bet, fined or stolen. In Zen, a burrow at night can lead there instead, with a buy-in that is exchanged one for one and paid back at the cashier. Walk around with the usual controls and press the climb control beside a table, a machine or a rat.
 
 - Bets: type any amount from one chip up at every table and machine. A bet of half the purse or more asks once more. After a round, choose Next round or Stand up.
 - Find the Cheese: follow the cup, then click it or press its number. The dealer sometimes flicks the cheese across to another cup. Swat him while he does it to win at once. Swat an honest shuffle and it gets faster. The cheese now slips across inside an ordinary swap, honest dealers fidget too, and the room keeps distracting you.
@@ -195,12 +197,18 @@ Choose Minigames on the main menu, then Lucky Whisker, for a casino evening. A s
 - Texas Hold’em: rats with good cards sit tall and rats without fidget. Nib gives himself away most, Fang least. One stare per hand always tells the truth, and one hiss per hand can scare weak hands out. Raise by any amount or go all in. Rats never push the price past about a third of your chips. All hands are shown at the end, folded ones too.
 - Fat Cat slots: about 95% comes back. One machine per visit is warm for its first 14 spins, and Squint sells its number.
 - Snap Roulette: six mousetraps, one live. You and Nicky take turns, and the stake is every chip in your purse. A win pays 1.9 times the stake. Once per visit.
-- Limits: 200 chips at the cups, 500 at blackjack, a 100 ante and 1,000 per hand at poker, 100 at the slots and side bets, 5,000 with the Don.
-- The Don: opens after three dares or at 3,000 chips. Best of three rounds of cups, and he always cheats. Any stake from 1,000 up.
+- Limits: 200 chips at the cups, 500 at blackjack, a 100 ante and 1,000 per hand at poker, 100 at the slots and side bets, 10,000 with the Don.
+- The Don: the boss of the house. Finish the three dares or hold 10,000 chips and two security rats come and fetch you. Go with them, or refuse and talk to the guard at the red door later. Once per visit.
+  - His room has one lamp, one table and a coat on the wall. The game is one of three, never the same twice in a row: Twenty-One, Indian Poker or Heads-Up Hold'em.
+  - Both sides start with the same stack (1,000 to 10,000 chips) and play until one has it all. The minimum rises over three phases, and fast after the ninth hand. Walking out costs half of what is left in front of you.
+  - Tricks up your sleeve work once per phase, with the risk written on the button: peek at the deck or swap your last card; stare, look in a spoon or switch his card; peek at his hand or rig the next card. Every time he catches you an eye lights up. At the third his guards search you and take a quarter of the stake.
+  - He answers by shuffling early, burning aces, doubling the bet, lying with his face, raising the ante or pulling a card from his own sleeve.
+  - His music is `src/music/LuckyWhisker.mp3` played slowly. Change `donUrl` in `src/systems/gameMusic.js` to use another song.
+  - The ? button opens a short film in which the Don explains the game, also in the middle of a hand. Beating him unlocks his hat.
 
 Peeking, hissing, swiping and wrong swats raise Security. At three, the bouncer takes up to 150 chips. Three quiet rounds, a tip for the band, a round at the bar or a bribe calm it down. Dolly has three random dares per visit worth 150 chips each, Vinnie lends 300 for 400, Moe plays slaps, and a pickpocket goes for full purses. Slick, by the door, sells three coats and three hats for 5,000 to 100,000 chips.
 
-Rules without a scene are in `src/game/casinoRules.js` and the floor plan is in `src/game/casinoLayout.js`. `casinoRoom.js` builds the room, `casinoArt.js` paints its textures, `casinoCast.js` moves the rats, `casinoTable.js` handles cards, chips, cups and reels, `casinoGames.js` runs the games, `casinoFilm.js` the opening film, `casinoSnap.js` the traps, `casinoMischief.js` the distractions, `hatModels.js` the hats, `catFinery.js` the patterned coats and `casino.js` the evening around them. The interface is `src/ui/casinoPanel.js`.
+Rules without a scene are in `src/game/casinoRules.js` and the floor plan is in `src/game/casinoLayout.js`. `casinoRoom.js` builds the room, `casinoArt.js` paints its textures, `casinoCast.js` moves the rats, `casinoTable.js` handles cards, chips, cups and reels, `casinoGames.js` runs the games, `casinoFilm.js` the opening film, `casinoSnap.js` the traps, `casinoMischief.js` the distractions, `hatModels.js` the hats, `donRules.js` the boss games without a scene, `donLair.js` the audience, `donRoom.js` his room, `catFinery.js` the patterned coats and `casino.js` the evening around them. The interface is `src/ui/casinoPanel.js`.
 
 Minigame rooms are prepared by `src/game/roomLoader.js`: the first visit builds the room, compiles its shaders and uploads its textures behind a short title card, so that the game does not freeze on the first frame.
 
@@ -226,3 +234,23 @@ The intro picks one of seven three-line exchanges and goes through them all befo
 The contenders sit in the back row beside the announcer and jump into the ring for their bout. The Champion has his own skippable entrance, and beating him brings the announcer down to declare the winner. Bouts play `src/music/FightClub.mp3` and a defeat plays `src/music/Lose.mp3`.
 
 On the Vite development server, `?fight=2` to `?fight=6` skips to a later bout after the intro. Six is the Champion. Rules live in `src/game/fightRules.js`. To list another minigame, add it to `src/ui/minigameMenu.js`.
+
+### Ratshot
+
+Choose Minigames on the main menu, then Ratshot. It needs no Hunt unlock. A short film opens the first visit. Five rooms lead through the Underground Armory: the shooting range, three rooms drawn from a set of six, and the garage with the Sardine Tank. The cat has five hearts for the whole run. Four rooms have a shut side door to another game: the Rat Fight Club, Project Pawl, the Cheese Heist or the Lucky Whisker. The other walls carry posters and props from films the rats have seen.
+
+- Aim with the camera and hold left click to shoot. On a controller that is RT. Touch screens shoot by themselves when a rat is in the sights. The skill control dodges, the climb control or the mouse wheel swaps weapons, and the pounce control leaps at a dizzy rat. Weapons reload by themselves, and R reloads early. There is no sprint or sneak.
+- Shots only make rats dizzy, for four seconds. Stars blink during the last one, then the rat wakes up and shoots again, each time with half as many hit points. Only a pounce finishes a rat, and it shakes out ammo for the second weapon and sometimes a heart. A room is clear when every rat has been pounced.
+- The first weapon is drawn at random, never the same twice in a row, and never runs out: Rubber Band Pistol, Cork Shotgun, Bottle Cap Launcher, Water Gun or Pea Shooter. The first room offers a second weapon, which can also be the Yarn Grenade or the UFO Blaster.
+- Every room pays two cards, drawn three at a time from nineteen perks, the other weapons and a full set of hearts. The perks a run has collected are listed under the ammo.
+- Stamina holds three dodges, as in the Fight Club. It comes back after a short rest, a perfect dodge costs nothing, and an early dodge protects only for a moment.
+- Every room between the range and the garage has one hazard, and no hazard repeats on a floor: falling crates, wet floors, mousetraps, blackouts or a rolling Edam. They hurt rats too. A shot or a shoved rat sets off a trap, and the Edam bounces over furniture. Deeper garages get one as well.
+- Low cover stops shots both ways. No more than eight rats share a room and no more than two take aim at once. A red ! or a laser announces every shot. Shield rats open their lid to shoot, and water spins them around.
+- The third room has two doors. The red one leads to the officers’ lounge, which is harder and pays three cards.
+- The tank has three parts. Dodge its charge and shoot the wheels while it is stuck, shoot the soup can back or cork the glowing cannon, then hit the driver while the strainer is open and pounce into the hatch.
+- After the tank the run can end or go deeper. Every floor below has three new rooms and a bigger tank. Rats have more hit points, shoot faster and take aim in larger groups. Weapons, perks and hearts carry over. The prize for the first tank is safe, and later floors only pay the difference for an officers’ lounge that had not been cleared before.
+- Through a Zen burrow, a finished run adds 1,000 marks, or 2,000 with the officers’ lounge cleared. Losing adds nothing. Beating the tank unlocks the Military helmet. Clearing the lounge in the same run unlocks the Camouflage coat. Four achievements cover the tank, the lounge, fifteen shaken rats and a returned soup can.
+- The Aim assist setting works here too. It turns the camera toward a rat near the sights and bends shots a little.
+- In development, `?ratshot=1` to `?ratshot=4` start in a later room without the film, `&room=laundry` picks the room and `&perks=homing,slam` adds perks.
+
+Rules without a scene are in `src/game/ratshotRules.js`. `ratshotProps.js` builds the cover, weapons and tank, `ratshotHazards.js` the hazards, `ratshotPosters.js` the film posters and set pieces, `ratshotSets.js` the crack, the floors and the side doors, `ratshotRoom.js` the burrow and everything in it, `ratshotFilm.js` the films and `ratshotRun.js` runs the game. The interface is `src/ui/ratshotHud.js` and `src/ui/ratshotPanel.js`.

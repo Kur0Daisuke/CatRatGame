@@ -19,11 +19,11 @@ import { achievementSummary, unlockedAchievementIds, onAchievementsChange, rende
 import { RATS_TO_WIN } from '../systems/huntSession.js';
 import { isZenUnlocked } from '../game/zenRules.js';
 import { minigameSheetHtml, refreshMinigames } from './minigameMenu.js';
+import { bindWardrobe, wardrobeHtml } from './wardrobePanel.js';
 import { applyEquippedHat } from '../game/catHats.js';
 import { bindPlaytestForm, playtestSheetHtml } from './playtestForm.js';
 import {
     HATS,
-    coatLockedCopy,
     equippedHatId,
     isCoatUnlocked,
     isHatUnlocked,
@@ -36,7 +36,7 @@ import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/i
 
 const POPUPS = ['minigames', 'leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
 
-export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasino, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
 
     const root = document.createElement('main');
@@ -149,31 +149,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
             </div>
         </div>
         <div class="menu-popup" hidden data-popup="customize">
-            <div class="wood-board" role="dialog" aria-modal="true" aria-labelledby="board-customize-title">
-                <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
-                <p class="wood-kicker" data-i18n="menu.lookThePart">Look the part</p>
-                <h2 id="board-customize-title" data-i18n="menu.customize">Customization</h2>
-                <p class="wardrobe-label" data-i18n="menu.coat">Coat</p>
-                <div class="wardrobe-options" role="group" data-i18n-aria="menu.catCoat" aria-label="Cat coat">
-                    ${CAT_SWATCHES.map((cat) => `
-                        <button type="button" class="cat-option" data-cat="${cat.id}"
-                            aria-label="${cat.label} coat" aria-pressed="false" disabled>
-                            <span class="cat-swatch" style="--swatch:${cat.swatch}" aria-hidden="true"></span>
-                            <span class="cat-option-label">${cat.label}</span>
-                        </button>
-                    `).join('')}
-                </div>
-                <p class="wardrobe-label" data-i18n="menu.hats">Hats</p>
-                <div class="wardrobe-options" role="group" data-i18n-aria="menu.hats" aria-label="Hats">
-                    ${HATS.map((hat) => `
-                        <button type="button" class="cat-option" data-hat="${hat.id}"
-                            aria-label="${hat.label}" aria-pressed="false" disabled>
-                            <span class="cat-hat" data-hat="${hat.id}" aria-hidden="true"></span>
-                            <span class="cat-option-label">${hat.label}</span>
-                        </button>
-                    `).join('')}
-                </div>
-            </div>
+            ${wardrobeHtml()}
         </div>
         <div class="menu-popup" hidden data-popup="feedback">
             ${playtestSheetHtml()}
@@ -198,8 +174,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
             if (status.textContent === text) status.textContent = '';
         }, 4000);
     }
-    const swatches = [...root.querySelectorAll('.cat-option[data-cat]')];
-    const hatButtons = [...root.querySelectorAll('.cat-option[data-hat]')];
+    const wardrobe = bindWardrobe(root, { player, wear });
     const menuItems = [...root.querySelectorAll('.menu-item')];
     const minigamesBtn = root.querySelector('[data-menu="minigames"]');
     const trainingBtn = root.querySelector('[data-menu="training"]');
@@ -236,10 +211,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
                 row.classList.toggle('has-new', pending.has('award:' + row.dataset.achievement));
             }
         } else if (section === 'customize') {
-            for (const button of [...swatches, ...hatButtons]) {
-                const { cat, hat } = button.dataset;
-                button.classList.toggle('has-new', pending.has(cat ? 'coat:' + cat : 'hat:' + hat));
-            }
+            wardrobe.news(pending);
         }
         highlights.acknowledge(ids);
         refreshHighlights();
@@ -352,6 +324,18 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
         const span = framedSpan;
         camera.position.set(span * 0.22, span * 0.16, span * 1.85);
         camera.lookAt(0, span * 0.02, 0);
+        // The cat steps aside for the wardrobe, so that both can be seen.
+        const stage = renderer.domElement.getBoundingClientRect();
+        const board = root.querySelector('[data-popup="customize"]:not([hidden]) .wardrobe')?.getBoundingClientRect();
+        if (board && stage.width) {
+            const free = stage.right - Math.max(stage.left, board.right);
+            camera.setViewOffset(stage.width, stage.height, free / 2 - stage.width / 2, 0, stage.width, stage.height);
+            camera.zoom = Math.min(1, free / (stage.height * 0.62));
+        } else {
+            camera.clearViewOffset();
+            camera.zoom = 1;
+        }
+        camera.updateProjectionMatrix();
     }
 
     const resize = new ResizeObserver(([entry]) => {
@@ -539,6 +523,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
                 return;
             }
             const board = root.querySelector('.menu-popup:not([hidden]) :is(.wood-board, .playtest-sheet, .score-page)');
+            if (board?.matches('.wardrobe') && wardrobe.pad(pad, delta)) return;
             if (board) navigateDialog(board, pad, delta, repeatMenuY, repeatMenuX);
             return;
         }
@@ -579,7 +564,8 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
         model = cloneSkinned(player.catModel);
         model.position.set(0, 0, 0);
         model.quaternion.identity();
-        model.rotation.y = ['graduate', 'thief', 'headband', 'visor', 'aces'].includes(equippedHatId()) ? 0.4 : Math.PI;
+        const trying = !root.querySelector('[data-popup="customize"]').hidden;
+        model.rotation.y = trying || ['graduate', 'thief', 'headband', 'visor', 'aces', 'helmet'].includes(equippedHatId()) ? 0.4 : Math.PI;
         model.updateWorldMatrix(false, true, true);
         const box = bodyBounds(model);
         const center = box.getCenter(new THREE.Vector3());
@@ -602,33 +588,8 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
         frameCatCamera();
     }
 
-    function syncSwatches() {
-        swatches.forEach((button) => {
-            const id = button.dataset.cat;
-            const open = isCoatUnlocked(id);
-            const label = t('coat.' + id);
-            button.classList.toggle('is-locked', !open);
-            button.setAttribute('aria-pressed', String(open && button.dataset.cat === player.catModelId));
-            button.setAttribute('aria-label', open ? t('menu.coatAria', { coat: label }) : coatLockedCopy(id));
-            const coatName = button.querySelector('.cat-option-label');
-            if (coatName) coatName.textContent = label;
-        });
-        hatButtons.forEach((button) => {
-            const id = button.dataset.hat;
-            const open = isHatUnlocked(id);
-            const def = HATS.find((hat) => hat.id === id);
-            const label = t('hat.' + id);
-            button.classList.toggle('is-locked', !open);
-            button.disabled = false;
-            button.setAttribute('aria-pressed', String(open && equippedHatId() === id));
-            button.setAttribute('aria-label', open ? label : `${label}. ${t('hat.' + id + '.how') || def.how}`);
-            const hatName = button.querySelector('.cat-option-label');
-            if (hatName) hatName.textContent = label;
-        });
-    }
-
     function refreshWardrobe() {
-        syncSwatches();
+        wardrobe.refresh();
         refreshHighlights();
     }
 
@@ -653,7 +614,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
         minigamesBtn.disabled=trainingBtn.disabled=false;
         refreshTraining();
         showPreview();
-        swatches.forEach((button) => { button.disabled = false; });
         startBtn.disabled = false;
         zenBtn.disabled = false;
         setStatus('');
@@ -662,47 +622,33 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
 
     const previewReady = player.ready.then(ready);
     previewReady.catch(() => {
-        swatches.forEach((button) => { button.disabled = false; });
         setStatus(t('menu.catLoadFail'), { persist: true });
     });
 
-    swatches.forEach((button) => button.addEventListener('click', async () => {
-        const id = button.dataset.cat;
-        if (!isCoatUnlocked(id)) {
-            setStatus(coatLockedCopy(id));
+    async function wear(kind, id) {
+        if (kind === 'hat') {
+            const hat = id === 'none' ? null : id;
+            setEquippedHat(hat);
+            setStatus(hat ? t('menu.hatOn', { hat: t('hat.' + hat) }) : t('menu.hatOff'));
+            if (await applyEquippedHat(player.catModel, { roll: false })) showPreview();
             return;
         }
-        const nextId = id === player.catModelId ? 'original' : id;
-        swatches.forEach((item) => { item.disabled = true; });
-        startBtn.disabled = zenBtn.disabled = minigamesBtn.disabled = trainingBtn.disabled = true;
+        const starters = [startBtn, zenBtn, minigamesBtn, trainingBtn];
+        starters.forEach((button) => { button.disabled = true; });
+        wardrobe.busy = true;
         setStatus(t('menu.loadingCoat'), { persist: true });
         try {
-            setEquippedCoat(nextId);
-            await player.setCatModel(nextId);
+            setEquippedCoat(id);
+            await player.setCatModel(id);
             ready();
         } catch {
             setStatus(t('menu.coatLoadFail'), { persist: true });
-            startBtn.disabled = zenBtn.disabled = minigamesBtn.disabled = trainingBtn.disabled = !player.catModel;
+            starters.forEach((button) => { button.disabled = !player.catModel; });
         } finally {
-            swatches.forEach((item) => { item.disabled = false; });
+            wardrobe.busy = false;
             refreshWardrobe();
         }
-    }));
-
-    hatButtons.forEach((button) => button.addEventListener('click', () => {
-        const id = button.dataset.hat;
-        const def = HATS.find((hat) => hat.id === id);
-        if (!isHatUnlocked(id)) {
-            setStatus((def && t('hat.' + id + '.how')) || t('menu.hatLocked'));
-            return;
-        }
-        setEquippedHat(equippedHatId() === id ? null : id);
-        void applyEquippedHat(player.catModel, { roll: false }).then((applied) => {
-            if (applied) showPreview();
-        });
-        refreshWardrobe();
-        setStatus(equippedHatId() === id ? t('menu.hatOn', { hat: t('hat.' + id) }) : t('menu.hatOff'));
-    }));
+    }
 
     onWardrobeChange(() => refreshWardrobe());
 
@@ -729,7 +675,11 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
             dialog.querySelector('[data-minigame]').focus();
         }
         acknowledge(name);
-        if (name === 'customize') placeCustomize();
+        if (name === 'customize') {
+            wardrobe.open();
+            if (model) model.rotation.y = 0.45;
+        }
+        frameCatCamera();
         if (name === 'leaderboard') {
             void refreshHighScores();
             void gameSfx.unlock().then(() => gameSfx.paper());
@@ -744,28 +694,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
             chatterToggle.checked = catVoiceSettings.chatter;
         }
     }
-
-    function placeCustomize() {
-        const popup = root.querySelector('[data-popup="customize"]');
-        const board = popup?.querySelector('.wood-board');
-        const btn = root.querySelector('[data-menu="customize"]');
-        if (!popup || popup.hidden || !board || !btn) return;
-        const btnRect = btn.getBoundingClientRect();
-        const rootRect = root.getBoundingClientRect();
-        const width = board.offsetWidth;
-        const height = board.offsetHeight;
-        let left = btnRect.right - rootRect.left + 28;
-        let top = btnRect.top - rootRect.top + btnRect.height / 2 - height / 2;
-        if (left + width > rootRect.width - 16) {
-            left = Math.max(16, btnRect.left - rootRect.left);
-            top = btnRect.bottom - rootRect.top + 10;
-        }
-        top = Math.max(16, Math.min(top, rootRect.height - height - 16));
-        board.style.left = `${left}px`;
-        board.style.top = `${top}px`;
-    }
-
-    window.addEventListener('resize', placeCustomize);
 
     const scorePopup = root.querySelector('[data-popup="leaderboard"]');
     const scorePage = scorePopup.querySelector('.score-page');
@@ -787,6 +715,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
             if (popup === scorePopup && !root.hidden) void tossScores();
             else popup.hidden = true;
         });
+        frameCatCamera();
     }
 
     function isPopupOpen() {
@@ -829,6 +758,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onCasino, onTraini
             if (tile.dataset.minigame === 'heist') onHeist();
             else if (tile.dataset.minigame === 'lab') onLab();
             else if (tile.dataset.minigame === 'casino') onCasino();
+            else if (tile.dataset.minigame === 'ratshot') onRatshot();
             else onFight();
         });
     });

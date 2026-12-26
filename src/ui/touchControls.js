@@ -312,6 +312,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             state = getState();
             // The arena has its own four buttons: run, dodge, pounce and swipe.
             root.classList.toggle('is-fight', Boolean(state.fight));
+            root.classList.toggle('is-shot', Boolean(state.shot));
             sneakBtn.hidden = Boolean(state.fight);
             if (state.fight && sneakPointer !== null) { sneakPointer = null; setSneakHeld(false); }
             const confused = player.confuseTimer > 0;
@@ -335,8 +336,8 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             const swat = t(state.hunt ? 'xeno.touch.throw' : 'touch.pounce');
             if (pounceBtn.textContent !== swat) pounceBtn.textContent = swat;
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
-            climbBtn.classList.toggle('is-ready', state.climbReady);
-            climbBtn.textContent = state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
+            climbBtn.classList.toggle('is-ready', state.climbReady && !state.shot);
+            climbBtn.textContent = state.shot ? t('touch.swap') : state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
         }
     };
 }

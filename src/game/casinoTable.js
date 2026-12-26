@@ -9,9 +9,9 @@ const {lerp,clamp} = T.MathUtils;
 const ease = t => t*t*(3-2*t);
 
 /** Cards, chips, cups and reels. Positions are local to the table: x to the right, z toward the cat. */
-export function createTableProps(room) {
+export function createTableProps(room, tint = 0xffffff) {
     const root = new T.Group(); root.position.y = TOP; room.scene.add(root);
-    const atlas = cardAtlas(), paper = new T.MeshStandardMaterial({map:atlas.map,roughness:.46});
+    const atlas = cardAtlas(), paper = new T.MeshStandardMaterial({map:atlas.map,color:tint,roughness:tint === 0xffffff ? .46 : .92});
     const chipGeo = new T.CylinderGeometry(.052,.052,.016,26), chipMats = CHIPS.map(([,color]) => { const edge = new T.MeshStandardMaterial({map:chipEdge(color),roughness:.5}), face = new T.MeshStandardMaterial({map:chipFace(color),roughness:.5}); return [edge,face,face]; });
     // Turned cups: a rim, a waist line and a foot, upside down.
     const cupGeo = new T.LatheGeometry([[.168,0],[.182,.004],[.184,.03],[.17,.045],[.163,.09],[.168,.1],[.16,.112],[.138,.24],[.13,.262],[.112,.275],[0,.277]].map(([r,y]) => new T.Vector2(r,y)),36);
@@ -65,9 +65,10 @@ export function createTableProps(room) {
             tween(.3,t => { c.position.lerpVectors(a,to,ease(t)); c.scale.setScalar(1-.6*t); },{done() { root.remove(c); }});
         }
     }
-    const split = amount => { const out = []; let left = amount; CHIPS.forEach(([value],i) => { while (left >= value && out.length < 24) { out.push(i); left -= value; } }); return out.reverse(); };
+    /** `tall` skips the big chips, so that a small fortune also looks like one. */
+    const split = (amount, tall) => { const out = []; let left = amount; CHIPS.forEach(([value],i) => { if (tall && value > amount/7) return; while (left >= value && out.length < 24) { out.push(i); left -= value; } }); return out.reverse(); };
     /** A named stack that always shows `amount`. New chips slide in from `from`, lost ones slide to `to`. */
-    function chips(key, amount, x, z, {from = null,to = null,delay = 0} = {}) {
+    function chips(key, amount, x, z, {from = null,to = null,delay = 0,tall = false} = {}) {
         const old = stacks.get(key);
         if (old?.amount === amount && old.x === x && old.z === z) return;
         if (old) {
@@ -76,7 +77,7 @@ export function createTableProps(room) {
             if (to) tween(.42,t => old.group.position.lerpVectors(a,to,ease(t)),{delay,done() { root.remove(old.group); }}); else root.remove(old.group);
         }
         if (!amount) return;
-        const group = new T.Group(), list = split(amount), high = list.length > 12;
+        const group = new T.Group(), list = split(amount,tall), high = list.length > 12;
         list.forEach((m,i) => { const c = new T.Mesh(chipGeo,chipMats[m]), pile = high ? i%2 : 0; c.position.set(pile*.115-(high ? .055 : 0)+Math.sin(i*7.3)*.004,.01+(high ? Math.floor(i/2) : i)*.0165,Math.cos(i*5.1)*.004); c.rotation.y = i*1.3; c.castShadow = c.receiveShadow = true; group.add(c); });
         root.add(group); stacks.set(key,{amount,group,x,z});
         const home = new T.Vector3(x,0,z);

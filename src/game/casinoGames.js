@@ -4,7 +4,7 @@ import {money} from '../ui/casinoPanel.js';
 import {noteCasino} from '../systems/achievements.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {unlockHat} from './wardrobe.js';
-import {advise,Blackjack,DON_STAKE,LIMITS,plotCheat,Poker,pokerRank,shellLevels,shufflePlan,slotWin,spinSlot,total,REEL} from './casinoRules.js';
+import {advise,Blackjack,LIMITS,plotCheat,Poker,pokerRank,shellLevels,shufflePlan,slotWin,spinSlot,total,REEL} from './casinoRules.js';
 import {SLOTS,tables} from './casinoLayout.js';
 import {createSnap} from './casinoSnap.js';
 
@@ -16,7 +16,7 @@ const handName = name => t('lw.hand.'+HANDS.indexOf(name));
 export function createGames(house) {
     const {props,cast,ui,room,mischief} = house;
     const {after} = props;
-    let index = 0, id = '', stake = 0, level = 0, streak = 0, before = 0, round = null, duel = null;
+    let index = 0, id = '', stake = 0, level = 0, streak = 0, before = 0, round = null;
     let cups = null, slot = null, bank = 0;
     const mine = new Vector3(.62,.02,.98), theirs = new Vector3(0,.02,-.75);
     const dealer = () => id+'-dealer', gallery = () => [id+'-0',id+'-1'].filter(n => cast.get(n));
@@ -26,12 +26,11 @@ export function createGames(house) {
         index = i; id = tables[i].id; stake = 0; level = Math.min(level,3);
         props.clear(); ui.untag(); props.at(tables[i]);
         house.view('table',tables[i]);
-        if (id === 'don') return donOffer();
         if (id === 'snap') return snap.offer();
         ui.sign(t('lw.game.'+id));
         betting(house.met('rules-'+id) ? t('lw.rules.'+id) : '');
     }
-    function leave() { snap.abort(); cups = null; round = null; duel = null; slot = null; props.clear(); ui.untag(); for (const r of cast.rats.values()) r.hold = 0; house.stand(); }
+    function leave() { snap.abort(); cups = null; round = null; slot = null; props.clear(); ui.untag(); for (const r of cast.rats.values()) r.hold = 0; house.stand(); }
 
     const snap = createSnap(house,() => leave());
     // --- betting --------------------------------------------------------------
@@ -104,8 +103,8 @@ export function createGames(house) {
         const info = shellLevels[level], plan = shufflePlan(level), slow = house.visit.slow > 0 ? 1.4 : 1;
         if (slow > 1) house.visit.slow--;
         if (bet) house.cash -= bet;
-        const me = dealer(), pace = duel ? 1-.1*duel.played : 1;
-        const cheat = plotCheat(plan,level,duel ? 1 : ROBBED[level]);
+        const me = dealer();
+        const cheat = plotCheat(plan,level,ROBBED[level]);
         const game = cups = {info,plan,cheat,bet,step:0,rush:1,open:0,over:false,swats:0};
         ui.untag(); props.setCups(info.cups,plan.cheese);
         for (let i=0;i<info.cups;i++) props.raise(i,true,.3,.05*i);
@@ -118,7 +117,7 @@ export function createGames(house) {
             if (cheat && game.step === cheat.at && !cheat.done) {
                 cheat.done = true;
                 // It happens inside an ordinary swap, usually while something else goes on in the room.
-                const alert = house.visit.alert > 0, long = info.ms*slow*game.rush*pace/1000*(alert ? 1.7 : 1.2);
+                const alert = house.visit.alert > 0, long = info.ms*slow*game.rush/1000*(alert ? 1.7 : 1.2);
                 if (alert) { house.visit.alert--; say(me,'lw.say.ahem',1,1); }
                 if (Math.random() < .75) mischief.fuss(tables[index]);
                 if (Math.random() < .5) cast.act(me,'sly',long+.2);
@@ -126,7 +125,7 @@ export function createGames(house) {
                 game.open = long+[.9,.75,.65,.55][level]; game.hot = true;
                 return after(long+.06,next);
             }
-            const ms = info.ms*slow*game.rush*pace/1000;
+            const ms = info.ms*slow*game.rush/1000;
             if (level > 0 && !game.feinted && Math.random() < .22) {
                 game.feinted = true; const [a,b] = plan.moves[game.step]; props.feint(a,b,ms*.9); gameSfx.casinoClick(); return after(ms*.9+.05,next);
             }
@@ -182,7 +181,6 @@ export function createGames(house) {
     function finishCups(game, right, text) {
         if (cups !== game) return;
         cups = null;
-        if (duel) return donRound(right,text);
         if (right) { house.cash += Math.floor(game.bet*game.info.payout); house.dare('cups'); if (level >= 2) house.dare('hard'); }
         props.chips('bet',0,0,0,{to:right ? mine : theirs});
         settle(text);
@@ -430,47 +428,15 @@ export function createGames(house) {
         });
     }
 
-    // --- the Don ---------------------------------------------------------------------------
-    function donOffer() {
-        const ready = house.donReady(), rich = house.cash >= DON_STAKE;
-        let bid = DON_STAKE;
-        ui.sign(t('lw.game.don')); ui.line();
-        ui.card({kicker:t('lw.game.don'),title:t('lw.rat.don'),from:t(!ready ? 'lw.don.closed' : rich ? 'lw.don.offer' : 'lw.don.poor'),lines:[t(ready ? 'lw.don.rules' : 'lw.don.how')],
-            amount:ready && rich ? {value:bid,min:DON_STAKE,max:Math.min(house.cash,LIMITS.don),cap:LIMITS.don,set:n => { bid = n; }} : null,
-            actions:ready && rich ? [{label:t('lw.don.play'),detail:() => '◉ '+money(bid)+' → '+money(bid*2),run() { duel = {mine:0,his:0,played:0,bid}; before = house.cash; house.cash -= bid; ui.line(); donStart(); }}] : [],
-            quit:{label:t('lw.later'),run:leave}});
-    }
-    function donStart() {
-        level = 2;
-        props.chips('bet',duel.bid*2,-.0,.72,{from:mine});
-        ui.sign(t('lw.don.score',{you:duel.mine,don:duel.his}));
-        shuffle(0);
-    }
-    function donRound(right, text) {
-        duel.played++; duel[right ? 'mine' : 'his']++;
-        ui.sign(t('lw.don.score',{you:duel.mine,don:duel.his}));
-        ui.line(text,right ? 'is-won' : 'is-lost');
-        const over = duel.mine > 1 || duel.his > 1;
-        cast.act('don-dealer',right ? 'nervous' : 'proud',2);
-        if (!over) return ui.bar([{id:'next',label:t('lw.don.next'),run:donStart}]);
-        const won = duel.mine > 1, {bid} = duel;
-        duel = null;
-        if (won) { house.cash += bid*2; cast.party(5); room.cheer(6); }
-        props.chips('bet',0,0,0,{to:won ? mine : theirs});
-        say('don-dealer',won ? 'lw.say.donLost' : 'lw.say.donWon',1,1);
-        ui.bar([]);
-        after(1.8,() => house.donDone(won));
-    }
-
     return {sit,sitSlot,leave,pick,
         /** Counts down the moment in which a cheat can still be caught. */
         update(dt) {
             // Think too long over a hand and somebody has an opinion.
             if (id === 'poker' && round && !round.done && (idle += dt) > 14) { idle = 0; const live = [1,2,3].filter(i => !round.gone.has(i)); if (live.length) say(RIVALS[live[Math.random()*live.length|0]],'lw.taunt.wait',5,1,3.5); }
             if (cups?.open > 0) cups.open -= dt; },
-        abort() { snap.abort(); cups = null; round = null; duel = null; slot = null; },
-        get stats() { return {round,cups,duel,id,snap:snap.round}; },
+        abort() { snap.abort(); cups = null; round = null; slot = null; },
+        get stats() { return {round,cups,id,snap:snap.round}; },
         /** While the cups move, or while the cat sits still at a table. */
         get shuffling() { return !!cups && !cups.guessing && !cups.over; },get hushed() { return !!snap.round; },
-        reset() { snap.reset(); streak = 0; level = 0; stake = 0; cups = round = duel = slot = null; }};
+        reset() { snap.reset(); streak = 0; level = 0; stake = 0; cups = round = slot = null; }};
 }

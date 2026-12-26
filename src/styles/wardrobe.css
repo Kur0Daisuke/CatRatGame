@@ -1,0 +1,58 @@
+/* The wardrobe: a rack of film posters beside the cat. */
+.menu-popup[data-popup="customize"] .wardrobe{position:absolute;pointer-events:auto;margin:0;display:flex;flex-direction:column;top:22px;bottom:22px;left:calc(var(--rail,290px) + 14px);width:min(500px,48vw);max-height:none;overflow:hidden;padding:24px 24px 20px;transform:none}
+.wardrobe h2{margin:0 40px 10px 4px}
+.wardrobe-tabs{display:flex;gap:6px;margin:0 4px 12px;border-bottom:1px solid #e0c49a38}
+.wardrobe-tab{position:relative;display:flex;align-items:baseline;gap:8px;min-height:38px;padding:4px 16px 8px;border:0;border-bottom:3px solid #0000;margin-bottom:-1px;background:none;color:var(--slab-mute);font:600 15px/1.2 Oswald,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.wardrobe-tab small{font-size:12px;opacity:.75}
+.wardrobe-tab:hover{color:var(--slab-ink)}
+.wardrobe-tab.is-active{color:var(--slab-ink);border-bottom-color:var(--slab-accent)}
+.wardrobe-tab.has-new::after{content:'';position:absolute;right:4px;top:8px;width:7px;height:7px;background:#ffcf72;transform:rotate(45deg);box-shadow:0 0 9px #ffb341ac}
+.wardrobe-rack{flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));align-content:start;gap:14px 12px;overflow:hidden auto;padding:6px 8px 14px 6px;overscroll-behavior:contain}
+.wardrobe-rack[hidden]{display:none}
+.costume{position:relative;display:block;min-width:0;padding:0;border:0;background:none;color:var(--slab-ink);text-align:center;cursor:pointer}
+.costume-art{position:relative;display:block;aspect-ratio:3/4;overflow:hidden;border:4px solid #efe2c6;border-radius:2px;background:radial-gradient(circle at 50% 42%,#fff5 0,#fff0 52%),linear-gradient(var(--top),var(--bottom));box-shadow:0 4px 0 #0b0806,0 9px 14px #0008;transition:transform .14s,box-shadow .14s}
+.costume-art img{position:absolute;left:-13%;top:-5%;width:114%;height:auto;-webkit-user-drag:none;user-select:none}
+.costume[data-hat]:not([data-hat="none"],[data-hat="belt"]) img{left:-20%;top:-15%;width:130%}
+.costume-art::after{content:'';position:absolute;inset:55% 0 0;background:linear-gradient(#0000,var(--bottom) 72%)}
+.costume-art b{position:absolute;z-index:1;inset:auto 4px 6px;color:var(--ink);font:400 clamp(13px,1.2vw,16px)/.95 "Bebas Neue",Impact,sans-serif;letter-spacing:.02em;text-wrap:balance;text-shadow:0 1px 2px #0006}
+.costume-name{display:block;margin-top:9px;font:600 12px/1.2 Oswald,sans-serif;letter-spacing:.02em;overflow-wrap:anywhere}
+.costume-lock,.costume-tick{position:absolute;z-index:2;display:none}
+.costume-lock{inset:0 0 34% 0;margin:auto;width:26px;height:26px;color:#fff2d6;filter:drop-shadow(0 2px 3px #000)}
+.costume-tick{right:4px;top:4px;width:22px;height:22px;padding:4px;border-radius:50%;background:#2f7d3f;color:#fff;box-shadow:0 1px 4px #0008}
+.costume:is(:hover,:focus-visible) .costume-art{transform:translateY(-3px) rotate(-.7deg);box-shadow:0 7px 0 #0b0806,0 13px 18px #000a}
+.main-menu button.costume:focus-visible{outline:0}
+.costume:focus-visible .costume-art,body.using-pad .costume:focus .costume-art{outline:3px solid #ffd77d;outline-offset:3px}
+.costume[aria-pressed="true"] .costume-art{border-color:#ffd36a}
+.costume[aria-pressed="true"] .costume-name{color:#ffd98c}
+.costume[aria-pressed="true"] .costume-tick,.costume.is-locked .costume-lock{display:block}
+.costume.is-locked .costume-art{border-color:#8f8570}
+.costume.is-locked .costume-art>img{filter:brightness(.16) saturate(0);opacity:.86}
+.costume.is-locked .costume-art::before{content:'';position:absolute;z-index:1;inset:0;background:#140d0866}
+.costume.is-locked .costume-name{color:var(--slab-mute)}
+.costume.has-new .costume-art::before{content:'';position:absolute;z-index:2;left:6px;top:6px;width:12px;height:12px;inset:6px auto auto 6px;background:#ffcf4a;transform:rotate(45deg);box-shadow:0 0 0 2px #3a2208,0 0 12px #ffb341}
+.costume.is-refused{animation:costume-no .28s}
+@keyframes costume-no{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.wardrobe.is-busy .wardrobe-rack{opacity:.6}
+/* The credit strip */
+.wardrobe-credit{flex:none;margin:10px 2px 0;padding:11px 16px 12px;border-left:5px solid var(--top);background:linear-gradient(90deg,#0009,#0004)}
+.wardrobe-credit p{margin:0}
+.wardrobe-film{display:flex;align-items:baseline;gap:10px;color:#ffe3ab}
+.wardrobe-film strong{font:400 24px/1.05 "Bebas Neue",Impact,sans-serif;letter-spacing:.04em}
+.wardrobe-film span{color:var(--slab-mute);font:600 13px/1 Oswald,sans-serif}
+.wardrobe-line{margin-top:5px!important;min-height:2.7em;color:#f6ead2;font:400 16px/1.35 "Special Elite",Georgia,serif}
+.wardrobe-state{margin-top:6px!important;color:#cdbd9f;font:600 13px/1.35 Oswald,sans-serif;letter-spacing:.02em}
+.wardrobe-state.is-on{color:#9fdc8f}
+.wardrobe-state.is-locked{color:#ffc27a}
+html:is([lang="my"],[lang="ja"]) :is(.costume-art b,.wardrobe-film strong){font-family:"Bebas Neue",Impact,sans-serif!important}
+html[lang="my"] .wardrobe-line{line-height:1.7}
+html[lang="my"] .costume-name{line-height:1.6}
+@media (max-width:760px),(max-height:520px){
+    .menu-popup[data-popup="customize"]:not([hidden]){background:linear-gradient(90deg,#0c0806 30%,#0c080600 62%)}
+    .menu-popup[data-popup="customize"] .wardrobe{top:8px;bottom:8px;left:max(10px,env(safe-area-inset-left));width:min(58vw,520px);padding:14px 16px 12px}
+    .wardrobe h2{display:none}
+    .wardrobe-tabs{margin:0 40px 6px 2px}.wardrobe-tab{min-height:40px;padding:4px 12px 6px;font-size:13px}
+    .wardrobe-rack{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px 9px;padding-bottom:8px}
+    .costume-name{margin-top:7px;font-size:11px}
+    .wardrobe-credit{margin-top:6px;padding:7px 12px 8px}.wardrobe-film strong{font-size:18px}.wardrobe-line{min-height:0;margin-top:2px!important;font-size:13px}.wardrobe-state{margin-top:2px!important;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){.costume-art{transition:none}.costume.is-refused{animation:none}}

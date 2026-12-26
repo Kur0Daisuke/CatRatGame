@@ -28,6 +28,8 @@ import { heistMarks } from './heistRules.js';
 import { heistPanel } from '../ui/heistPanel.js';
 import { labPanel } from '../ui/labPanel.js';
 import { fightPanel } from '../ui/fightPanel.js';
+import { ratshotPanel } from '../ui/ratshotPanel.js';
+import { shotMarks } from './ratshotRules.js';
 import { PURSE, fightAwards } from './fightRules.js';
 import { noteFight } from './fightRecord.js';
 import { createBackyard } from './backyard.js';
@@ -87,7 +89,7 @@ import {
     noteBubbleStun,
     noteDogBite,
     noteStun,
-    noteZenScore, noteHeist, noteHunt,
+    noteZenScore, noteHeist, noteHunt, noteRatshot,
     noteBushPounce,
     noteCatch,
     noteDogEscape,
@@ -513,6 +515,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             settings.setOpen(false);
             if(playMode==='heist')return playHeist(heistLevel);
             if(playMode==='fight')return playFight();
+            if(playMode==='ratshot')return playRatshot();
             if(playMode==='casino')return playCasino();
             if(playMode==='lab')return playPawl(pawlLevel);
             startDrop();
@@ -553,6 +556,13 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
             await backyard.load('fight');
             if(!playFight())returnToMenu();
+        },
+        async onRatshot(){
+            void gameMusic.unlock();void gameSfx.unlock();
+            playMode='ratshot';
+            if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
+            await backyard.load('ratshot');
+            playRatshot();
         },
         async onLab(){
             void gameMusic.unlock();void gameSfx.unlock();
@@ -1021,6 +1031,43 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             } : playFight,
             leave:returnToMenu});
     }
+    const ratshotMenu=ratshotPanel();
+    function playRatshot(){
+        gameMusic.stopVictory();
+        enterMinigame('ratshot');
+        return backyard.startRatshot();
+    }
+    function showRatshotOffer(game,ids,choose){
+        openMinigamePanel(ratshotMenu);
+        ratshotMenu.offer(game,ids,id=>{resumeMinigame();choose(id);});
+    }
+    function showRatshotResult(result,game){
+        openMinigamePanel(ratshotMenu);
+        const won=result==='won',zen=playMode==='zen',titles=noteRatshot(result,game),marks=zen?Math.max(0,shotMarks(result,game.elite)-(game.paid??0)):0;
+        // The first tank decides the run. Going deeper is for the fun of it and cannot lose the prize.
+        const beaten=won || game.floor>1;
+        game.paid=(game.paid??0)+marks;
+        if(won)gameMusic.playVictory();
+        else gameMusic.playLose();
+        if(won && unlockHat('helmet',{silent:true}))titles.push(t('hat.helmet'));
+        if(won && game.elite && unlockCoat('camo',{silent:true}))titles.push(t('coat.camo'));
+        if(marks){
+            pounce.score=huntSession.addHeistMarks(marks);
+            pounce.syncScoreLabel();
+        }
+        ratshotMenu.show(result,game,{titles,zen,marks,
+            again:zen ? ()=>{
+                resumeMinigame();
+                gameMusic.stopVictory();
+                backyard.leave(beaten,true,beaten?'ratshot.exitWon':'ratshot.exitLost');
+            } : playRatshot,
+            deeper:won ? ()=>{
+                resumeMinigame();
+                gameMusic.stopVictory();
+                backyard.ratshot.deeper();
+            } : null,
+            leave:returnToMenu});
+    }
     function showHeistPanel(result,game){
         openMinigamePanel(heistMenu);
         if(result){
@@ -1045,6 +1092,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
     }
     const backyard = createBackyard({renderer,scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel,
         casinoHooks:{
+            band:gameMusic.band,
             open:openMinigamePanel,resume:resumeMinigame,
             eligible:()=>dayNight.nightAmount()>.5 && huntSession.zenResult().marks>=1000,
             exchange(amount){
@@ -1058,7 +1106,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
                 backyard.leave(chips>=1000,true,chips===null?'cellar.backYard':chips?'casino.paid':'casino.broke');
             }
         },
-        onFightOffer:showFightOffer,onFightWin:()=>gameMusic.playVictory(),onFightEnd:showFightResult,onXenoEnd:showPawlResult});
+        onFightOffer:showFightOffer,onFightWin:()=>gameMusic.playVictory(),onFightEnd:showFightResult,onXenoEnd:showPawlResult,onShotOffer:showRatshotOffer,onShotEnd:showRatshotResult});
     treeClimb.yieldTo = () => !training.active && phase === 'playing' && !settings.isOpen &&
         (backyard.enter() || portal.tryInteract());
 
@@ -1146,6 +1194,11 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             if (pad.just.start) settings.setOpen(true);
             return;
         }
+        if (backyard.ratshot) {
+            backyard.ratshot.applyPad(pad);
+            if (pad.just.start) settings.setOpen(true);
+            return;
+        }
         if (backyard.xeno) {
             backyard.xeno.applyPad(pad);
             if (pad.just.start) settings.setOpen(true);
@@ -1164,12 +1217,13 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         player,
         canvas: renderer.domElement,
         onLook: (dx, dy) => applyLook(dx, dy, 0.0052),
-        onPounce: () => training.active ? training.pounce() : backyard.fight ? backyard.fight.pounce() : backyard.xeno ? backyard.xeno.toss() : pounce.requestPounce(),
+        onPounce: () => training.active ? training.pounce() : backyard.fight ? backyard.fight.pounce() : backyard.xeno ? backyard.xeno.toss() : backyard.ratshot ? backyard.ratshot.pounce() : pounce.requestPounce(),
         onClimb: () => treeClimb.requestUse(),
         onSkill: () => {
             if (training.active) return training.skill();
             if (backyard.fight) return backyard.fight.dodge();
             if (backyard.xeno) return backyard.xeno.cloak();
+            if (backyard.ratshot) return backyard.ratshot.dodge();
             if (canHop()) return hop();
             if (pounce.submitSkill()) return;
             dogCatch.submitSkill();
@@ -1194,11 +1248,12 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
                 showLook: inPlay,
                 showPause: phase !== 'menu' && phase !== 'cutscene' && !settings.isOpen && !huntSession.isEnded() && !dogCatch.isActive() && pounce.state !== 'qte',
                 hop: canHop(),
-                fight: !!backyard.fight,
+                fight: !!backyard.fight || !!backyard.ratshot,
+                shot: !!backyard.ratshot,
                 hunt: !!backyard.xeno,
                 checking: !!backyard.xeno?.checking,
-                showSkill: canHop() || ((!!backyard.fight || !!backyard.xeno) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (pounce.state === 'qte' || dogCatch.state === 'qte'),
-                pounceReady: inPlay && (backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : !pounce.promptEl.hidden),
+                showSkill: canHop() || ((!!backyard.fight || !!backyard.xeno || !!backyard.ratshot) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (pounce.state === 'qte' || dogCatch.state === 'qte'),
+                pounceReady: inPlay && (backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : !pounce.promptEl.hidden),
                 climbReady: inPlay && (backyard.near || !treeClimb.promptEl.hidden),
                 burrow: backyard.near,
                 perched: player.isTreePerched
@@ -1270,8 +1325,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         }
         if(phase==='heist'){
             touchControls.sync();
-            if(backyard.caveChase==='casino'){
-                void gameMusic.update(delta,{phase:'playing',player,cave:true,caveChase:'casino'});
+            if(['casino','don'].includes(backyard.caveChase)){
+                void gameMusic.update(delta,{phase:'playing',player,cave:true,caveChase:backyard.caveChase});
             }
             backyard.cellarFrame(0,renderer);
             minigameMenu.update(pad,delta);
@@ -1311,7 +1366,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         if (player.underground) {
             gameSfx.syncScoutWhistles(rats,true);
             void gameMusic.update(delta,{phase,player,paused,night:1,cave:true,caveChase:backyard.caveChase});
-            if (!paused && !['heist','fight','lab','casino'].includes(playMode)) huntSession.update(wallDelta);
+            if (!paused && !['heist','fight','lab','casino','ratshot'].includes(playMode)) huntSession.update(wallDelta);
             backyard.cellarFrame(paused ? 0 : delta,renderer);
             return;
         }

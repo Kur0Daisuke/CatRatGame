@@ -77,7 +77,6 @@ body.heist-film:not(.settings-open) .heist-subtitle::before{
 .heist-skip{top:2vh;right:2vw;cursor:pointer;padding:7px 14px}
 body.settings-open .heist-skip,body:not([data-phase="playing"]) .heist-skip{display:none}
 .heist-awards{margin:0 0 14px;color:#f1c678;font:600 14px/1.5 Oswald,sans-serif;letter-spacing:.03em}
-.cat-hat[data-hat="thief"]::before{content:'';position:absolute;background:repeating-linear-gradient(90deg,#313342 0 3px,#25252c 3px 5px);inset:17% 9% 26%;border-radius:55% 55% 8% 8%;border-bottom:5px solid #17161f}
 
 .heist-glow {display:none}
 body.in-heist[data-phase="playing"]:not(.settings-open,.heist-film) .yard-event:not([hidden]):has(.heist-urgent) + .heist-glow {

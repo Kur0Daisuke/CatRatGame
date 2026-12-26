@@ -18,6 +18,7 @@ import { adaptiveResolution } from '../src/core/adaptiveResolution.js';
 import { instanceModel } from '../src/world/instances.js';
 import { mergeParts } from '../src/core/mergeParts.js';
 import { burrowChance, burrowSchedule, pickBurrow, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
+import {DIZZY,HZ,Ratshot,sees,shotFeats,shotMarks,STAMINA,STARTERS,UPGRADES,WEAPONS} from '../src/game/ratshotRules.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
 import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
@@ -1972,7 +1973,7 @@ it('burrows are random, but never the same one twice in a row',()=>{
     const orders=new Set();
     for(let run=0;run<40;run++){
         let last=-1;const seen=[];
-        for(let i=0;i<8;i++){const next=pickBurrow(last);assert.ok([0,1,2].includes(next)&&next!==last);seen.push(last=next);}
+        for(let i=0;i<8;i++){const next=pickBurrow(last);assert.ok([0,1,2,3].includes(next)&&next!==last);seen.push(last=next);}
         orders.add(seen.join(''));
     }
     assert.ok(orders.size>20);
@@ -2633,6 +2634,7 @@ describe('Project Pawl', () => {
 
 import {Blackjack,Poker,pokerRank,shufflePlan,shellLevels,total,deck} from '../src/game/casinoRules.js';
 import {GOODS,LIMITS,Snap,SNAP_PAYS,openPurse,advise,plotCheat,readTell,slotReturn,slotWin,spinSlot,Visit} from '../src/game/casinoRules.js';
+import {DON_GAMES,DonBlackjack,DonHoldem,DonMatch,IndianPoker,pickDon} from '../src/game/donRules.js';
 import {DOOR,pushOut as clearOf,route,spots} from '../src/game/casinoLayout.js';
 import {HATS,SPECIAL_COATS} from '../src/game/wardrobe.js';
 describe('Lucky Whisker',()=>{
@@ -2806,6 +2808,51 @@ describe('An evening at the Lucky Whisker',()=>{
         g.pull();g.spin();
         assert.equal(g.left,6);
     });
+    it('keeps the Don’s books straight in all three games',()=>{
+        for(const Game of [DonBlackjack,IndianPoker,DonHoldem]){
+            let wins=0;
+            const nights=Game===DonHoldem?40:200;
+            for(let n=0;n<nights;n++){
+                const match=new DonMatch(1000+n*7),game=new Game(match);
+                const books=()=>{assert.equal(match.mine+match.his+match.pot,match.stake*2);assert.ok(match.mine>=0 && match.his>=0 && match.pot>=0);};
+                while(!match.over){
+                    match.begin();assert.ok(match.hand<80);
+                    assert.ok(match.minimum>=1 && match.minimum<=Math.min(match.mine,match.his));
+                    game.deal(match.minimum);books();
+                    for(let k=0;!game.done;k++){
+                        assert.ok(k<40);
+                        const tricks=['peek','sleeve','mirror','swap','stare','rig'].filter(q=>game[q]);
+                        if(Math.random()<.2)game[tricks[Math.floor(Math.random()*tricks.length)]]();
+                        books();
+                        const a=game.actions;
+                        if(a.length)game.play(a[Math.floor(Math.random()*a.length)],1+Math.floor(Math.random()*match.stake));
+                        books();
+                    }
+                    assert.equal(match.pot,0);
+                }
+                if(match.won)wins++;
+            }
+            assert.ok(wins>0 && wins<nights,'one side always wins');
+        }
+    });
+    it('raises prices, watches paws and never plays the same game twice in a row',()=>{
+        for(const last of DON_GAMES)for(let i=0;i<20;i++)assert.notEqual(pickDon(last),last);
+        const match=new DonMatch(1000,()=>0),first=match.minimum;
+        assert.equal(match.begin(),false);
+        assert.equal(match.cheat('peek').caught,true);
+        assert.equal(match.cheat('peek'),null);
+        match.cheat('b');
+        const third=match.cheat('c');
+        assert.ok(third.searched);assert.equal(third.fee,250);assert.equal(match.heat,0);
+        assert.equal(match.mine+match.his,2000);
+        for(let i=0;i<3;i++)match.begin();
+        assert.equal(match.phase,1);assert.equal(match.used.size,0);
+        assert.ok(match.minimum>first);
+        const indian=new IndianPoker(new DonMatch(1000,()=>.99));
+        indian.match.begin();indian.deal();indian.yours='K♠';indian.his='2♥';
+        const before=indian.match.mine;indian.play('Fold');
+        assert.equal(indian.fee,indian.ante);assert.equal(indian.match.mine,before-indian.ante);
+    });
     it('keeps chips for the next visit and never opens with an empty purse',()=>{
         assert.deepEqual(openPurse(null),{chips:1000,safe:0,gift:1000});
         assert.deepEqual(openPurse({chips:12345,safe:7}),{chips:12345,safe:7,gift:0});
@@ -2828,5 +2875,294 @@ describe('An evening at the Lucky Whisker',()=>{
             const from=clearOf({x:s.x,z:s.z});
             assert.ok(spots.some(o=>o.id===s.id && Math.hypot(o.x-from.x,o.z-from.z)<o.range),s.id+' is out of reach');
         }
+    });
+});
+
+import {createBand, createSetlist, bandLevel} from '../src/systems/casinoBand.js';
+import {STAGE as bandStage} from '../src/game/casinoLayout.js';
+
+describe('Lucky Whisker band',()=>{
+    it('plays all four songs once per set and never repeats across sets',()=>{
+        const songs=['call','gravity','hound','whiskers'];
+        for(const random of [()=>0,()=>.9999,Math.random]){
+            const next=createSetlist(songs,random);
+            let last;
+            for(let n=0;n<32;n++){
+                const set=Array.from({length:4},next);
+                assert.notEqual(set[0],last);
+                assert.deepEqual(new Set(set),new Set(songs));
+                last=set[3];
+            }
+        }
+        assert.notEqual(createSetlist(songs,()=>0)(),createSetlist(songs,()=>.99)());
+    });
+    it('is strongest at the stage and falls off smoothly in every direction',()=>{
+        const {x,z}=bandStage;
+        assert.equal(bandLevel({x,z}),1);
+        const front=bandLevel({x,z:z+1.35});
+        const middle=bandLevel({x,z:z+6});
+        const door=bandLevel({x,z:z+12});
+        assert.ok(front>middle && middle>door && door>0);
+        assert.equal(middle,bandLevel({x:x+6,z}));
+        assert.equal(middle,bandLevel({x:x-6,z}));
+    });
+});
+
+describe('Lucky Whisker requests',()=>{
+    it('finishes the current track, honours one paid request and resumes the set',()=>{
+        const band=createBand(['a','b','c','d'],()=>0);
+        assert.equal(band.next(),'a');
+        assert.equal(band.request('a'),false);
+        assert.equal(band.request('unknown'),false);
+        assert.equal(band.request('d'),true);
+        assert.equal(band.request('c'),false);
+        assert.equal(band.current,'a');
+        assert.equal(band.queued,'d');
+        assert.equal(band.next(),'d');
+        assert.equal(band.queued,null);
+        assert.equal(band.next(),'b');
+        assert.equal(band.next(),'c');
+    });
+    it('allows an encore without dropping an unplayed track and clears requests on exit',()=>{
+        const band=createBand(['a','b','c','d'],()=>0);
+        band.next();band.next();
+        assert.ok(band.request('a'));
+        assert.equal(band.next(),'a');
+        assert.equal(band.next(),'c');
+        assert.ok(band.request('b'));
+        band.clear();
+        assert.equal(band.current,null);
+        assert.equal(band.queued,null);
+        assert.equal(band.next(),'d');
+    });
+});
+
+describe('Ratshot',()=>{
+    const roll=(seed=7)=>()=>(seed=seed*16807%2147483647)/2147483647;
+    const run=(game,cat,seconds,fire=false,step=1/60)=>{for(let t=0;t<seconds;t+=step)game.update(step,cat,fire);};
+    /** An empty room with one rat straight ahead of the cat. */
+    const duel=(kind='recruit',distance=4)=>{
+        const game=new Ratshot(roll()),cat={x:0,z:5};
+        game.boxes=[];game.rats=[];game.waves=[];game.yaw=Math.PI;
+        const rat=game.addRat(kind,{x:0,z:5-distance});
+        Object.assign(rat,{state:'move',wait:99,rest:99,goal:{x:0,z:5-distance-3},yaw:0});
+        return {game,cat,rat};
+    };
+
+    it('shots make a rat dizzy, and a pounce shakes out ammo',()=>{
+        const {game,cat,rat}=duel('recruit',3);
+        game.guns=[{id:'pistol',mag:8,load:Infinity}];game.choose('shotgun');game.phase='fight';game.hand=0;
+        run(game,cat,1.6,true);
+        assert.equal(rat.state,'dizzy');
+        assert.equal(game.pounceTarget(cat),rat);
+        assert.ok(game.pounce(cat));run(game,cat,.4);
+        assert.equal(rat.state,'flag');
+        assert.equal(game.shaken,1);
+        assert.ok(game.drops.some(d=>d.kind==='ammo'));
+    });
+
+    it('a dizzy rat that nobody pounces wakes up with half the fight, and the room waits for the pounce',()=>{
+        const {game,cat,rat}=duel('officer',3);game.safe=99;
+        game.damage(rat,99);run(game,cat,DIZZY-.2);
+        assert.equal(rat.state,'dizzy');assert.equal(game.phase,'fight');
+        run(game,cat,.4);
+        assert.equal(rat.hp,Math.ceil(rat.def.hp/2));assert.equal(rat.state,'move');
+        assert.ok(game.drain().some(e=>e.type==='wake'));
+        game.damage(rat,99);assert.equal(game.downed,1);
+        run(game,cat,DIZZY+.2);assert.equal(rat.hp,Math.ceil(rat.def.hp/4));
+        run(game,cat,4);assert.ok(game.drain().some(e=>e.type==='ratFire'));
+        game.damage(rat,99);Object.assign(cat,{x:rat.x,z:rat.z+2});assert.ok(game.pounce(cat));run(game,cat,.5);
+        assert.equal(game.phase,'clear');assert.equal(game.downed,1);
+    });
+
+    it('a lid stops corks from the front, not from behind, and water turns it',()=>{
+        const {game,rat}=duel('shield');
+        const shot={dx:0,dz:-1,kind:'pistol',damage:1,push:0};
+        assert.equal(game.strike(rat,shot),false);
+        assert.equal(rat.hp,rat.def.hp);
+        assert.equal(game.strike(rat,{...shot,dz:1}),true);
+        for(let i=0;i<8;i++)game.strike(rat,{...shot,kind:'water',damage:.3});
+        assert.ok(rat.turned>0);
+        assert.equal(game.strike(rat,shot),true);
+    });
+
+    it('cover stops shots both ways',()=>{
+        const {game,cat,rat}=duel();
+        game.boxes=[{i:0,kind:'crate',x:0,z:3,hx:.5,hz:.5,c:1,s:0}];
+        run(game,cat,2,true);
+        assert.equal(rat.hp,rat.def.hp);
+        assert.equal(sees(cat,rat,game.boxes),false);
+    });
+
+    it('the first weapon is drawn at random and reloads for ever, and an empty second one hands over to it',()=>{
+        const {game,cat}=duel(),seen=new Set();
+        for(let i=0;i<60;i++){const last=game.starter;game.reset();assert.notEqual(game.starter,last);seen.add(game.gun.id);}
+        assert.deepEqual([...seen].sort(),[...STARTERS].sort());
+        game.boxes=[];game.rats=[];game.waves=[['recruit']];game.next=1e9;game.guns=[{id:'pistol',mag:8,load:Infinity}];
+        run(game,cat,30,true);
+        assert.equal(game.gun.load,Infinity);
+        game.choose('launcher');game.phase='fight';
+        run(game,cat,30,true);
+        assert.equal(game.gun.id,'pistol');
+    });
+
+    it('at most two rats take aim at once, and never more than eight are in the room',()=>{
+        for(let seed=1;seed<9;seed++){
+            const game=new Ratshot(roll(seed)),cat={...game.start};
+            game.enter(3);
+            for(let i=0;i<60*25;i++){
+                game.hearts=5;game.update(1/60,cat);
+                if(i%240===0)for(const r of game.standing.slice(1))game.shake(r,cat);
+                assert.ok(game.standing.filter(r=>['aim','aimOpen','burst','leap'].includes(r.state)).length<=2);
+                assert.ok(game.rats.length<=8);
+            }
+        }
+    });
+
+    it('a dodge just before the hit is perfect, and the reflex returns the shot',()=>{
+        const {game,cat,rat}=duel();
+        game.upgrades.add('reflex');game.safe=0;
+        game.shots.push({x:0,z:4.2,dx:0,dz:1,speed:5,mine:false,kind:'pea',damage:1,push:0,left:9,bounce:0,r:.09});
+        assert.ok(game.dodge(cat,1,0));
+        assert.equal(game.perfects,1);
+        assert.ok(game.slow>0);
+        run(game,{x:3,z:5},1);
+        assert.ok(rat.hp<rat.def.hp);
+        assert.equal(game.hearts,5);
+    });
+
+    it('dodges run out like in the Fight Club, and only a perfect one is free',()=>{
+        const {game,cat}=duel('recruit',9);
+        for(let i=0;i<STAMINA;i++){assert.ok(game.dodge(cat,i%2?1:-1,0));run(game,cat,.65);}
+        assert.equal(game.dodge(cat,1,0),false);
+        assert.ok(game.drain().some(e=>e.type==='tired'));
+        game.shots.push({x:cat.x,z:cat.z-.7,dx:0,dz:1,speed:5,mine:false,kind:'pea',damage:1,push:0,left:9,bounce:0,r:.09});
+        assert.ok(game.dodge(cat,1,0));assert.equal(game.perfects,1);
+        game.shots=[];run(game,cat,5);assert.equal(game.stamina,STAMINA);
+    });
+
+    it('every later room has its own hazard, and hazards hit cats and rats alike',()=>{
+        for(let seed=1;seed<40;seed++){
+            const game=new Ratshot(roll(seed));assert.equal(game.hazard,null);const seen=[];
+            for(let stage=1;stage<4;stage++){game.enter(stage);seen.push(game.hazard.type);}
+            assert.equal(new Set(seen).size,3);game.enter(4);assert.equal(game.hazard,null);
+        }
+        const {game,cat,rat}=duel('recruit',3);
+        const set=(type,item)=>{game.phase='fight';game.safe=0;game.hearts=5;rat.hp=rat.def.hp;rat.state='move';rat.x=0;rat.z=2;Object.assign(cat,{x:0,z:5});game.hazard={type,t:0,next:99,items:[item]};if(type==='boulder')rat.hp=30;};
+        set('traps',{x:0,z:5,r:.42,t:0,state:'set'});run(game,cat,.6);assert.equal(game.hearts,4);
+        set('traps',{x:0,z:2,r:.42,t:0,state:'set'});run(game,cat,.6);assert.equal(rat.hp,rat.def.hp);
+        game.trip(game.hazard.items[0]);run(game,cat,.5);assert.ok(rat.hp<rat.def.hp);
+        set('crates',{x:0,z:5,t:1.2,yaw:0});run(game,cat,.2);assert.equal(game.hearts,4);
+        set('boulder',{across:false,dir:1,x:0,z:0,t:9,y:0,gone:0,rolling:true});run(game,cat,1.5);assert.equal(game.hearts,4);assert.ok(rat.hp<30);
+        assert.equal(game.hazard.items.length,0);
+    });
+
+    it('five hits lose the run, with a pause between them',()=>{
+        const {game,cat}=duel();
+        game.safe=0;
+        assert.ok(game.hurt(cat));assert.equal(game.hurt(cat),false);
+        for(let i=0;i<4;i++){game.safe=0;game.hurt(cat);}
+        assert.equal(game.phase,'lost');
+        assert.deepEqual(shotFeats('lost',game),[]);
+    });
+
+    it('the first card is a second weapon, later ones never repeat what the cat has',()=>{
+        const game=new Ratshot(roll());game.guns=[{id:'pistol',mag:8,load:Infinity}];
+        for(const id of game.offers())assert.ok(WEAPONS[id]&&id!=='pistol');
+        game.stage=2;game.choose('water');
+        for(let i=0;i<40;i++){
+            const cards=game.offers();
+            assert.equal(new Set(cards).size,3);
+            assert.ok(!cards.includes('explosive')&&!cards.includes('water')&&!cards.includes('pistol'));
+        }
+        for(const id of UPGRADES)if(id!=='explosive')game.choose(id);
+        assert.equal(new Set(game.offers()).size,3);assert.ok(game.offers().includes('feast'));
+        assert.equal(game.top,7);
+    });
+
+    it('perks: static jumps on, a ball of yarn tangles, a spare life works once',()=>{
+        const {game,cat,rat}=duel(),other=game.addRat('recruit',{x:1.5,z:1});other.state='move';
+        game.upgrades.add('static');game.damage(rat,9);
+        assert.ok(other.hp<other.def.hp&&other.hp>0);
+        game.tangle({x:1.5,z:1.2});assert.equal(other.state,'stunned');
+        game.upgrades.add('spare');game.hearts=1;game.safe=0;
+        game.hurt(cat);assert.equal(game.hearts,2);assert.equal(game.phase,'fight');
+        game.hearts=1;game.safe=0;game.hurt(cat);assert.equal(game.phase,'lost');
+    });
+
+    it('perks: a piercing shot meets every rat once, and the deserter shoots for the cat',()=>{
+        const {game,cat,rat}=duel('recruit',3),behind=game.addRat('recruit',{x:0,z:.6});
+        Object.assign(behind,{state:'move',wait:99,rest:99,goal:{x:0,z:-2}});
+        game.guns=[{id:'pistol',mag:1,load:0}];game.upgrades.add('pierce');game.fire(cat);run(game,cat,.5);
+        assert.equal(rat.hp,rat.def.hp-1);assert.equal(behind.hp,behind.def.hp-1);
+        game.choose('deserter');game.phase='fight';Object.assign(game.friend,{x:1,z:5});run(game,cat,6);
+        assert.ok(rat.hp+behind.hp<4);
+    });
+
+    it('going deeper keeps weapons and perks and brings tougher rats',()=>{
+        const game=new Ratshot(roll());game.choose('ufo');game.choose('slam');game.enter(4);const {full}=game.tank;
+        game.phase='won';game.deeper();
+        assert.equal(game.phase,'clear');game.choose('magnet');game.choose('quick');assert.equal(game.phase,'open');
+        game.enter(1);
+        assert.equal(game.floor,2);assert.ok(game.has('slam')&&game.guns[1].id==='ufo');
+        assert.ok(game.rats.every(r=>r.hp>r.def.hp));
+        game.enter(4);assert.ok(game.tank.full[1]>full[1]);
+    });
+
+    it('only the third room has a second door, and the lounge pays three cards',()=>{
+        const game=new Ratshot(roll());
+        for(const [stage,doors] of [[0,1],[1,1],[2,2],[3,1],[4,0]]){game.enter(stage);assert.equal(game.doors.length,doors);}
+        game.enter(2);game.through(game.doors[1]);
+        assert.equal(game.room,'lounge');
+        game.waves=[];game.rats=[];run(game,{x:0,z:5},.1);
+        assert.equal(game.due,3);assert.equal(game.elite,true);
+        game.choose('quick');game.choose('fur');assert.equal(game.phase,'clear');
+        game.choose('double');assert.equal(game.phase,'open');
+    });
+
+    it('rooms are furnished without blocking the entrance, the doors or a rat',()=>{
+        for(let seed=1;seed<60;seed++)for(let stage=0;stage<4;stage++){
+            const game=new Ratshot(roll(seed));game.enter(stage);
+            assert.ok(game.free(game.start,.4),game.room+' entrance');
+            for(const d of game.doors)assert.ok(game.free({x:d.x,z:-HZ+.8},.4),game.room+' door');
+            for(const r of game.rats)assert.ok(game.free(r,.3),game.room+' rat');
+        }
+    });
+
+    it('the Sardine Tank only takes damage when it is open, and a returned can hurts it',()=>{
+        const game=new Ratshot(roll()),cat={x:0,z:6};
+        game.enter(4);
+        const {tank}=game,shot={x:0,z:0,dx:0,dz:-1,kind:'pistol',damage:3};
+        game.hitTank(shot);assert.deepEqual(tank.wheels,[6,6,6,6]);
+        tank.state='crash';for(let i=0;i<8;i++)game.hitTank(shot);
+        assert.equal(tank.part,1);
+        game.rats=[];game.boxes=[];game.shots=[{x:0,z:3,dx:0,dz:1,speed:4,mine:false,kind:'can',damage:7,push:0,left:20,bounce:0,r:.26},{x:0,z:4,dx:0,dz:-1,speed:15,mine:true,kind:'pistol',damage:1,push:0,left:9,bounce:0,r:.06}];
+        tank.t=9;for(let i=0;i<80;i++){game.safe=1;game.update(1/60,cat);}
+        assert.equal(game.returned,1);
+        assert.equal(tank.cannon,13);
+        tank.state='load';tank.cannon=1;game.hitTank(shot);
+        assert.equal(tank.part,2);
+        tank.hatch=1;tank.driver=1;game.hitTank(shot);
+        cat.x=tank.x;cat.z=tank.z+2.5;
+        assert.equal(game.pounceTarget(cat),tank);
+        assert.ok(game.pounce(cat));run(game,cat,.5);
+        assert.equal(game.phase,'won');
+        assert.equal(shotMarks('won',false),1000);assert.equal(shotMarks('won',true),2000);assert.equal(shotMarks('lost',true),0);
+    });
+});
+
+describe('Wardrobe',()=>{
+    it('every coat and hat has a film, a photo and a line in all three languages',async()=>{
+        const {COSTUME_FILMS}=await import('../src/game/wardrobeFilms.js');
+        const {COAT_MILESTONES,HATS,SPECIAL_COATS}=await import('../src/game/wardrobe.js');
+        const {existsSync}=await import('node:fs');
+        const ids=['original',...COAT_MILESTONES,...SPECIAL_COATS,...HATS].map(item=>item.id??item);
+        assert.deepEqual(Object.keys(COSTUME_FILMS).sort(),[...ids,'none'].sort());
+        assert.equal(new Set(Object.values(COSTUME_FILMS).map(film=>film.title)).size,ids.length+1);
+        for(const lang of ['en','ja','my']){
+            const text=(await import(`../src/i18n/${lang}.js`)).default;
+            for(const id of [...ids,'none'])assert.ok(text['film.'+id],lang+' '+id);
+        }
+        for(const id of ids)assert.ok(existsSync(new URL(`../public/wardrobe/${id}.webp`,import.meta.url)),id+' photo');
     });
 });

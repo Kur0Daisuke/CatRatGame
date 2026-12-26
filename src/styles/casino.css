@@ -37,6 +37,14 @@ body.heist-film.in-casino .touch-controls{visibility:hidden}
 .lw-tag.is-live{background:#ffd77d;color:#2a1a0c}
 .lw-tag.is-pot{background:none;box-shadow:none;color:#ffe09a;text-shadow:0 1px 3px #000;font-size:clamp(13px,1.3vw,18px)}
 .lw-tag.is-out{opacity:.55}
+/* The cat's stack against the Don's */
+.lw-duel{display:grid;grid-template-columns:1fr minmax(150px,24vw) 1fr;align-items:center;gap:12px;font:600 clamp(12px,1.2vw,16px)/1.2 Oswald,sans-serif;letter-spacing:.03em;text-shadow:0 1px 3px #000}
+.lw-duel b{white-space:nowrap;color:#ffe09a;text-align:right}.lw-duel b:last-child{color:#ff9d86;text-align:left}
+.lw-duel i{display:block;height:11px;background:linear-gradient(180deg,#b3291c,#5c0f0c);box-shadow:0 0 0 2px #1a0d07,0 0 0 3px #c89a52;clip-path:none}
+.lw-duel u{display:block;height:100%;background:linear-gradient(180deg,#ffd873,#b67a22);border-right:3px solid #fff3d0;box-sizing:border-box;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.lw-duel[data-phase="1"] i{box-shadow:0 0 0 2px #1a0d07,0 0 0 3px #e08a3c,0 0 12px #d6521c80}
+.lw-duel[data-phase="2"] i{box-shadow:0 0 0 2px #1a0d07,0 0 0 3px #ff5b45,0 0 16px #ff3a26b0}
+html[lang="my"] .lw-duel :is(b,b *){letter-spacing:0;font-family:"Noto Sans Myanmar",sans-serif}
 /* Any amount: a box to type into */
 .lw-amount{display:flex;align-items:center;gap:6px;padding:0 12px;background:#120b08;box-shadow:inset 0 0 0 2px #c89a52,0 3px 4px #0008;color:#ffda90;font:600 18px Oswald,sans-serif;cursor:text}
 .lw-amount input{width:88px;padding:8px 0;border:0;outline:0;background:none;color:#fff3d6;font:inherit;font-variant-numeric:tabular-nums}
@@ -56,6 +64,7 @@ body.heist-film.in-casino .touch-controls{visibility:hidden}
 .lw-row button{flex:none;min-width:92px;padding:9px 15px;text-shadow:none;filter:drop-shadow(0 3px 4px #0008)}
 .lw-row button span{white-space:nowrap;margin-top:2px;font-size:11px}
 .lw-row button.is-small{min-width:50px;font-size:20px}
+.lw-row.is-many button{min-width:0;padding:9px 12px}
 .lw-row button:disabled,.lw-card button:disabled{opacity:.42;cursor:default}
 .lw-dialog .heist-card button.is-plain{background:linear-gradient(180deg,#6a4a2c,#36220f);color:#ffe9c4}
 .lw-dialog.is-talk[open]{place-items:center end;padding-right:max(12px,7vw)}
@@ -88,3 +97,8 @@ body.in-casino.touch-ui .lw-hud .lw-prompt{bottom:6%}
     body.in-casino[data-phase="heist"] .lw-dares{display:none}
     body.in-casino[data-phase="heist"] .lw-hud .game-hud{bottom:150px}
 }
+
+.lw-music{border-top:1px solid #d9ad6355;margin-top:7px;padding-top:5px;color:#ffda90;font:500 clamp(11px,1vw,14px)/1.45 Oswald,sans-serif;max-width:min(255px,42vw)}
+.lw-music p+p{color:#eadcc6;font-size:.92em}
+.lw-requests .heist-tiers button:disabled{opacity:.76;cursor:default;filter:saturate(.45)}
+.lw-requests .heist-tiers button b{font-size:clamp(14px,1.5vw,19px);line-height:1.2}
