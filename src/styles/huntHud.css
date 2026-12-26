@@ -32,12 +32,6 @@ body:not([data-mode="zen"]) .hud-emblem svg:last-child,body[data-mode="zen"] .hu
     border-left:1px solid #fff4;margin-left:16px;padding-left:15px;font-size:16px;
     letter-spacing:.035em;gap:7px;min-width:66px;
 }
-.hunt-combo {display:flex;align-items:baseline;gap:7px;margin-left:15px;padding-left:15px;border-left:1px solid #fff4;font:500 16px/1.1 "Oswald",sans-serif;color:#dccdb6}
-.hunt-combo[hidden] {display:none}
-.hunt-combo b {font-size:20px;font-weight:600}
-.hunt-combo.is-on b {color:var(--hud-gold)}
-body.touch-ui .hunt-combo {margin-left:7px;padding-left:7px;gap:4px;font-size:11px}
-body.touch-ui .hunt-combo b {font-size:13px}
 .play-status .hud-hourglass {color:#dccdb6}
 .play-status .game-hud{
     bottom:var(--hud-edge);left:var(--hud-edge);grid-template-columns:clamp(252px,22vw,316px);

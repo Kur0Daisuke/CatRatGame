@@ -790,13 +790,6 @@ body.touch-ui .menu-item--mode:not([data-locked="true"]).is-active .menu-item-ar
     padding: 24px;
     background: rgba(8, 10, 8, 0.55);
 }
-.menu-popup[data-popup="customize"]:not([hidden]) {
-    display: block;
-    padding: 0;
-    background: none;
-    pointer-events: none;
-    overflow: visible;
-}
 .menu-exit-screen { z-index: 8; }
 .wood-board {
     --wood-ink: var(--slab-ink);
@@ -1317,6 +1310,49 @@ body.touch-ui .menu-item--mode:not([data-locked="true"]).is-active .menu-item-ar
 .hunt-end-card { max-width: 420px; width: 100%; }
 .hunt-end-card h2 { font-size: 32px; }
 .hunt-end-detail { font-size: 14px; line-height: 1.6; color: var(--slab-mute); margin-bottom: 22px; }
+.hunt-end-overlay > .win-confetti { z-index: 0; }
+.hunt-end-overlay > .hunt-end-card { z-index: 1; }
+.hunt-end-card:has(.hunt-record:not([hidden])) {
+    text-align: center;
+    max-height: calc(100dvh - 48px);
+    background-image: radial-gradient(ellipse at top, #d596392b, transparent 65%), linear-gradient(#423124, #1a120e);
+}
+.hunt-end-card:has(.hunt-record:not([hidden])) h2 { margin-bottom: 8px; line-height: 1.2; }
+.hunt-record {
+    margin: 12px 0 16px;
+    padding: 10px 0 14px;
+    border-block: 1px solid #edc17255;
+    background: radial-gradient(ellipse, #10090299, transparent 74%);
+    font-variant-numeric: tabular-nums;
+}
+.hunt-finish-time {
+    display: block;
+    font-size: clamp(40px, 8vh, 62px);
+    line-height: 1.15;
+    color: #ffdd8a;
+    text-shadow: 0 3px 0 #261405, 0 0 24px #ffb13b40;
+}
+.hunt-finish-caught { font-size: 17px; }
+.hunt-comparison:not(:empty) { margin-top: 10px; color: #f1dabc; font-size: 16px; }
+.hunt-gain {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 5px 36px 7px;
+    background: linear-gradient(#ffe6a0, #dca049);
+    color: #321d0c;
+    clip-path: polygon(0 0, 100% 0, 94% 50%, 100% 100%, 0 100%, 6% 50%);
+    font-size: 20px;
+}
+.hunt-save { margin: 0 0 16px; color: var(--slab-mute); font-size: 13px; }
+.hunt-record:not([hidden]) + .hunt-end-detail { margin: 0 0 8px; }
+.hunt-gain:empty, .hunt-save:empty, .hunt-end-detail:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .hunt-gain { animation: hunt-ribbon .45s .2s backwards; }
+    @keyframes hunt-ribbon {
+        from { transform: scale(.65); opacity: 0; }
+        70% { transform: scale(1.08); }
+    }
+}
 .hunt-end-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .hunt-end-actions button { flex: 1; min-width: 140px; padding: 14px 16px; border: 0; font-weight: 700; letter-spacing: .06em; }
 .hunt-end-retry {

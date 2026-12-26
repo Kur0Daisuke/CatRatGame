@@ -26,7 +26,7 @@ const card = (kind,id) => {
 export const wardrobeHtml = () => `
     <div class="wood-board wardrobe" role="dialog" aria-modal="true" aria-labelledby="board-customize-title">
         <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
-        <h2 id="board-customize-title" data-i18n="menu.customize">Customization</h2>
+        <h2 id="board-customize-title" data-i18n="casa.trunk">Costumes</h2>
         <div class="wardrobe-tabs" role="tablist" data-i18n-aria="menu.customize">
             ${Object.entries(RACKS).map(([kind,{label}]) => `<button type="button" class="wardrobe-tab" role="tab" id="wardrobe-tab-${kind}" aria-controls="wardrobe-rack-${kind}" data-rack="${kind}"><span data-i18n="${label}"></span><small></small></button>`).join('')}
         </div>

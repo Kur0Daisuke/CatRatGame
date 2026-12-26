@@ -1,6 +1,6 @@
 import { canGrab } from '../game/dogPursuit.js';
 import * as THREE from 'three';
-import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
+import { sampleTerrainHeight } from '../core/collision.js';
 import {
     CAT_CAUGHT,
     CAT_ESCAPE,
@@ -25,7 +25,6 @@ import { qteSkill } from './qteDifficulty.js';
 
 const GRAB_SECONDS = 0.42;
 const FAIL_CAT_STUN = 1.35;
-const ESCAPE_KNOCK = 2.7;
 
 /**
  * Same sweeping marker as the rat pounce check. Round count is 3 to 5.
@@ -35,7 +34,7 @@ export const DOG_QTE = { speed: 0.94, zoneWidth: 0.16, speedJitter: 0.08 };
 
 /**
  * Caught scene uses the rat skill-check bar.
- * Clearing every round stuns the dog for 5 seconds.
+ * Clearing every round frees the cat and stuns the dog for 3 seconds.
  */
 export class DogCatchSystem {
     constructor({ camera, renderer, player, dog, isPounceActive, onQteStart, isHuntEnded, onCatFreed, tryBlockCatch }) {
@@ -267,7 +266,6 @@ export class DogCatchSystem {
         this.player.isLocked = false;
 
         if (success) {
-            this.knockCatFree();
             this.onCatFreed?.();
             this.dog.clearHunt();
             this.dog.catchImmunity = 2;
@@ -295,20 +293,6 @@ export class DogCatchSystem {
         this.overlayEl.hidden = true;
         this.toastEl.hidden = true;
         if (this.player) this.player.isLocked = false;
-    }
-
-    knockCatFree() {
-        const cat = this.player.container.position;
-        const dog = this.dog.container.position;
-        let dx = cat.x - dog.x;
-        let dz = cat.z - dog.z;
-        const len = Math.hypot(dx, dz) || 1;
-        dx /= len;
-        dz /= len;
-        cat.x += dx * ESCAPE_KNOCK;
-        cat.z += dz * ESCAPE_KNOCK;
-        clampPositionToArena(cat);
-        applyTerrainPose(this.player.container, this.player.headingYaw, 0);
     }
 
     updateCamera(delta) {

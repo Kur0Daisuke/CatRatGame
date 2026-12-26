@@ -208,6 +208,7 @@ export class TreeClimbSystem {
                 this.state = 'perched';
                 this.player.isTreeClimbing = false;
                 this.player.isTreePerched = true;
+                this.onPerch?.(tree);
                 this.player.isLocked = true;
                 this.applyClimbTransform(this.climbTopY, 0.15);
                 if (this.player.catModel) {

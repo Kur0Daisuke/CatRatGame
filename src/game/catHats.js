@@ -4,6 +4,7 @@ import { ModelLoader } from '../core/modelLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { equippedHatId } from './wardrobe.js';
 import { hatModels } from './hatModels.js';
+import { catCollar } from './catCollar.js';
 
 const BUTT_CHANCE = 0.12;
 
@@ -16,7 +17,7 @@ const HAT_URL = {
 };
 
 /** Brim width relative to the cat's body. Wide brims are meant to stick out. */
-const BRIM_FIT = { propeller: .74, fedora: 1.08, don: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, helmet: .92, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
+const BRIM_FIT = { royal:.62, propeller: .74, fedora: 1.08, don: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, helmet: .92, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
 
 const templates = new Map();
 
@@ -45,6 +46,7 @@ function loadFitted(id) {
 
 function loadTemplate(id) {
     if (FITTED.has(id)) return loadFitted(id);
+    if (id === 'collar') return Promise.resolve(null);
     if (hatModels[id] && !templates.has(id)) templates.set(id, Promise.resolve(hatModels[id]()));
     if (!templates.has(id)) {
         const pending = new ModelLoader().loadAsync(HAT_URL[id]).then(({ scene }) => {
@@ -153,7 +155,7 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
     const previous = model.getObjectByName('cat-hat');
     if (previous) previous.removeFromParent();
     const id = equippedHatId();
-    if (!id || (!hatModels[id] && !FITTED.has(id) && !HAT_URL[id])) return Promise.resolve(true);
+    if (!id || (id !== 'collar' && !hatModels[id] && !FITTED.has(id) && !HAT_URL[id])) return Promise.resolve(true);
 
     return loadTemplate(id).then((template) => {
         if (model.userData.hatReq !== req || equippedHatId() !== id) return false;
@@ -167,6 +169,12 @@ export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
         }
         const { box, toModel } = boundsInModel(model, mesh);
         if (box.isEmpty()) return;
+        if (id === 'collar') {
+            const gear = catCollar(mesh, box, toModel);
+            gear.name = 'cat-hat';
+            mesh.add(gear);
+            return true;
+        }
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
         const toMesh = new THREE.Matrix4().copy(toModel).invert();

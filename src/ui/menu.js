@@ -1,8 +1,6 @@
 import { mountControllerSetup } from '../core/padSetup.js';
 import { progress, chapters } from '../tutorial/progress.js';
-import { gameSfx } from '../systems/gameSfx.js';
-import { crumple, warmPaper } from '../tutorial/paper.js';
-import { loadLeaderboard, renderHighScoresHtml } from '../systems/highScores.js';
+import { loadLeaderboard } from '../systems/highScores.js';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
@@ -15,12 +13,10 @@ import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
 import { createMenuHighlights } from './menuHighlights.js';
-import { achievementSummary, unlockedAchievementIds, onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
+import { achievementSummary, unlockedAchievementIds, onAchievementsChange } from '../systems/achievements.js';
 import { RATS_TO_WIN } from '../systems/huntSession.js';
 import { isZenUnlocked } from '../game/zenRules.js';
 import { minigameSheetHtml, refreshMinigames } from './minigameMenu.js';
-import { bindWardrobe, wardrobeHtml } from './wardrobePanel.js';
-import { applyEquippedHat } from '../game/catHats.js';
 import { bindPlaytestForm, playtestSheetHtml } from './playtestForm.js';
 import {
     HATS,
@@ -28,15 +24,13 @@ import {
     isCoatUnlocked,
     isHatUnlocked,
     onWardrobeChange,
-    setEquippedCoat,
-    setEquippedHat,
     unlockHat
 } from '../game/wardrobe.js';
 import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/index.js';
 
-const POPUPS = ['minigames', 'leaderboard', 'achievements', 'settings', 'customize', 'feedback'];
+const POPUPS = ['minigames', 'settings', 'feedback'];
 
-export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasino, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFight, onLab, onRatshot, onCasino, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
 
     const root = document.createElement('main');
@@ -65,9 +59,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
                 <button type="button" class="menu-item menu-item--mode" data-menu="zen" disabled><span data-i18n="menu.zen">Zen</span><span class="menu-lock" hidden><span class="menu-lock-label" data-i18n="menu.locked">Locked</span><svg class="menu-lock-icon" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4A3.6 3.6 0 0 0 4.4 5v2.1H3.3A1.3 1.3 0 0 0 2 8.4v5.3A1.3 1.3 0 0 0 3.3 15h9.4A1.3 1.3 0 0 0 14 13.7V8.4A1.3 1.3 0 0 0 12.7 7.1H11.6V5A3.6 3.6 0 0 0 8 1.4zm0 1.5A2.1 2.1 0 0 1 10.1 5v2.1H5.9V5A2.1 2.1 0 0 1 8 2.9z"/></svg></span><span class="menu-item-arrow" aria-hidden="true"></span></button>
                 <button type="button" class="menu-item menu-item--mode" data-menu="minigames" disabled><span data-i18n="menu.minigames">Minigames</span><span class="menu-item-arrow" aria-hidden="true"></span></button>
                 <button type="button" class="menu-item" data-menu="training" disabled><span data-i18n="menu.tutorial">Tutorial</span> <span class="menu-training-count"></span></button>
-                <button type="button" class="menu-item" data-menu="achievements"><span data-i18n="menu.achievements">Achievements</span> <span class="menu-ach-count"></span></button>
-                <button type="button" class="menu-item" data-menu="leaderboard" data-i18n="menu.leaderboard">Leaderboard</button>
-                <button type="button" class="menu-item" data-menu="customize" data-i18n="menu.customize">Customization</button>
+                <button type="button" class="menu-item" data-menu="home"><span data-i18n="casa.title">Casa Gato</span> <span class="menu-ach-count"></span></button>
                 <button type="button" class="menu-item" data-menu="settings" data-i18n="menu.settings">Settings</button>
             </nav>
             <p class="menu-status" role="status"></p>
@@ -83,28 +75,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         </button>
         <div class="menu-popup" hidden data-popup="minigames">
             ${minigameSheetHtml()}
-        </div>
-        <div class="menu-popup" hidden data-popup="leaderboard">
-            <section class="training-paper score-page" role="dialog" aria-modal="true" aria-labelledby="board-leaderboard-title">
-                <button type="button" class="book-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
-                <div class="book-kicker" data-i18n-html="handbook.kicker">GATO RATO &nbsp; / &nbsp; FIELD NOTES</div>
-                <h2 id="board-leaderboard-title" data-i18n="menu.leaderboard">Leaderboard</h2>
-                <div class="score-tabs" role="tablist" aria-label="Leaderboard boards">
-                    <button type="button" class="is-active" role="tab" aria-selected="true" data-board-tab="hunt" data-i18n="menu.huntTab">Hunt</button>
-                    <button type="button" role="tab" aria-selected="false" data-board-tab="zen" data-i18n="menu.zenTab">Zen</button>
-                </div>
-                <div class="high-scores-body"></div>
-                <p class="wood-foot" data-board-foot>Hunt clears rank by time. More lives break a tie.</p>
-            </section>
-        </div>
-        <div class="menu-popup" hidden data-popup="achievements">
-            <div class="wood-board wood-board--wide" role="dialog" aria-modal="true" aria-labelledby="board-achievements-title">
-                <button type="button" class="wood-close" data-close data-i18n-aria="menu.close" aria-label="Close">×</button>
-                <p class="wood-kicker" data-i18n="menu.scratchMarks">Scratch marks</p>
-                <h2 id="board-achievements-title" data-i18n="menu.achievements">Achievements</h2>
-                <div class="achievements-body wood-body"></div>
-                <p class="wood-foot" data-i18n="menu.achievementsFoot">Kept in this browser. A hunt has to be underway for new ones to count.</p>
-            </div>
         </div>
         <div class="menu-popup" hidden data-popup="settings">
             <div class="wood-board wood-board--wide" role="dialog" aria-modal="true" aria-labelledby="board-settings-title">
@@ -148,9 +118,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
                 </div>
             </div>
         </div>
-        <div class="menu-popup" hidden data-popup="customize">
-            ${wardrobeHtml()}
-        </div>
         <div class="menu-popup" hidden data-popup="feedback">
             ${playtestSheetHtml()}
         </div>
@@ -162,7 +129,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
     mountControllerSetup(menuControls);
     if (!touch) mountKeybindSettings(root.querySelector('.wood-controls'));
 
-    const scoresBody = root.querySelector('.high-scores-body');
     const startBtn = root.querySelector('[data-menu="start"]');
     const status = root.querySelector('.menu-status');
     let statusTimer = 0;
@@ -174,7 +140,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
             if (status.textContent === text) status.textContent = '';
         }, 4000);
     }
-    const wardrobe = bindWardrobe(root, { player, wear });
     const menuItems = [...root.querySelectorAll('.menu-item')];
     const minigamesBtn = root.querySelector('[data-menu="minigames"]');
     const trainingBtn = root.querySelector('[data-menu="training"]');
@@ -194,9 +159,10 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
     function refreshHighlights() {
         const groups = unlocks();
         for (const item of menuItems) {
-            const ids = groups[item.dataset.menu];
+            const home = item.dataset.menu === 'home';
+            const ids = home ? [...groups.achievements, ...groups.customize] : groups[item.dataset.menu];
             if (!ids) continue;
-            const fresh = highlights.pending(ids).length > 0;
+            const fresh = highlights.pending(ids).length > 0 || (home && homeNews().length > 0);
             item.classList.toggle('has-new', fresh);
             if (fresh) item.setAttribute('aria-description', 'New unlock');
             else item.removeAttribute('aria-description');
@@ -205,14 +171,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
     function acknowledge(section) {
         const ids = unlocks()[section];
         if (!ids) return;
-        const pending = new Set(highlights.pending(ids));
-        if (section === 'achievements') {
-            for (const row of achBody.querySelectorAll('[data-achievement]')) {
-                row.classList.toggle('has-new', pending.has('award:' + row.dataset.achievement));
-            }
-        } else if (section === 'customize') {
-            wardrobe.news(pending);
-        }
         highlights.acknowledge(ids);
         refreshHighlights();
     }
@@ -228,41 +186,14 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
     const chatterToggle = root.querySelector('#menu-chatter-toggle');
 
     const achCount = root.querySelector('.menu-ach-count');
-    const achBody = root.querySelector('.achievements-body');
     function refreshAchievements() {
         if (achCount) achCount.textContent = achievementSummary();
-        if (achBody) achBody.innerHTML = renderAchievementsHtml();
         refreshHighlights();
     }
     refreshAchievements();
     onAchievementsChange(refreshAchievements);
 
-    let boardTab = 'hunt';
-    const boardFoot = root.querySelector('[data-board-foot]');
-    const boardTabs = [...root.querySelectorAll('[data-board-tab]')];
-    function showBoard(tab) {
-        boardTab = tab === 'zen' ? 'zen' : 'hunt';
-        boardTabs.forEach((button) => {
-            const on = button.dataset.boardTab === boardTab;
-            button.classList.toggle('is-active', on);
-            button.setAttribute('aria-selected', String(on));
-        });
-        if (boardFoot) {
-            boardFoot.textContent = boardTab === 'zen' ? t('menu.zenFoot') : t('menu.huntFoot');
-        }
-        if (scoresBody) scoresBody.innerHTML = renderHighScoresHtml(boardTab);
-    }
-    boardTabs.forEach((button) => {
-        button.addEventListener('click', () => showBoard(button.dataset.boardTab));
-    });
-
-    async function refreshHighScores() {
-        if (!scoresBody) return;
-        const loading = loadLeaderboard();
-        showBoard(boardTab);
-        await loading;
-        showBoard(boardTab);
-    }
+    const refreshHighScores = () => loadLeaderboard();
     void refreshHighScores();
 
     const discoEl = root.querySelector('.menu-disco');
@@ -324,17 +255,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         const span = framedSpan;
         camera.position.set(span * 0.22, span * 0.16, span * 1.85);
         camera.lookAt(0, span * 0.02, 0);
-        // The cat steps aside for the wardrobe, so that both can be seen.
-        const stage = renderer.domElement.getBoundingClientRect();
-        const board = root.querySelector('[data-popup="customize"]:not([hidden]) .wardrobe')?.getBoundingClientRect();
-        if (board && stage.width) {
-            const free = stage.right - Math.max(stage.left, board.right);
-            camera.setViewOffset(stage.width, stage.height, free / 2 - stage.width / 2, 0, stage.width, stage.height);
-            camera.zoom = Math.min(1, free / (stage.height * 0.62));
-        } else {
-            camera.clearViewOffset();
-            camera.zoom = 1;
-        }
         camera.updateProjectionMatrix();
     }
 
@@ -517,13 +437,11 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         if (isPopupOpen()) {
             heldSpin.padLeft = false;
             heldSpin.padRight = false;
-            if (crumpling) return;
             if (pad.just.b || pad.just.start) {
                 closePopups();
                 return;
             }
-            const board = root.querySelector('.menu-popup:not([hidden]) :is(.wood-board, .playtest-sheet, .score-page)');
-            if (board?.matches('.wardrobe') && wardrobe.pad(pad, delta)) return;
+            const board = root.querySelector('.menu-popup:not([hidden]) :is(.wood-board, .playtest-sheet)');
             if (board) navigateDialog(board, pad, delta, repeatMenuY, repeatMenuX);
             return;
         }
@@ -564,8 +482,7 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         model = cloneSkinned(player.catModel);
         model.position.set(0, 0, 0);
         model.quaternion.identity();
-        const trying = !root.querySelector('[data-popup="customize"]').hidden;
-        model.rotation.y = trying || ['graduate', 'thief', 'headband', 'visor', 'aces', 'helmet'].includes(equippedHatId()) ? 0.4 : Math.PI;
+        model.rotation.y = ['graduate', 'thief', 'headband', 'visor', 'aces', 'helmet'].includes(equippedHatId()) ? 0.4 : Math.PI;
         model.updateWorldMatrix(false, true, true);
         const box = bodyBounds(model);
         const center = box.getCenter(new THREE.Vector3());
@@ -589,7 +506,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
     }
 
     function refreshWardrobe() {
-        wardrobe.refresh();
         refreshHighlights();
     }
 
@@ -625,31 +541,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         setStatus(t('menu.catLoadFail'), { persist: true });
     });
 
-    async function wear(kind, id) {
-        if (kind === 'hat') {
-            const hat = id === 'none' ? null : id;
-            setEquippedHat(hat);
-            setStatus(hat ? t('menu.hatOn', { hat: t('hat.' + hat) }) : t('menu.hatOff'));
-            if (await applyEquippedHat(player.catModel, { roll: false })) showPreview();
-            return;
-        }
-        const starters = [startBtn, zenBtn, minigamesBtn, trainingBtn];
-        starters.forEach((button) => { button.disabled = true; });
-        wardrobe.busy = true;
-        setStatus(t('menu.loadingCoat'), { persist: true });
-        try {
-            setEquippedCoat(id);
-            await player.setCatModel(id);
-            ready();
-        } catch {
-            setStatus(t('menu.coatLoadFail'), { persist: true });
-            starters.forEach((button) => { button.disabled = !player.catModel; });
-        } finally {
-            wardrobe.busy = false;
-            refreshWardrobe();
-        }
-    }
-
     onWardrobeChange(() => refreshWardrobe());
 
     function setActiveItem(item) {
@@ -667,26 +558,13 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
             if (!popup) return;
             popup.hidden = id !== name;
         });
-        const dialog = root.querySelector(`[data-popup="${name}"] :is(.wood-board, .playtest-sheet, .score-page)`);
+        const dialog = root.querySelector(`[data-popup="${name}"] :is(.wood-board, .playtest-sheet)`);
         dialog?.querySelector('[data-close]')?.focus();
-        if (name === 'achievements') refreshAchievements();
         if (name === 'minigames') {
             refreshMinigames(root);
             dialog.querySelector('[data-minigame]').focus();
         }
         acknowledge(name);
-        if (name === 'customize') {
-            wardrobe.open();
-            if (model) model.rotation.y = 0.45;
-        }
-        frameCatCamera();
-        if (name === 'leaderboard') {
-            void refreshHighScores();
-            void gameSfx.unlock().then(() => gameSfx.paper());
-            warmPaper();
-            dialog.scrollTop = 0;
-            boardTabs.find((tab) => tab.classList.contains('is-active'))?.focus({ preventScroll: true });
-        }
         if (name === 'settings') {
             menuSettingsTabs.show('general');
             if (document.body.classList.contains('using-pad')) dialog.querySelector('[data-settings-tab="general"]')?.focus();
@@ -695,27 +573,12 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         }
     }
 
-    const scorePopup = root.querySelector('[data-popup="leaderboard"]');
-    const scorePage = scorePopup.querySelector('.score-page');
-    let crumpling = false;
-    /** The score page is crumpled up and thrown away, like the handbook. */
-    async function tossScores() {
-        crumpling = true;
-        await crumple(scorePage);
-        crumpling = false;
-        scorePopup.hidden = true;
-        scorePage.hidden = false;
-        if (!root.hidden) root.querySelector('[data-menu="leaderboard"]').focus({ preventScroll: true });
-    }
     function closePopups() {
-        if (crumpling) return;
         POPUPS.forEach((id) => {
             const popup = root.querySelector(`[data-popup="${id}"]`);
             if (!popup || popup.hidden) return;
-            if (popup === scorePopup && !root.hidden) void tossScores();
-            else popup.hidden = true;
+            popup.hidden = true;
         });
-        frameCatCamera();
     }
 
     function isPopupOpen() {
@@ -738,6 +601,10 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         }
         setActiveItem(item);
         if (item.disabled) return;
+        if (action === 'home') {
+            if(player.catModel){closePopups();onHome();}
+            return;
+        }
         if (action === 'start' || action === 'zen') {
             acknowledge(action);
             closePopups();
@@ -791,7 +658,6 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
         const about = root.querySelector('[data-about="p1"]');
         if (about) about.textContent = t('about.p1', { n: RATS_TO_WIN });
         refreshAchievements();
-        showBoard(boardTab);
         refreshTraining();
         refreshWardrobe();
         refreshMinigames(root);
@@ -884,8 +750,17 @@ export function createMenu({ player, onHeist, onFight, onLab, onRatshot, onCasin
             }
             renderer.render(preview, camera);
         },
+        focusHome() {
+            const item = root.querySelector('[data-menu="home"]');
+            setActiveItem(item);
+            item.focus({ preventScroll: true });
+        },
+        /** What is new for the boards in Casa Gato. */
+        news: {
+            pending: (section) => new Set(highlights.pending(unlocks()[section] ?? [])),
+            acknowledge
+        },
         refreshHighScores,
-        redrawScores() { showBoard(boardTab); },
         getSelectedCatLabel() {
             return getCatLabel(player.catModelId);
         }

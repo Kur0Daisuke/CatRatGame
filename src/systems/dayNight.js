@@ -311,6 +311,12 @@ export function createDayNight({ scene, sky, player }) {
             }
             restoreDay();
         },
+        /** Stop the clock at one moment of the day, for the home screen. */
+        hold(at) {
+            active = true;
+            elapsed = at * CYCLE_SECONDS;
+            applyCycle();
+        },
         nightAmount() {
             return active ? nightMix : 0;
         },

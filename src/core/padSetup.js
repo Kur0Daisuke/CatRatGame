@@ -66,7 +66,7 @@ function addIconSelector(parent) {
 const steps = [
     ['up', 'pad.up'], ['down', 'pad.down'], ['left', 'pad.left'], ['right', 'pad.right'],
     ['a', 'pad.confirm'], ['b', 'pad.back'], ['start', 'pad.pause'],
-    ['x', 'pad.pounce'], ['y', 'pad.climb'], ['rt', 'pad.run'], ['lt', 'pad.sneak']
+    ['x', 'pad.pounce'], ['y', 'pad.climb'], ['rt', 'pad.run'], ['lt', 'pad.sneak'], ['back','controls.journal']
 ];
 const profiles = new Map();
 const key = id => 'catrat-pad-v1-' + id;
@@ -148,6 +148,8 @@ export function captureSetup(pad) {
         return true;
     }
     const [name, label] = steps[s.step];
+    const skip=s.dialog.querySelector('[data-skip-journal]');
+    if(skip)skip.hidden=name!=='back';
     const title = (s.step+1) + ' / ' + steps.length + '   ' + t(label);
     if (prompt.textContent !== title) {
         prompt.textContent = title;
@@ -188,6 +190,15 @@ export function mountControllerSetup(pane) {
     host.firstElementChild.onclick = () => startSetup(dialog);
     host.lastElementChild.onclick = () => startSetup(dialog,true);
     dialog.querySelector('button').onclick = finish;
+    const skip=document.createElement('button');
+    skip.type='button';skip.className='wood-btn';skip.dataset.skipJournal='';
+    skip.textContent=t('pad.skipJournal');skip.hidden=true;dialog.append(skip);
+    skip.onclick=()=>{
+        if(setup&&steps[setup.step]?.[0]==='back'){
+            store(setup.id,setup.profile);finish();
+        }
+    };
+    dialog.addEventListener('close',()=>{skip.hidden=true;});
     addIconSelector(dialog);
     dialog.addEventListener('cancel', e => {e.preventDefault();finish();});
     dialog.addEventListener('keydown', e => e.stopPropagation());
@@ -195,6 +206,7 @@ export function mountControllerSetup(pane) {
         host.firstElementChild.textContent = t('pad.setup');
         host.lastElementChild.textContent = t('pad.reset');
         dialog.querySelector('.wood-kicker').textContent = t('pad.kicker');
+        skip.textContent=t('pad.skipJournal');
         dialog.querySelector('.wood-btn').textContent = t('pad.cancel');
         refreshIcons();
     });

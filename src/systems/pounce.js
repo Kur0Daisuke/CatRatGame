@@ -53,9 +53,7 @@ export class PounceSystem {
         this.elapsed = 0;
         this.score = 0;
         this.catches = 0;
-        this.ratTotal = 0;
         this.scoreMode = 'hunt';
-        this.onRatEliminated = null;
         this.dumbTricks = null;
         this.resolved = false;
 
@@ -246,6 +244,7 @@ export class PounceSystem {
         this.elapsed = 0;
         this.resolved = false;
         this.strike = {
+            sneak: this.player.isSneaking || this.player.sneakHeld || this.player.padSneak || this.player.touchSneak,
             kind: rat.kind,
             bush: this.player.bushCoverActive === true,
             speed: (this.player.speedBoostMul || 1) > 1.01,
@@ -393,6 +392,9 @@ export class PounceSystem {
         if (this.resolved || this.state !== 'qte') return;
 
         const rat = this.targetRat;
+        const width=this.qteRoundZoneWidth;
+        const perfect=Math.abs(this.qteMarker-this.qteZoneStart-width/2)<=width/6;
+        this.onTiming?.({success:!!(success&&rat),perfect});
         if (success && rat) {
             if (this.qteRound < this.qteRoundsTotal) {
                 gameSfx.playSkillHit(this.qteRound);
@@ -419,7 +421,7 @@ export class PounceSystem {
 
         if (success && rat) {
             this.catches += 1;
-            this.score += this.scoreMode === 'zen' ? zenMarkForKind(rat.kind) : 1;
+            if (this.scoreMode === 'zen') this.score += zenMarkForKind(rat.kind);
             this.syncScoreLabel();
             this.scoreEl.classList.remove('pulse');
             void this.scoreEl.offsetWidth;
@@ -454,16 +456,16 @@ export class PounceSystem {
         this.onRatCaught?.({
             kind,
             golden: !!rat.golden,
+            loot: rat.loot || 0,
+            sneak: !!strike.sneak,
             bush: strike.bush === true,
             speed: strike.speed === true || (this.player.speedBoostMul || 1) > 1.01,
             warning: strike.warning === true,
             chatting: strike.chatting === true
         });
-        this.onRatEliminated?.(this.rats.length);
     }
 
-    setRatTotal(total) {
-        this.ratTotal = total;
+    resetCatches() {
         this.score = 0;
         this.catches = 0;
         this.syncScoreLabel();
@@ -480,8 +482,8 @@ export class PounceSystem {
             this.scoreEl.setAttribute('aria-label', t('board.marks', { n: this.score }));
             return;
         }
-        this.scoreEl.textContent = `${this.score}/${RATS_TO_WIN}`;
-        this.scoreEl.setAttribute('aria-label', t('hud.rats', { caught: this.score, n: RATS_TO_WIN }));
+        this.scoreEl.textContent = `${this.catches}/${RATS_TO_WIN}`;
+        this.scoreEl.setAttribute('aria-label', t('hud.rats', { caught: this.catches, n: RATS_TO_WIN }));
     }
 
     updatePounceCamera(delta, rat) {
@@ -624,9 +626,7 @@ export class PounceSystem {
             }
         }
         this.hidePrompt();
-        this.score = 0;
-        this.catches = 0;
-        this.syncScoreLabel();
+        this.resetCatches();
         this.scoreEl.classList.remove('pulse');
         this.returnToIdle(false);
     }

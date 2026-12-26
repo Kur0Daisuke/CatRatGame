@@ -423,6 +423,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         follow(dt);
         hud.update(dt,game,!!game.pounceTarget(cat),camera);
         if (game.phase === 'cleared' && game.phaseTime > 2.3) {
+            player.onFightRound?.();
             if (game.beatChampion) {
                 // Leave the old champion flat on his back behind the winner.
                 const [loser] = game.foes;

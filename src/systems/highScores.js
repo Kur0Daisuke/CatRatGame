@@ -1,3 +1,4 @@
+import { formatHuntTime } from '../game/huntRecord.js';
 import { compareScores, compareZenScores } from '../../netlify/functions/_shared/leaderboard.ts';
 import { t } from '../i18n/index.js';
 
@@ -14,17 +15,7 @@ let cachedZen = [];
 let loadState = 'idle';
 let loadError = null;
 
-export function formatHuntTime(seconds) {
-    const total = Math.max(0, seconds);
-    const ticks = Math.floor(total * 10);
-    const mins = Math.floor(ticks / 600);
-    const secs = Math.floor(ticks / 10) % 60;
-    const tenths = ticks % 10;
-    if (mins > 0) {
-        return `${mins}:${String(secs).padStart(2, '0')}.${tenths}`;
-    }
-    return `${secs}.${tenths}s`;
-}
+export { formatHuntTime };
 
 export function getHighScores() {
     return cachedScores
@@ -220,13 +211,12 @@ export async function retryPendingScores() {
 
 // Reconnection can precede the leaderboard becoming reachable. Retry transient
 // failures even if no further browser online event arrives.
-export function startScoreSync({ onSaved, onChange }) {
+export function startScoreSync({ onSaved }) {
     let timer;
     let busy = false;
     let delay = 5000;
     function schedule() {
         clearTimeout(timer);
-        onChange();
         if (!busy && !isOffline() && pendingRuns().length) {
             timer = setTimeout(sync, delay);
         }

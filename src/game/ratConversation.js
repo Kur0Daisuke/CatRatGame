@@ -191,7 +191,7 @@ function tryStartNewConversations(allRats, limit) {
     }
 }
 
-export function updateRatConversations(allRats, delta, catPos = null) {
+export function updateRatConversations(allRats, delta, catPos = null, rank = 0) {
     // Scattering one council can interrupt and remove other councils mid-update.
     const active = conversations.slice();
     for (let c = active.length - 1; c >= 0; c--) {
@@ -236,7 +236,9 @@ export function updateRatConversations(allRats, delta, catPos = null) {
             const speaker = conv.members[conv.speakerIndex % conv.members.length];
             conv.speakerIndex += 1;
             if (speaker?.showChatBubble) {
-                const line = pickLine(speaker, conv.members);
+                const line = rank && Math.random()<.32
+                ? pickDlg('dlg.fame.'+(rank===10?3:rank>=7?2:rank>=4?1:0),3)
+                : pickLine(speaker, conv.members);
                 speaker.showChatBubble(line);
                 speaker.isSpeaking = true;
             }

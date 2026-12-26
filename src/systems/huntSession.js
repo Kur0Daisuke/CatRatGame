@@ -1,36 +1,27 @@
+import { huntRecord } from '../game/huntRecord.js';
 import { formatHuntTime, saveRun } from './highScores.js';
 import { CATCHES_PER_HEART, advanceZenRecovery, huntEndsOnCatchCount, zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { createHoldRepeat, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { createWinConfetti } from '../ui/winConfetti.js';
 import { onLanguageChange, t } from '../i18n/index.js';
-import { createHuntCombo } from '../game/huntCombo.js';
+import { createZenProfile } from '../game/zenProfile.js';
 
 export const START_LIVES = 9;
 export const RATS_TO_WIN = 25;
 
-const BEST_POINTS = 'catrat-hunt-best-points';
-
-/** Remembers the best score on this device. Returns true for a new record. */
-function keepBestPoints(points) {
-    try {
-        if (points <= (Number(localStorage.getItem(BEST_POINTS)) || 0)) return false;
-        localStorage.setItem(BEST_POINTS, String(points));
-        return true;
-    } catch { return false; }
-}
-
-export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
-    const combo = createHuntCombo();
+export function createHuntSession({ onEnd, getCatLabel, getCatchCount, getBestTime }) {
     let generation = 0;
     let active = false;
     let ended = false;
     let elapsed = 0;
     let lives = START_LIVES;
-    let totalRats = 0;
-    let ratsRemaining = 0;
     let mode = 'hunt';
-    let zenMarks = 0, progress = 0;
+    const wallet=createZenProfile({
+        getItem:key=>localStorage.getItem(key),
+        setItem:(key,value)=>localStorage.setItem(key,value)
+    });
+    let progress = 0;
 
     const timerEl = document.createElement('div');
     timerEl.className = 'pounce-score hud-stat--timer';
@@ -46,33 +37,6 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
     livesEl.className = 'pounce-score hud-stat--lives';
     livesEl.setAttribute('aria-label', `Lives ${START_LIVES}`);
 
-    const comboEl = document.createElement('div');
-    comboEl.className = 'hunt-combo';
-    comboEl.innerHTML = '<b></b><span></span>';
-    function syncCombo() {
-        comboEl.hidden = mode === 'zen' || !combo.points;
-        comboEl.classList.toggle('is-on', combo.times > 1);
-        comboEl.children[0].textContent = '×' + Math.max(1, combo.times);
-        comboEl.children[1].textContent = combo.points.toLocaleString();
-        comboEl.setAttribute('aria-label', t('combo.label', { times: Math.max(1, combo.times), points: combo.points }));
-    }
-    function noteComboCatch(kind, golden) {
-        if (mode === 'zen' || !active || ended) return 0;
-        const { times, gained } = combo.caught(kind, golden);
-        syncCombo();
-        comboEl.animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], 320);
-        onCombo?.(t(times > 1 ? 'combo.up' : 'combo.first', { times, points: gained }), 'success');
-        return times;
-    }
-    /** @param {'noticed'|'missed'|'bitten'} reason */
-    function breakCombo(reason) {
-        if (mode === 'zen' || !active || ended) return;
-        const lost = combo.broken(reason);
-        if (!lost) return;
-        syncCombo();
-        if (lost > 1) onCombo?.(t('combo.' + reason), 'fail');
-    }
-
     const overlayEl = document.createElement('div');
     overlayEl.className = 'hunt-end-overlay';
     overlayEl.hidden = true;
@@ -80,7 +44,14 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
         <div class="hunt-end-card wood-board" role="dialog" aria-labelledby="hunt-end-title">
             <p class="eyebrow" id="hunt-end-eyebrow" data-i18n="end.huntOver">HUNT OVER</p>
             <h2 id="hunt-end-title">Title</h2>
+            <div class="hunt-record" hidden>
+                <strong class="hunt-finish-time"></strong>
+                <span class="hunt-finish-caught"></span>
+                <div class="hunt-comparison"></div>
+                <strong class="hunt-gain"></strong>
+            </div>
             <p class="hunt-end-detail"></p>
+            <p class="hunt-save" role="status"></p>
             <div class="hunt-end-actions" role="listbox" data-i18n-aria="end.afterHunt" aria-label="After the hunt">
                 <button type="button" class="hunt-end-retry is-go" role="option" data-i18n="end.tryAgain">Try again</button>
                 <button type="button" class="hunt-end-menu is-quit" role="option" data-i18n="end.mainMenu">Main menu</button>
@@ -93,11 +64,13 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
     const titleEl = overlayEl.querySelector('#hunt-end-title');
     const eyebrowEl = overlayEl.querySelector('#hunt-end-eyebrow');
     const detailEl = overlayEl.querySelector('.hunt-end-detail');
+    const recordEl = overlayEl.querySelector('.hunt-record');
+    const saveEl = overlayEl.querySelector('.hunt-save');
     const retryBtn = overlayEl.querySelector('.hunt-end-retry');
     const menuBtn = overlayEl.querySelector('.hunt-end-menu');
     const keysEl = overlayEl.querySelector('.hunt-end-keys');
     const choices = [retryBtn, menuBtn];
-    const confetti = createWinConfetti();
+    const confetti = createWinConfetti(overlayEl);
     let choice = 0;
     let openedAt = 0;
 
@@ -238,18 +211,15 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
         hearts.forEach((heart, i) => heart.classList.toggle('is-lost', i >= lives));
     }
 
-    function begin(total, options = {}) {
+    function begin(options = {}) {
         generation++;
         active = true;
         ended = false;
         elapsed = 0;
         lives = START_LIVES;
-        totalRats = total;
-        ratsRemaining = total;
         mode = options.mode === 'zen' ? 'zen' : 'hunt';
-        zenMarks = progress = 0;
-        combo.reset();
-        syncCombo();
+        progress = 0;
+        if(mode==='zen')wallet.begin();
         syncRecovery();
         overlayEl.hidden = true;
         syncHud();
@@ -261,12 +231,8 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
         ended = false;
         elapsed = 0;
         lives = START_LIVES;
-        totalRats = 0;
-        ratsRemaining = 0;
         mode = 'hunt';
-        zenMarks = progress = 0;
-        combo.reset();
-        syncCombo();
+        progress = 0;
         syncRecovery();
         overlayEl.hidden = true;
         syncHud();
@@ -275,23 +241,16 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
     function update(delta) {
         if (!active || ended) return;
         elapsed += delta;
-        combo.update(delta);
         syncHud();
     }
 
-    function ratsCaught() {
-        return Math.max(0, totalRats - ratsRemaining);
-    }
-
-    function setRatsRemaining(count) {
-        ratsRemaining = count;
-        if (!active || ended) return;
-        if (huntEndsOnCatchCount({ mode, caught: ratsCaught(), goal: RATS_TO_WIN })) finish('win');
+    function noteHuntCatch() {
+        if (active && !ended && huntEndsOnCatchCount({ mode, caught: getCatchCount(), goal: RATS_TO_WIN })) finish('win');
     }
 
     function noteZenCatch(kind) {
         if (mode !== 'zen' || !active || ended) return 0;
-        zenMarks += zenMarkForKind(kind);
+        wallet.earn(zenMarkForKind(kind),true);
         const next = advanceZenRecovery(progress, lives, START_LIVES);
         progress = next.progress;
         if (next.lives > lives) {
@@ -299,12 +258,12 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
             syncHud();
             hearts[lives - 1].animate?.([{ transform: 'scale(1.7)', filter: 'brightness(2)' }, { transform: 'scale(1)' }], 550);
         } else syncRecovery();
-        return zenMarks;
+        return wallet.score;
     }
 
     function loseLifeFromDog() {
         if (!active || ended) return;
-        breakCombo('bitten');
+        wallet.guild.event('damage');
         lives = Math.max(0, lives - 1);
         syncHud();
         if (lives <= 0) finish('lives');
@@ -317,52 +276,58 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
         syncHud();
 
         const current = generation;
-        const result = { reason, elapsed, lives, ratsRemaining, totalRats };
+        const result = { reason, elapsed, lives, caught: getCatchCount() };
         const label = getCatLabel?.() ?? 'Cat';
-        const caught = ratsCaught();
+        const huntDetail = t('end.huntDetail', { caught: result.caught, time: formatHuntTime(elapsed) });
 
+        recordEl.hidden = reason !== 'win';
+        saveEl.textContent = '';
         if (reason === 'win') {
+            // onEnd persists the new best, so read the old one first.
+            const previous = getBestTime?.();
+            const record = huntRecord(elapsed, previous);
             eyebrowEl.textContent = t('end.yardCleared');
-            titleEl.textContent = t('end.winTitle', { n: RATS_TO_WIN });
-            detailEl.textContent = t('end.winDetail', { caught, time: formatHuntTime(elapsed), lives });
+            titleEl.textContent = t(record.improved ? 'end.newBest' : record.first ? 'end.firstBest' : 'end.winTitle');
+            recordEl.querySelector('.hunt-finish-time').textContent = formatHuntTime(elapsed);
+            recordEl.querySelector('.hunt-finish-caught').textContent = t('end.caught', { caught: result.caught });
+            recordEl.querySelector('.hunt-comparison').textContent = previous > 0
+                ? t(record.improved ? 'end.previousBest' : 'end.bestTime') + ' · ' + formatHuntTime(previous)
+                : '';
+            recordEl.querySelector('.hunt-gain').textContent = record.improved ? t('end.faster', { time: record.gain }) : '';
+            detailEl.textContent = '';
             openOverlay();
             confetti.start();
         } else if (reason === 'ufo') {
             eyebrowEl.textContent = t('end.taken');
             titleEl.textContent = t('end.lightTook');
             detailEl.textContent = mode === 'zen'
-                ? t('end.ufoZen', { marks: zenMarks, time: formatHuntTime(elapsed) })
-                : t('end.ufoHunt', { caught, n: RATS_TO_WIN });
+                ? t('end.ufoZen', { marks: wallet.score, time: formatHuntTime(elapsed) })
+                : huntDetail;
             openOverlay();
         } else if (mode === 'zen') {
             eyebrowEl.textContent = t('end.quietDoor');
             titleEl.textContent = t('end.lastLifeZen');
-            detailEl.textContent = t('end.zenDetail', { marks: zenMarks, time: formatHuntTime(elapsed) });
+            detailEl.textContent = t('end.zenDetail', { marks: wallet.score, time: formatHuntTime(elapsed) });
             openOverlay();
         } else {
             eyebrowEl.textContent = t('end.huntOver');
             titleEl.textContent = reason === 'lives' ? t('end.dogLastLife') : t('end.timeUp');
-            detailEl.textContent =
-                reason === 'lives'
-                    ? t('end.livesDetail', { caught, n: RATS_TO_WIN, total: totalRats, time: formatHuntTime(elapsed) })
-                    : t('end.timeDetail', { caught, n: RATS_TO_WIN });
+            detailEl.textContent = huntDetail;
             openOverlay();
         }
 
-        if (mode !== 'zen' && combo.points) {
-            appendDetail(t('combo.result', { points: combo.points.toLocaleString(), best: combo.best }));
-            if (keepBestPoints(combo.points)) appendDetail(t('combo.record'));
-        }
-
         // Finish locally before any network work. A retry owns a new overlay.
+        if(mode==='zen'){
+            const transfer=wallet.finish(true);
+            if(transfer)appendDetail(t('home.loss',{n:transfer.amount,lost:transfer.forfeited}));
+            if(wallet.failed)appendDetail(t('home.error'));
+        }
         onEnd?.(result);
         if (reason !== 'win') return;
-        const summary = detailEl.textContent;
-        appendDetail(t('end.saving'));
+        saveEl.textContent = t('end.saving');
         const saved = await saveRun({ timeSeconds: result.elapsed, livesLeft: result.lives, catLabel: label });
         if (generation !== current || overlayEl.hidden) return;
-        detailEl.textContent = summary;
-        appendDetail(saved.message);
+        saveEl.textContent = saved.message || '';
     }
 
     function appendDetail(text) {
@@ -375,32 +340,28 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
         menuBtn.textContent = t('end.mainMenu');
         syncKeyHint();
         syncRecovery();
-        syncCombo();
     });
 
     syncHud();
     syncRecovery();
-    syncCombo();
 
     return {
         timerEl,
-        comboEl,
-        noteComboCatch,
-        breakCombo,
+        noteHuntCatch,
         livesEl,
         begin,
         reset,
         update,
         finish,
-        setRatsRemaining,
         noteZenCatch,
-        addHeistMarks(value) {
-            if(active && !ended && mode==='zen')zenMarks+=value;
-            return zenMarks;
-        },
-        noteHarvesterVictory() {
-            if (active && !ended && mode === 'zen') zenMarks += 2000;
-            return zenMarks;
+        wallet,
+        addHeistMarks(value) {return wallet.earn(value);},
+        noteHarvesterVictory() {return wallet.earn(2000);},
+        rest(){
+            if(!wallet.active||lives>=START_LIVES)return false;
+            lives++;
+            syncHud();
+            return true;
         },
         loseLifeFromDog,
         getMode: () => mode,
@@ -408,7 +369,7 @@ export function createHuntSession({ onEnd, getCatLabel, onCombo }) {
         isEnded: () => ended,
         getElapsed: () => elapsed,
         zenResult() {
-            return { marks: zenMarks, timeSeconds: elapsed };
+            return { marks: mode==='zen'?wallet.score:0, timeSeconds: elapsed };
         },
         getLives: () => lives,
         setHandlers({ onRetry, onMenu }) {

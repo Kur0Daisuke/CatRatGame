@@ -22,8 +22,15 @@ const PATTERN = {
         cloth=mix(cloth,vec3(.38,.27,.125),smoothstep(.78,.86,spots));
         cloth=mix(cloth,vec3(.022,.024,.014),smoothstep(1.3,1.38,blot-spots));
         diffuseColor.rgb=mix(cloth*(.62+fur*1.1),skin*vec3(1.7,1.5,1.),face);`,
+    moonstone:`float veil=.5+.5*sin(vCoat.z*9.+vCoat.y*6.+wob*.5);
+        float pale=(1.-smoothstep(.2,.42,vCoat.y))*(1.-smoothstep(.12,.32,abs(vCoat.x-.5)));
+        diffuseColor.rgb=mix(mix(vec3(.42,.52,.68),vec3(.66,.70,.80),veil),vec3(.86,.89,.95),pale)*(.46+fur*2.1);
+        diffuseColor.rgb=mix(diffuseColor.rgb,skin*vec3(2.1,2.5,3.1),face*.8);`,
     gold:`diffuseColor.rgb=vec3(1.,.63,.16)*(.72+fur*.9);`
 };
+
+/** How dark the yard is. Moonstone gives back a little of the moon it has collected. */
+export const moonGlow={value:0};
 
 /** Dresses a freshly loaded cat in one of Slick's coats. */
 export function wearFinery(scene, id) {
@@ -49,6 +56,11 @@ export function wearFinery(scene, id) {
         vec3 skin=diffuseColor.rgb;
         float face=smoothstep(.85,.91,vCoat.z)*smoothstep(.52,.6,vCoat.y);
         ${PATTERN[id]}`);
+                if (id !== 'moonstone') return;
+                shader.uniforms.moonGlow = moonGlow;
+                shader.fragmentShader = 'uniform float moonGlow;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        float edge=1.-saturate(dot(normalize(vViewPosition),normal));
+        totalEmissiveRadiance+=vec3(.22,.46,1.)*(edge*edge*(.16+.75*moonGlow)+.035*moonGlow);`);
             };
             m.customProgramCacheKey = () => 'finery-'+id;
             return m;

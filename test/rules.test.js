@@ -13,7 +13,6 @@ import { createDogNaps } from '../src/game/dogNaps.js';
 import { createHaunt, HAUNT_STEPS } from '../src/game/scarecrowHaunt.js';
 import { moonPath, sunHeight } from '../src/systems/dayNight.js';
 import { DOG_ENTRANCE, entranceLine } from '../src/game/dogLines.js';
-import { createHuntCombo } from '../src/game/huntCombo.js';
 import { adaptiveResolution } from '../src/core/adaptiveResolution.js';
 import { instanceModel } from '../src/world/instances.js';
 import { mergeParts } from '../src/core/mergeParts.js';
@@ -1648,7 +1647,7 @@ describe('Cave music and language', () => {
 });
 
 import { Heist, guardKind } from '../src/game/heist.js';
-import { heistProgress, tiers, heistMarks, clear, entry, obstacle, pushOut, vault, dist } from '../src/game/heistRules.js';
+import { heistProgress, heistClockText, tiers, heistMarks, clear, entry, obstacle, pushOut, vault, dist } from '../src/game/heistRules.js';
 
 describe('Cheese Heist',()=>{
     function start(){
@@ -1848,7 +1847,10 @@ it('ticks once per displayed second from ten down to zero and resets on replay',
     assert.equal(game.tick,null);
     assert.equal(game.guards.length,4);
     assert.equal(game.strikes,4);
-    assert.equal(game.time,135);
+    assert.equal(game.time,150);
+    game.reset(0);
+    assert.equal(game.time,180);
+    assert.deepEqual([180,150,59.5,10,0].map(heistClockText),['3:00','2:30','1:00','0:10','0:00']);
 });
 
 it('creaks on noisy boards, never on dirt, while stationary or while sneaking',()=>{
@@ -2256,26 +2258,12 @@ describe('shared drawing',()=>{
     });
 });
 
-describe('hunt combo',()=>{
-    it('multiplies each catch in a chain up to five times',()=>{
-        const combo=createHuntCombo();
-        const gained=Array.from({length:6},()=>combo.caught('dumb').gained);
-        assert.deepEqual(gained,[100,200,300,400,500,500]);
-        assert.equal(combo.points,2000);
-        assert.equal(combo.best,6);
-    });
-    it('ends when a rat notices the cat, but forgives the scatter after a catch',()=>{
-        const combo=createHuntCombo();
-        combo.caught('scout');combo.caught('pouncer');
-        assert.equal(combo.broken('noticed'),0);
-        assert.equal(combo.times,2);
-        combo.update(3);
-        assert.equal(combo.broken('noticed'),2);
-        assert.equal(combo.times,0);
-        assert.equal(combo.points,800);
-        combo.caught('dumb');
-        assert.equal(combo.broken('missed'),1);
-    });
+it('reports only actual catches and elapsed time in Hunt results in every language',async()=>{
+    for(const lang of ['en','ja','my']){
+        const labels=(await import('../src/i18n/'+lang+'.js')).default;
+        assert.deepEqual(labels['end.huntDetail'].match(/\{\w+\}/g).sort(),['{caught}','{time}']);
+        assert.equal(labels['hunt.points'],undefined);
+    }
 });
 
 describe('farm frights', () => {
@@ -3165,4 +3153,354 @@ describe('Wardrobe',()=>{
         }
         for(const id of ids)assert.ok(existsSync(new URL(`../public/wardrobe/${id}.webp`,import.meta.url)),id+' photo');
     });
+});
+
+import {createZenProfile, napThief, visitorFor, PROFILE_KEY, SOUVENIRS, STYLES, UPGRADES as HOME_UPGRADES} from '../src/game/zenProfile.js';
+
+describe('Zen profile', () => {
+    function fixture(){
+        const data=new Map();
+        const load=()=>createZenProfile({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)});
+        return {data,load,w:load()};
+    }
+    it('protects deposits, charges upgrades once and settles only the remaining pocket',()=>{
+        const {w,load}=fixture();
+        w.rename('  Mochi ');
+        w.earn(100);
+        w.begin();
+        w.earn(700,true);
+        assert.equal(w.buy('cushion'),false);
+        assert.equal(w.deposit(),700);
+        assert.equal(w.deposit(),0);
+        assert.equal(w.buy('cushion'),true);
+        assert.equal(w.buy('cushion'),false);
+        assert.equal(w.score,700);
+        w.earn(101);
+        assert.deepEqual(w.finish(true),{amount:50,forfeited:51});
+        assert.equal(w.finish(),null);
+        assert.deepEqual(load().profile,{name:'Mochi',bank:250,lifetime:801,best:801,rats:1,runs:1,owned:['cushion'],
+            souvenirs:[],styles:['barn'],style:'barn',news:[],last:{lost:true,room:null}});
+    });
+    it('banks all on exit and retains the best across runs',()=>{
+        const {w}=fixture();
+        for(const points of [100000,100]){
+            w.begin();
+            assert.equal(w.score,0);
+            w.earn(points);
+            assert.equal(w.finish().amount,points);
+        }
+        assert.equal(w.buy('missing'),false);
+        assert.equal(w.buy('mansion'),false);
+        for(const u of HOME_UPGRADES)assert.equal(w.buy(u.id),true);
+        assert.equal(w.profile.bank,14600);
+        assert.equal(w.profile.best,100000);
+        assert.equal(w.profile.runs,2);
+    });
+    it('keeps the bank out of casino stakes and counts only profit as new earnings',()=>{
+        const {w}=fixture();
+        w.begin();w.earn(1500);w.deposit();
+        assert.equal(w.exchange(-1000),1500);
+        w.earn(2000);
+        assert.equal(w.exchange(-1000),2500);
+        assert.equal(w.exchange(-1000),2500);
+        w.exchange(1250);w.exchange(1250);
+        assert.equal(w.profile.lifetime,3750);
+        assert.equal(w.pocket,2250);
+        w.exchange(-1000);w.exchange(0);
+        w.finish();
+        assert.equal(w.profile.bank,2750);
+    });
+    it('handles corrupt data and unavailable storage',()=>{
+        const {data,load}=fixture();
+        data.set(PROFILE_KEY,'{"bank":-1,"owned":["post","post","unknown"]}');
+        assert.deepEqual(load().profile.owned,['post']);
+        assert.equal(load().profile.bank,0);
+        data.set(PROFILE_KEY,'{');
+        assert.equal(load().failed,true);
+        const w=createZenProfile(null);
+        w.begin();w.earn(500);w.finish();
+        assert.equal(w.failed,true);
+        assert.equal(w.profile.bank,500);
+    });
+});
+
+import {CHAINS,JOBS,ROOMS,RANKS,rankOf} from '../src/game/zenGuild.js';
+
+describe('Zen reputation and contracts',()=>{
+    function start(rep=0,offers=['catch','scout','tree']){
+        const data=new Map([[PROFILE_KEY,JSON.stringify({guild:{rep,offers}})]]);
+        const reload=()=>createZenProfile({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)});
+        const w=reload();
+        w.begin();
+        const g=w.guild;
+        return {w,g,reload,value:id=>g.state.active.find(a=>a.id===id)?.n};
+    }
+    it('keeps all 25 notices reachable and gates tiers and slots by permanent rank',()=>{
+        assert.equal(new Set(JOBS.filter(j=>!j.chain).map(j=>j.id)).size,25);
+        assert.equal(new Set(JOBS.map(j=>j.id)).size,JOBS.length);
+        RANKS.forEach((rep,i)=>{
+            assert.equal(rankOf(rep),i+1);
+            if(rep)assert.equal(rankOf(rep-1),i);
+        });
+        const {g}=start(249);
+        assert.equal(g.accept('ufo'),false);
+        assert.ok(g.accept('catch'));
+        assert.equal(g.accept('tree'),false);
+        g.event('catch',{kind:'dumb'});
+        assert.equal(g.rank(),2);
+        assert.equal(g.slots(),2);
+        assert.ok(g.accept('tree'));
+        assert.equal(start(3000).g.slots(),3);
+    });
+    it('keeps active notices through rotation, rerolls, death and reload',()=>{
+        const {w,g,reload}=start();
+        g.accept('catch');g.event('catch',{kind:'scout'});
+        assert.ok(g.reroll());assert.equal(g.reroll(),false);
+        g.tick(45.2,false,0);w.finish(true);
+        const next=reload();next.begin();
+        assert.equal(next.guild.state.remaining,854.8);
+        assert.equal(next.guild.state.rep,2);
+        assert.equal(next.guild.reroll(),false);
+        next.guild.tick(855,false,0);
+        assert.ok(next.guild.reroll());
+        assert.equal(new Set(next.guild.state.offers).size,3);
+        assert.equal(next.guild.state.offers.includes('catch'),false);
+        assert.equal(next.guild.state.active[0].n,1);
+    });
+    it('deposits one reward, excludes practice events and never boosts the leaderboard',()=>{
+        const {w,g,reload}=start();
+        g.accept('scout');
+        assert.equal(g.resolve('scout',true),false);
+        for(let i=0;i<3;i++)g.event('catch',{kind:'scout'});
+        assert.ok(g.resolve('scout',true));
+        assert.equal(g.resolve('scout',true),false);
+        assert.equal(w.score,0);assert.equal(w.pocket,0);
+        w.finish(true);g.event('ufo');g.event('win',{room:'lab'});
+        assert.equal(g.state.rep,66);
+        const next=reload();
+        assert.equal(next.profile.bank,400);
+        assert.equal(next.profile.lifetime,400);
+        assert.equal(next.guild.state.claimed,1);
+        assert.equal(next.guild.state.active.length,0);
+    });
+    it('retains finished streaks but resets incomplete ones on a miss or damage',()=>{
+        const {g,value}=start(8000,['safe','untouched','perfect']);
+        for(const id of [...g.state.offers])g.accept(id);
+        for(let i=0;i<15;i++)g.event('catch',{kind:'pouncer'});
+        g.event('damage');assert.equal(value('safe'),15);assert.equal(value('untouched'),0);
+        g.event('qte',{success:true,perfect:true});
+        g.event('qte',{success:true,perfect:false});assert.equal(value('perfect'),0);
+        g.event('qte',{success:true,perfect:true});g.event('qte',{success:false});
+        assert.equal(value('perfect'),0);
+        assert.equal(g.state.rep,8049);
+    });
+    it('requires distinct rooms and a profitable casino trip, and handles gold stealth escapes',()=>{
+        const {g,value}=start(8000,['rooms','wheel','ghost']);
+        for(const id of [...g.state.offers])g.accept(id);
+        g.event('win',{room:'casino',profit:0});assert.equal(value('rooms'),0);
+        g.event('win',{room:'heist',alarm:1,bank:4});assert.equal(value('ghost'),0);
+        for(const room of ROOMS)g.event('win',{room,profit:5,alarm:0,bank:3});
+        assert.equal(value('rooms'),5);assert.equal(value('ghost'),1);assert.equal(value('wheel'),1);
+    });
+    it('counts a whole undamaged night, unique trees and fractional sprint distance',()=>{
+        const {g,value,w,reload}=start(3000,['dawn','tree','run']);
+        for(const id of [...g.state.offers])g.accept(id);
+        g.tick(1,true,2.5);g.tick(1,false,3.25);assert.equal(value('dawn'),0);
+        g.tick(1,true,0);g.event('damage');g.tick(1,false,0);assert.equal(value('dawn'),0);
+        g.tick(1,true,0);g.tick(1,false,0);assert.equal(value('dawn'),1);
+        for(const key of ['one','one','two'])g.event('tree',{key});
+        assert.equal(value('tree'),2);
+        w.finish();assert.equal(reload().guild.state.active.find(a=>a.id==='run').n,5.75);
+    });
+    it('awards exact event amounts and allows penalty-free abandonment',()=>{
+        const {g}=start(8000,['gold','ufo','ritual']);
+        assert.ok(g.accept('gold'));assert.ok(g.resolve('gold',false));
+        g.event('catch',{kind:'dumb',golden:true});
+        g.event('ritual');g.event('ufo');g.event('win',{room:'lab'});
+        assert.equal(g.state.rep,8170);assert.equal(g.state.claimed,0);
+    });
+});
+
+import {zenHomeSpot,BOARD_X,BOARD_Z} from '../src/game/zenHomePlacement.js';
+import {SPOTS as farmSpots} from '../src/world/farmPlan.js';
+
+describe('Zen home placement',()=>{
+    const yard={trees:[],bushes:[],puddles:[]};
+    const den=farmSpots.doghouse;
+    it('faces into the yard directly across from the doghouse',()=>{
+        const {x,z,yaw}=zenHomeSpot(yard,[]);
+        const radius=Math.hypot(x,z);
+        assert.ok(Math.abs(radius-(PLAY_RADIUS-3))<1e-6);
+        assert.ok(x*den.x+z*den.z<0 && Math.abs(x*den.z-z*den.x)<1e-6);
+        assert.ok(Math.abs(Math.sin(yaw)*x+Math.cos(yaw)*z+radius)<1e-6);
+    });
+    it('lands the cat in the clear just outside the entrance, even when the first landing is obstructed',()=>{
+        const first=zenHomeSpot(yard,[]);
+        const obstacle={...first.spawn,radius:.6};
+        const next=zenHomeSpot(yard,[obstacle]);
+        for(const {x,z,yaw,spawn} of [first,next]){
+            assert.ok(Math.abs(spawn.x-x-2.35*Math.sin(yaw))<1e-6);
+            assert.ok(Math.abs(spawn.z-z-2.35*Math.cos(yaw))<1e-6);
+            assert.ok(clearGardenSpot(spawn,yard,1));
+        }
+        assert.ok(distance(next.spawn,obstacle)>1+obstacle.radius);
+    });
+    it('moves along the edge when the house or noticeboard would be blocked',()=>{
+        const p=zenHomeSpot(yard,[]);
+        const rock={x:p.x+BOARD_X*Math.cos(p.yaw)+BOARD_Z*Math.sin(p.yaw),
+            z:p.z-BOARD_X*Math.sin(p.yaw)+BOARD_Z*Math.cos(p.yaw),radius:1};
+        const world={...yard,puddles:[{...p,radius:5}]};
+        for(const w of [yard,world]){
+            const q=zenHomeSpot(w,[rock]);
+            assert.ok(Math.hypot(q.x,q.z)>=PLAY_RADIUS-8.001);
+            assert.ok(q.x*den.x+q.z*den.z<0);
+            assert.ok(clearGardenSpot(q,w,2.3));
+            const board={x:q.x+BOARD_X*Math.cos(q.yaw)+BOARD_Z*Math.sin(q.yaw),
+                z:q.z-BOARD_X*Math.sin(q.yaw)+BOARD_Z*Math.cos(q.yaw)};
+            assert.ok(distance(board,rock)>2.4);
+            assert.ok(clearGardenSpot(board,w,1.4));
+        }
+    });
+});
+
+import {wakeMotion,WAKE_SECONDS} from '../src/game/zenWake.js';
+
+describe('Zen wake-up cinematic',()=>{
+    it('lifts the head, stretches, walks, then settles behind the cat',()=>{
+        assert.equal(wakeMotion(0).sleep,1);
+        const stretch=wakeMotion(1.85);
+        assert.equal(stretch.sleep,0);
+        assert.equal(stretch.bow,1);
+        assert.equal(stretch.walk,0);
+        const steps=wakeMotion(3);
+        assert.equal(steps.bow,0);
+        assert.equal(steps.stride,1);
+        assert.equal(steps.turn,0);
+        let prev=wakeMotion(0);
+        for(let i=1;i<=180;i++){
+            const m=wakeMotion(i*WAKE_SECONDS/180);
+            assert.ok(m.walk>=prev.walk&&m.turn>=prev.turn);
+            prev=m;
+        }
+        assert.deepEqual(wakeMotion(WAKE_SECONDS),{sleep:0,bow:0,walk:1,stride:0,turn:1});
+    });
+    it('allows space to walk past the roof and avoids blocked paths',()=>{
+        const empty={trees:[],bushes:[],puddles:[]};
+        const mansion=['cottage','mansion'];
+        const {spawn}=zenHomeSpot(empty,[],mansion);
+        const rock={...spawn,radius:.6};
+        const home=zenHomeSpot(empty,[rock],mansion);
+        assert.ok(distance(home,home.spawn)>4);
+        for(let d=1;d<=4.4;d+=.1){
+            const x=home.x+Math.sin(home.yaw)*d,z=home.z+Math.cos(home.yaw)*d;
+            assert.ok(distance({x,z},rock)>1);
+        }
+    });
+});
+
+describe('Casa Gato',()=>{
+    function house(saved={}){
+        const data=new Map([[PROFILE_KEY,JSON.stringify(saved)]]);
+        const load=()=>createZenProfile({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)});
+        return {load,w:load()};
+    }
+    it('keeps the pockets of a run that was cut off, once',()=>{
+        const {w,load}=house();
+        w.begin();w.earn(1500);w.deposit();w.earn(700);
+        const next=load();
+        assert.equal(next.profile.bank,2200);assert.equal(next.profile.best,2200);assert.equal(next.profile.runs,1);
+        assert.equal(next.takeRecovered(),700);assert.equal(next.takeRecovered(),0);
+        assert.equal(load().profile.bank,2200);
+        next.begin();next.earn(1200);next.exchange(-1000);
+        assert.equal(load().takeRecovered(),1200);
+        w.finish();
+        assert.equal(load().takeRecovered(),0);
+    });
+    it('builds the name and the yard outside Zen, but never moves a contract there',()=>{
+        const {w,load}=house({guild:{offers:['catch','burrow','run'],rep:800}});
+        w.begin();w.guild.accept('catch');w.finish();
+        w.guild.outside('catch',{kind:'scout'});w.guild.outside('clear');
+        w.guild.outside('win',{room:'casino',profit:0});w.guild.outside('win',{room:'heist'});w.guild.outside('win',{room:'heist'});
+        assert.equal(w.guild.state.rep,800+2+20+60);assert.equal(w.guild.state.active[0].n,0);
+        const next=load();
+        assert.deepEqual(next.profile.souvenirs,['heist']);
+        assert.deepEqual(next.takeNews(),['heist']);assert.deepEqual(load().takeNews(),[]);
+        w.begin();w.guild.outside('clear');assert.equal(w.guild.state.rep,882);
+        assert.ok(ROOMS.every(id=>SOUVENIRS.includes(id)));assert.ok(Object.keys(CHAINS).every(id=>SOUVENIRS.includes(id)));
+    });
+    it('sends the three letters of a chain in order and pays the souvenir with the last',()=>{
+        const {w,load}=house({guild:{offers:['boot1','boot2','catch']}});
+        w.begin();
+        const g=w.guild;
+        assert.equal(g.state.offers.includes('boot2'),false);
+        assert.ok(g.accept('boot1'));
+        for(let i=0;i<15;i++)g.event('catch',{kind:'dumb'});
+        w.finish();
+        // Claiming works at home, between runs.
+        assert.ok(g.resolve('boot1',true));assert.equal(g.state.offers[0],'boot2');
+        w.begin();assert.ok(g.accept('boot2'));g.tick(1,false,400);assert.ok(g.resolve('boot2',true));
+        assert.ok(g.accept('boot3'));
+        for(let i=0;i<2;i++)g.event('catch',{kind:'pouncer'});
+        assert.deepEqual(w.profile.souvenirs,[]);assert.ok(g.resolve('boot3',true));
+        assert.deepEqual(load().profile.souvenirs,['boot']);
+        for(let i=0;i<40;i++){g.state.rerolled=false;g.reroll();assert.ok(g.state.offers.every(id=>!id.startsWith('boot')));}
+    });
+    it('sells each look once and keeps the score when a rat steals',()=>{
+        const {w,load}=house({bank:9000});
+        assert.equal(w.paint('space'),false);assert.ok(w.paint('western'));assert.ok(w.paint('barn'));assert.ok(w.paint('western'));
+        assert.equal(w.profile.bank,1000);assert.equal(load().profile.style,'western');
+        assert.equal(STYLES[0].price,0);
+        w.begin();w.earn(1000);
+        assert.equal(w.steal(2000),0);assert.equal(w.steal(100),100);
+        assert.equal(w.score,1000);assert.equal(w.pocket,900);
+        w.giveBack(100);assert.equal(w.pocket,1000);
+        w.steal(100);assert.equal(w.finish().amount,900);
+        assert.equal(napThief(199,()=>0),0);assert.equal(napThief(5000,()=>.9),0);
+        assert.equal(napThief(1000,()=>0),100);assert.equal(napThief(90000,()=>0),500);
+    });
+    it('sends a visitor who knows how the last run went',()=>{
+        const last=(room,lost=false)=>({runs:2,last:{room,lost}});
+        assert.equal(visitorFor({runs:0,last:{lost:true,room:null}},10),null);
+        assert.equal(visitorFor(last('casino',true),1),'slick');
+        assert.equal(visitorFor(last(null,true),1),'farmer');
+        assert.equal(visitorFor(last(null),9),null);
+        assert.equal(visitorFor({...last(null),runs:3},9),'rat');
+        assert.equal(visitorFor({...last(null),runs:3},1),'farmer');
+    });
+});
+
+import {dogEscapeSpot} from '../src/game/dogEscape.js';
+
+describe('Dog QTE escape',()=>{
+    const world={trees:[{x:0,z:19,trunkRadius:1}],puddles:[{x:-19,z:0,radius:4}],bushes:[{x:0,z:-19,coverRadius:2}]};
+    it('finds clear ground outside the reach of both dogs and pouncers, including near the fence',()=>{
+        for(const origin of [{x:0,z:0},{x:39,z:0},{x:-23,z:-31}]){
+            const dogs=[origin,{x:origin.x-18,z:origin.z}];
+            const hazards={dogs,pouncers:[{x:13,z:13}],props:[{x:19,z:0,radius:1}],home:{x:-28,z:13},burrow:{x:18,z:-4},ritual:{x:-8,z:14}};
+            for(let i=0;i<32;i++){
+                const p=dogEscapeSpot(origin,world,hazards,()=>i/32);
+                assert.ok(p&&clearGardenSpot(p,world,1.15));
+                assert.ok(Math.hypot(p.x,p.z)<=PLAY_RADIUS-3);
+                assert.ok(dogs.every(d=>distance(p,d)>=17));
+                assert.ok(distance(p,hazards.pouncers[0])>=6);
+                assert.ok(distance(p,hazards.props[0])>=2.15);
+                assert.ok(distance(p,hazards.home)>=6&&distance(p,hazards.burrow)>=3&&distance(p,hazards.ritual)>=7);
+            }
+        }
+    });
+    it('never materializes inside an obstacle if no landing is available',()=>{
+        const blocked={...world,puddles:[{x:0,z:0,radius:100}]};
+        assert.equal(dogEscapeSpot({x:0,z:0},blocked,{dogs:[],pouncers:[],props:[]}),null);
+    });
+});
+
+it('Hunt personal best celebrates first clears and only rewards faster finishes', async () => {
+    const { huntRecord } = await import('../src/game/huntRecord.js');
+    assert.deepEqual(huntRecord(94.5, null), { best: 94.5, first: true, improved: false, gain: null });
+    assert.deepEqual(huntRecord(80.2, 94.5), { best: 80.2, first: false, improved: true, gain: '14.3s' });
+    for (const time of [80.2, 100, 0, NaN]) {
+        assert.deepEqual(huntRecord(time, 80.2), { best: 80.2, first: false, improved: false, gain: null });
+    }
+    assert.equal(huntRecord(59.9, 120).gain, '1:00.1');
+    assert.equal(huntRecord(42.01, 42.05).gain, '<0.1s');
 });

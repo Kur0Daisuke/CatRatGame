@@ -36,7 +36,7 @@ The simulation caps physics steps at 50 ms. The hunt timer uses uncapped elapsed
 
 On HTTPS or localhost, the production build saves the game shell, all music, sound effects and models during the first online load. Wait for “Ready for offline play” before disconnecting. If you select “Play while saving”, stay online until the download finishes. The complete cache is about 85 MB. Offline play uses local progress. Live leaderboard updates and feedback require a connection. Clearing site data or browser storage eviction requires another online visit. The game saves downloaded models in browser Cache Storage when available. Each file is versioned by content at build time or dev server startup. Restart the dev server after changing models. Returning to the menu reuses loaded scenery and prepares a fresh yard in the background. A first visit requires a network connection.
 
-The wardrobe under Customization shows every coat and hat as a poster of the film it borrows from. Titles, years and poster colours are in `src/game/wardrobeFilms.js`, the cat's line is `film.<id>` in the text files, and the photo is `public/wardrobe/<id>.webp`, 300 by 340 pixels with a clear background. A new coat or hat needs all three, and `npm test` checks them. `src/ui/wardrobePanel.js` builds the screen.
+The costume trunk in Casa Gato shows every coat and hat as a poster of the film it borrows from. Titles, years and poster colours are in `src/game/wardrobeFilms.js`, the cat's line is `film.<id>` in the text files, and the photo is `public/wardrobe/<id>.webp`, 300 by 340 pixels with a clear background. A new coat or hat needs all three, and `npm test` checks them. `src/ui/wardrobePanel.js` builds the screen.
 
 Cat variants are standalone GLB models in `public/models/`. Run `node scripts/create-cat-variants.cjs` to regenerate them from `public/models/cat-original.glb`.
 
@@ -85,9 +85,9 @@ These models are licensed under [CC BY 4.0](https://creativecommons.org/licenses
 - [Old wooden barn](https://sketchfab.com/3d-models/old-wooden-barn-4887c7e3de244a9db3eb5b4974418b1b) by Luthor Gameart
 - [Rusted water tower](https://sketchfab.com/3d-models/rusted-water-tower-c3c883f1e4694754809e33761f25aea8) by axemcb
 
-## Hunt combo
+## Hunt results
 
-Each Hunt catch scores 100 for a dumb rat, 200 for a scout and 300 for a pouncer, plus 500 for the Golden Rat. Catches in a row multiply that, up to ×5. A rat that sees the cat and runs, a finished scout whistle, a missed skill check or the dog ends the chain. Rats that scatter within 2.5 seconds of a catch do not. The results card shows the score and best chain, and the best score stays on the device. The leaderboard still ranks by time. The rules live in `src/game/huntCombo.js`.
+Catch 25 rats to complete a Hunt. The HUD and results show your catch count and elapsed time. The leaderboard ranks completed hunts by time.
 
 ## Rat encounters
 
@@ -108,6 +108,22 @@ A steady **!** above the dog means it sees you or is inspecting a bush. The mark
 The dog hears sneaking, walking, sprinting, pounces, failed rat skill checks and tree landings at 1.5, 5, 12, 9, 14 and 10 units respectively. Sound leads to an investigation. Sight and scout reports start a chase. A territorial bark scatters nearby dumb rats, alerts scouts and rallies pouncers to the sighting.
 
 Pressure rises every five catches or 1,000 Zen marks. Every two successful dog escapes advance pressure by one stage up to aggressive. The final stage starts at 20 catches or 4,000 marks. The second stage increases patrol frequency, the third enables scent tracking and the fourth adds predictive pursuit. The final stage speeds up music and shortens dash cooldowns. See `src/game/dogPursuit.js` for tuning.
+
+## Casa Gato
+
+The cat's home is a real place in the yard. Open it from the main menu at dusk, or press Use in front of it during a Zen run. Everything in it is a board:
+
+- **Name tag:** name, rank and records.
+- **Reputation:** the ten rank tags, the next reward and the contracts in progress. Finished contracts can be claimed here between runs. New ones are accepted only at the notice board in the Zen yard.
+- **Trophies:** achievements and souvenirs. A souvenir appears in the yard for the first win in each minigame and for finishing each story.
+- **Local legends:** the Hunt and Zen leaderboards.
+- **Costumes:** coats and hats.
+- **Biscuit tin:** banked marks, seven upgrades and four looks for the house (old barn, western saloon, haunted house, moon base). Choosing a flyer shows it on the house before you pay.
+- **Nap:** only during a run. It restores hearts, but with 200 or more unbanked marks a rat may steal some. Catch it within 30 seconds to get them back.
+
+Catches and wins in Hunt and in standalone minigames also earn reputation. The farmer and the suspicious rat each write three letters in a row, and the third brings a souvenir. Visitors depend on the last Zen run. Marks carried when the page closes are banked on the next visit. The wake-up film plays in full once per visit to the site, then in a short version.
+
+Rules live in `src/game/zenProfile.js` and `src/game/zenGuild.js`, the model in `src/game/zenHomeModel.js`, `zenHomeKit.js` and `zenHomeExtras.js`, and the screen in `src/ui/zenHome.js`. Each upgrade and look needs a flyer in `public/casa/<id>.webp`, 320 by 240 pixels.
 
 ## Zen recovery
 

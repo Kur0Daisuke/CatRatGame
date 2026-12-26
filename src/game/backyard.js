@@ -6,6 +6,7 @@ import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { interruptRatConversation } from './ratConversation.js';
 import { burrowSchedule, canTurnGold, pickBurrow } from './backyardRules.js';
+import {heistClockText} from './heistRules.js';
 import {heistDirector} from './heistDirector.js';
 import {breakHeistStreak,noteDelivery} from '../systems/achievements.js';
 import { createHeistRoom } from './heistRoom.js';
@@ -444,7 +445,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
             if(heistClock.parentNode!==header)header.replaceChildren(progress,heistClock,statusText);
             progress.data=label+'   '+Math.min(3,game.bank)+'/3   ·   ';
             const seconds=Math.ceil(game.time);
-            heistClock.textContent=seconds+'s';
+            heistClock.textContent=heistClockText(seconds);
             heistClock.classList.toggle('heist-urgent',seconds>0 && seconds<=10 && !result);
             statusText.data='   ·   '+t('heist.alarms')+' '+game.alarm+'/'+game.strikes+'    '+direction(destination)+' '+Math.round(distance(cat,destination))+' m';
             marker.textContent=cue;

@@ -22,6 +22,7 @@ export const CAT_MODELS = [
     { id: 'blue', label: 'Blue', url: '/models/cat-blue.glb' },
     { id: 'green', label: 'Alien Green', url: '/models/cat-original.glb', tint: 0x3dcc6a },
     { id: 'nebula', label: 'Nebula', url: '/models/cat-original.glb', tint: 0xbc63ff },
+    { id: 'moonstone', label: 'Moonstone', url: '/models/cat-original.glb', finery: true },
     { id: 'midnight', label: 'Midnight', url: '/models/cat-original.glb', tint: 0x575c73 },
     { id: 'scarred', label: 'Battle-scarred', url: '/models/cat-original.glb', scars: true },
     { id: 'comet', label: 'Comet', url: '/models/cat-original.glb', tint: 0x52fff1 },

@@ -54,7 +54,7 @@ export function crumple(el, small=false) {
     const canvas=document.createElement('canvas');
     canvas.width=innerWidth; canvas.height=innerHeight;
     canvas.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:99999';
-    document.body.append(canvas);
+    (el.closest('dialog[open]') || document.body).append(canvas);
     const ctx=canvas.getContext('2d');
     el.hidden=true;
     gameSfx.paper(true);

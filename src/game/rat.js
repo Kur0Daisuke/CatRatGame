@@ -518,9 +518,6 @@ export class Rat {
         this.rotateTowards(target, turnSpeed);
     }
 
-    /** Called with a rat that saw the cat and ran, or finished whistling about it. */
-    static onNoticed = null;
-
     beginFlee(catPos, reason = 'panic') {
         if (this.isEscaping || this.isEngaging) return;
         if (this.isBeingEscorted || this.isEscorting) return;
@@ -539,7 +536,6 @@ export class Rat {
         this.isWarning = false;
         this.warnTargetRat = null;
         this.warnsDog = false;
-        if (reason === 'sight') Rat.onNoticed?.(this);
         this.isEscaping = true;
         this.escapeTimer = 0;
         this.state = 'ESCAPING';
@@ -1156,7 +1152,6 @@ export class Rat {
             if (!playerEntity.isDeployed || playerEntity.isAbducted) cancelWhistle(this);
             else if (updateWhistle(this, deltaTime, senses, catCenter)) {
                 gameSfx.playScoutWhistle(this);
-                Rat.onNoticed?.(this);
             }
         } else if (this.isWarning) {
             const warnResult = updateScoutWarning(this, deltaTime, catCenter, intelTargets, now, senses);

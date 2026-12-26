@@ -1,0 +1,366 @@
+import {applyI18n,t} from '../i18n/index.js';
+import {createHoldRepeat,navigateDialog} from '../core/gamepad.js';
+import {setEquippedHat,setEquippedCoat} from '../game/wardrobe.js';
+import {applyEquippedHat} from '../game/catHats.js';
+import {trophies,zenHomeModel} from '../game/zenHomeModel.js';
+import {SOUVENIRS,STYLES,UPGRADES,napThief,visitorFor} from '../game/zenProfile.js';
+import {job} from '../game/zenGuild.js';
+import {achievementSummary,renderAchievementsHtml} from '../systems/achievements.js';
+import {loadLeaderboard,renderHighScoresHtml} from '../systems/highScores.js';
+import {gameSfx} from '../systems/gameSfx.js';
+import {START_LIVES} from '../systems/huntSession.js';
+import {bindWardrobe,wardrobeHtml} from './wardrobePanel.js';
+import {bar,el,num,rankPage} from './zenJournal.js';
+import '../styles/zenHome.css';
+
+const label=(id,vars)=>t('home.'+id,vars),casa=(id,vars)=>t('casa.'+id,vars);
+const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${d}"/></svg>`;
+// Everything you can pick up in the yard: a picture for the row of buttons, and a name from the text files.
+const PLACES={
+    cushion:icon('M3 13c0-3 4-4 9-4s9 1 9 4-4 5-9 5-9-2-9-5zm12-9h5v1.4L17.2 8H20v1.5h-5V8.1L17.8 5.500H15z'),
+    tag:icon('M12 2a3 3 0 0 1 2.8 4.100A8 8 0 1 1 9.2 6.1 3 3 0 0 1 12 2zm0 1.800a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.400zM9 13.500a1.2 1.6 0 1 0 0-.1zm3.8-1.700a1.2 1.6 0 1 0 0-.1zm-3 6.200c0-1.8 1-2.8 2.2-2.800s2.2 1 2.2 2.800z'),
+    board:icon('M3 4h18v12h-3v5h-2v-5H8v5H6v-5H3zm3 2.500v6h3.500v-6zm5 0v5h3.200v-5zm4.7 0v6.500H18v-6.500z'),
+    cabinet:icon('M7 3h10v2h3v2.500c0 2.5-1.5 4-3.6 4.200A5 5 0 0 1 13 14.400V17h3v3H8v-3h3v-2.600a5 5 0 0 1-3.4-2.700C5.5 11.5 4 10 4 7.500V5h3zm0 3.600H5.600v.9c0 1.3.5 2.1 1.4 2.400zm10 0v3.300c.9-.3 1.4-1.1 1.4-2.400v-.9z'),
+    fence:icon('M4 7l2-3 2 3v2h2.500V5L12 2.5 13.5 5v4H16V7l2-3 2 3v13h-4v-3h-2.500v3h-3v-3H8v3H4zm4 4.500v3h2.500v-3zm5.5 0v3H16v-3z'),
+    trunk:icon('M12 3a2.6 2.6 0 0 1 1.2 4.900v1.300l8 5.800c1.5 1.1.8 3-1 3H3.800c-1.8 0-2.5-1.9-1-3l8.4-6V6.600c1.3 0 1.7-.5 1.7-1.100a.9.9 0 0 0-1.8 0H9.400A2.6 2.6 0 0 1 12 3zm0 7.800L5.5 15.600h13z'),
+    tin:icon('M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3v12c0 1.7-3.1 3-7 3s-7-1.3-7-3zm7-1.300c-3 0-5 .8-5 1.300s2 1.3 5 1.3 5-.8 5-1.3-2-1.3-5-1.300zM12 11l-3.5 2.500L12 16l3.5-2.500z')
+};
+const TIN='<svg viewBox="0 0 30 30" aria-hidden="true"><ellipse cx="15" cy="23" rx="11" ry="4" fill="#143047"/><path d="M4 11h22v12c0 2.200-4.900 4-11 4S4 25.200 4 23z" fill="#2f6f9c"/><path d="M4 14.500c3 2 19 2 22 0v3c-3 2-19 2-22 0z" fill="#f0e3c8"/><ellipse cx="15" cy="11" rx="11" ry="4" fill="#e8ab3f"/><circle cx="11" cy="8.500" r="4" fill="#ffd978" stroke="#a86f1c"/><circle cx="18" cy="8" r="4.300" fill="#f7c04b" stroke="#a86f1c"/></svg>';
+
+export function createZenHome({scene,environment,player,huntSession,close,useLabel,news,onTheft,world}){
+    const wallet=huntSession.wallet,{profile}=wallet;
+    let art,board=false,near=false,inYard=false,at='all',timer=0,nap=0,wait=0,loading=false,yaw=0,drag=null,scores='hunt',guest=null,loot=0,choice=null;
+    const marker=document.createElement('button');
+    marker.className='zen-compass';marker.hidden=true;
+    marker.innerHTML='<i aria-hidden="true"></i><b></b><span></span><em></em>';
+    const panel=document.createElement('dialog');
+    panel.className='casa';
+    panel.innerHTML=`<header class="casa-sign"><small></small><h1></h1></header>
+        <div class="casa-marks">${TIN}<b></b><span></span></div>
+        <div class="casa-slip" role="status" hidden></div>
+        <p class="casa-bubble" hidden></p><span class="casa-zzz" hidden>Z z z</span><span class="casa-point" hidden></span>
+        <section class="wood-board casa-board" aria-labelledby="casa-title" hidden>
+            <button type="button" class="wood-close" data-back>×</button>
+            <p class="wood-kicker"></p><h2 id="casa-title"></h2>
+            <div class="casa-page"></div><p class="casa-note" role="status"></p>
+        </section>
+        <div class="casa-trunk" hidden>${wardrobeHtml().replace('data-close','data-back')}</div>
+        <nav class="casa-dock"></nav>
+        <button type="button" class="wood-btn is-quit casa-leave"></button>`;
+    document.body.append(marker,panel);
+    const find=c=>panel.querySelector('.casa-'+c);
+    const sheet=find('board'),page=find('page'),note=find('note'),dock=find('dock'),slip=find('slip'),bubble=find('bubble'),zzz=find('zzz'),point=find('point'),trunk=find('trunk'),leave=find('leave');
+    const wardrobe=bindWardrobe(trunk,{player,wear});
+    const vertical=createHoldRepeat(),horizontal=createHoldRepeat();
+    const button=(parent,title,run,cls='')=>{
+        const b=el(parent,'button',cls,title);
+        b.type='button';b.onclick=()=>{if(!loading&&!nap)run(b);};
+        return b;
+    };
+    const open=()=>at!=='all';
+
+    async function wear(kind,id){
+        loading=true;wardrobe.busy=true;
+        try{
+            if(kind==='hat'){
+                setEquippedHat(id==='none'?null:id);
+                await applyEquippedHat(player.catModel,{roll:false});
+            }else{
+                await player.setCatModel(id);
+                setEquippedCoat(id);
+            }
+            if(panel.open)art.dress();
+        }catch{slipIn([t('menu.coatLoadFail')]);}
+        finally{loading=false;wardrobe.busy=false;wardrobe.refresh();header();}
+    }
+
+    // --- Frame ---------------------------------------------------------------------------------
+    function header(){
+        const house=profile.owned.includes('mansion')?'mansion':profile.owned.includes('cottage')?'cottage':'box';
+        find('sign').querySelector('small').textContent=casa('title')+'  ·  '+label(house);
+        find('sign').querySelector('h1').textContent=profile.name||t('coat.'+player.catModelId);
+        find('marks').querySelector('b').textContent=num(profile.bank);
+        find('marks').querySelector('span').textContent=inYard?label('pocket')+' '+num(wallet.pocket):label('bank');
+        leave.textContent=label(inYard?'yard':'back');
+    }
+    function places(){return Object.keys(PLACES).filter(id=>id!=='cushion'||inYard);}
+    const fresh={cabinet:()=>news.pending('achievements').size>0||profile.souvenirs.some(id=>unseen.has(id)),trunk:()=>news.pending('customize').size>0,board:()=>unseen.has('rank')||wallet.guild.state.active.some(a=>a.n===job(a.id).goal)};
+    let unseen=new Set();
+    function paintDock(){
+        const focused=document.activeElement?.dataset?.place;
+        dock.replaceChildren();
+        for(const id of places()){
+            const b=button(dock,'',()=>go(at===id?'all':id));
+            b.dataset.place=id;b.innerHTML=PLACES[id];el(b,'span','',casa(id));
+            b.setAttribute('aria-pressed',String(at===id));
+            b.classList.toggle('has-new',!!fresh[id]?.());
+        }
+        if(focused)dock.querySelector(`[data-place="${focused}"]`)?.focus({preventScroll:true});
+    }
+    function slipIn(lines){
+        slip.replaceChildren();
+        for(const line of lines)el(slip,'p','',line);
+        slip.hidden=!lines.length;
+    }
+    function notify(message=''){note.textContent=wallet.failed?label('error'):message;}
+
+    // --- What is on the boards --------------------------------------------------------------------
+    const pages={
+        tag(){
+            const row=el(page,'label','casa-name',label('name')),input=el(row,'input','');
+            input.maxLength=24;input.placeholder=t('coat.'+player.catModelId);input.value=profile.name;
+            input.onchange=()=>{wallet.rename(input.value);header();notify(label('local'));};
+            rankPage(page,wallet.guild,{short:true});
+            const stats=el(page,'dl','casa-stats');
+            for(const [key,n] of [['runs',num(profile.runs)],['rats',num(profile.rats)],['best',num(profile.best)],['lifetime',num(profile.lifetime)],['owned',profile.owned.length+' / '+UPGRADES.length]]){
+                const line=el(stats,'div','');el(line,'dt','',label(key));el(line,'dd','',n);
+            }
+        },
+        board(){
+            rankPage(page,wallet.guild);
+            const {active}=wallet.guild.state;
+            el(page,'h3','',casa('contracts')+'  '+active.length+' / '+wallet.guild.slots());
+            if(!active.length)el(page,'p','casa-copy',casa('noContracts'));
+            for(const a of active){
+                const j=job(a.id),ready=a.n===j.goal,row=el(page,'article','casa-contract');
+                el(row,'b','',t('guild.'+j.id+'.title'));el(row,'span','',num(a.n)+' / '+num(j.goal));bar(row,a.n,j.goal);
+                el(row,'small','',t('guild.'+j.id+'.task'));
+                if(ready)button(row,t('guild.claim')+'  ·  '+num(j.marks),()=>{
+                    if(!wallet.guild.resolve(j.id,true))return;
+                    news.rewards();gameSfx.tutorialSound('success');art.refresh(profile,wallet.guild.rank());paint(j.chain&&profile.souvenirs.includes(j.chain)&&j.step===2?casa('chain.'+j.chain):t('guild.banked')+' '+num(j.marks));
+                },'wood-btn is-go');
+            }
+            el(page,'p','casa-copy',t('guild.rules'));
+        },
+        cabinet(){
+            const pending=news.pending('achievements'),got=trophies();
+            const things=el(page,'div','casa-finds');
+            el(things,'h3','',casa('souvenirs')+'  '+profile.souvenirs.length+' / '+SOUVENIRS.length);
+            for(const id of SOUVENIRS){
+                const has=profile.souvenirs.includes(id),row=el(things,'p',has?'is-found':'');
+                row.classList.toggle('has-new',unseen.has(id));
+                el(row,'b','',has?casa('gift.'+id):'？');el(row,'span','',casa('how.'+id));
+            }
+            if(profile.owned.includes('cabinet'))el(things,'small','',label('prizes')+'  '+got.filter(Boolean).length+' / 5');
+            const list=el(page,'div','achievements-body');
+            list.innerHTML=renderAchievementsHtml();
+            for(const row of list.querySelectorAll('[data-achievement]'))row.classList.toggle('has-new',pending.has('award:'+row.dataset.achievement));
+            news.acknowledge('achievements');SOUVENIRS.forEach(id=>unseen.delete(id));
+        },
+        fence(){
+            const paper=el(page,'section','training-paper score-page');
+            const tabs=el(paper,'div','score-tabs');tabs.setAttribute('role','tablist');
+            const body=document.createElement('div');body.className='high-scores-body';
+            const foot=document.createElement('p');foot.className='wood-foot';
+            const show=()=>{
+                body.innerHTML=renderHighScoresHtml(scores);foot.textContent=t(scores==='zen'?'menu.zenFoot':'menu.huntFoot');
+                for(const b of tabs.children){const on=b.dataset.boardTab===scores;b.classList.toggle('is-active',on);b.setAttribute('aria-selected',String(on));}
+            };
+            for(const id of ['hunt','zen']){const b=button(tabs,t('menu.'+id+'Tab'),()=>{scores=id;show();});b.dataset.boardTab=id;b.setAttribute('role','tab');}
+            paper.append(body,foot);
+            const loading=loadLeaderboard();show();
+            void loading.then(()=>{if(at==='fence'&&body.isConnected)show();});
+        },
+        tin(){
+            if(inYard){
+                const bank=button(page,label('deposit',{n:num(wallet.pocket)}),()=>{
+                    const n=wallet.deposit();gameSfx.tutorialSound('success');paint(label('saved',{n:num(n)}));
+                },'wood-btn is-go casa-wide');
+                bank.disabled=!wallet.pocket;
+            }
+            shelf('shop',UPGRADES,u=>profile.owned.includes(u.id),u=>u.requires&&!profile.owned.includes(u.requires)?label('requires'):null,id=>label(id));
+            shelf('looks',STYLES,s=>profile.styles.includes(s.id),()=>null,id=>casa('style.'+id));
+            el(page,'p','casa-copy',label('policy'));
+        },
+        cushion(){
+            el(page,'p','casa-copy is-big',casa('nap'));
+            const rest=button(page,'',()=>{nap=3;zzz.hidden=false;notify(label('sleeping'));restLabel();paintDock();},'wood-btn is-go casa-wide');
+            rest.dataset.rest='';restLabel();
+            el(page,'p','casa-copy',casa('napRisk'));
+        }
+    };
+    /** Flyers from the hardware shop. Choosing one shows it on the house before any marks change hands. */
+    function shelf(title,items,has,locked,name){
+        el(page,'h3','',casa(title));
+        const grid=el(page,'div','casa-flyers');
+        for(const item of items){
+            const owned=has(item),why=locked(item),worn=profile.style===item.id;
+            const b=button(grid,'',()=>{choice=choice===item.id?null:item.id;paint();page.querySelector(`[data-flyer="${item.id}"]`)?.focus({preventScroll:true});page.querySelector('.casa-deal')?.scrollIntoView({block:'nearest'});},'casa-flyer');
+            b.dataset.flyer=item.id;b.classList.toggle('is-owned',owned);b.classList.toggle('is-far',!owned&&(!!why||item.price>profile.bank));
+            b.setAttribute('aria-pressed',String(choice===item.id));
+            const img=el(b,'img','');img.src='/casa/'+item.id+'.webp';img.alt='';img.draggable=false;
+            el(b,'b','',name(item.id));el(b,'span','',worn?'✓ '+casa('worn'):owned?'✓':num(item.price));
+            if(choice!==item.id)continue;
+            const deal=el(grid,'div','casa-deal');
+            const missing=item.price-profile.bank;
+            el(deal,'span','',why??(owned?casa('note.'+item.id):missing>0?casa('short',{n:num(missing)}):casa('note.'+item.id)));
+            const style=items===STYLES;
+            if(!why&&(owned?style&&!worn:missing<=0))button(deal,owned?casa('use'):label('buy',{n:num(item.price)}),()=>{
+                if(!(style?wallet.paint(item.id):wallet.buy(item.id)))return;
+                choice=null;art.refresh(profile,wallet.guild.rank());gameSfx.tutorialSound('success');
+                paint(owned?'':label('built',{item:name(item.id)}));
+            },'wood-btn is-go');
+        }
+    }
+    function restLabel(){
+        const rest=page.querySelector('[data-rest]');
+        if(!rest)return;
+        const full=huntSession.getLives()>=START_LIVES;
+        rest.disabled=full||wait>0||nap>0;
+        rest.textContent=full?label('full'):wait>0?label('wait',{n:Math.ceil(wait)}):label('sleep');
+    }
+    function paint(message=''){
+        const scroll=page.scrollTop;
+        header();
+        if(at==='trunk'||at==='all'){sheet.hidden=true;}
+        else{
+            sheet.hidden=false;sheet.dataset.page=at;page.replaceChildren();
+            sheet.querySelector('.wood-kicker').textContent=at==='cabinet'?achievementSummary():at==='tin'?label('bank')+'  '+num(profile.bank):casa('title');
+            sheet.querySelector('h2').textContent=casa(at);
+            pages[at]();page.scrollTop=scroll;
+            notify(message);
+        }
+        art.preview(at==='tin'&&choice&&!profile.owned.includes(choice)&&profile.style!==choice?choice:null);
+        trunk.hidden=at!=='trunk';
+        panel.classList.toggle('is-open',open());
+        paintDock();
+    }
+    function go(id){
+        if(loading||nap)return;
+        const from=at;
+        at=id;choice=null;yaw=0;point.hidden=true;
+        if(open()){slip.hidden=true;bubble.hidden=true;gameSfx.paper();}
+        page.scrollTop=0;paint();
+        if(id==='board')unseen.delete('rank');
+        if(id==='trunk'){wardrobe.news(news.pending('customize'));news.acknowledge('customize');wardrobe.open();}
+        else if(open())(page.querySelector('[role="tab"].is-active,button:not(:disabled),input')??sheet.querySelector('[data-back]')).focus({preventScroll:true});
+        else dock.querySelector(`[data-place="${from}"]`)?.focus({preventScroll:true});
+        paintDock();
+    }
+    function done(){
+        if(loading||nap)return;
+        panel.close();art.undress();art.preview(null);art.visit(null);
+        if(inYard)player.container.visible=true;
+        else art.off();
+        close(inYard);
+        if(loot){onTheft(loot);loot=0;}
+    }
+    const back=()=>open()?go('all'):done();
+
+    panel.oncancel=e=>{e.preventDefault();back();};
+    for(const b of panel.querySelectorAll('[data-back]')){b.onclick=back;b.setAttribute('aria-label',t('menu.close'));}
+    leave.onclick=()=>done();
+    panel.onkeydown=e=>{
+        e.stopPropagation();
+        const input=e.target.tagName==='INPUT';
+        if(input&&e.key==='Enter'){e.preventDefault();e.target.blur();return;}
+        if(e.defaultPrevented||input||!e.key.startsWith('Arrow'))return;
+        e.preventDefault();step(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1);
+    };
+    function step(by){
+        const root=at==='trunk'?trunk:open()?sheet:dock;
+        const all=[...root.querySelectorAll('button:not(:disabled),input'),...(open()?[]:[leave])];
+        const i=all.indexOf(document.activeElement);
+        all[(i+by+all.length)%all.length]?.focus();
+    }
+    // The things in the yard can be picked up directly. In front of the mirror, dragging turns the cat.
+    const onScene=e=>e.target===panel;
+    panel.addEventListener('pointerdown',e=>{if(onScene(e))drag={x:e.clientX,from:e.clientX,yaw};});
+    panel.addEventListener('pointermove',e=>{
+        if(drag&&at==='trunk')yaw=drag.yaw+(e.clientX-drag.x)*.012;
+        const id=!drag&&onScene(e)&&!open()&&e.pointerType==='mouse'?art.pick(e.clientX,e.clientY,places()):null;
+        point.hidden=!id;panel.classList.toggle('is-pointing',!!id);
+        if(id){const p=art.anchor(id);point.textContent=casa(id);point.style.left=p.x+'px';point.style.top=p.y+'px';}
+    });
+    panel.addEventListener('pointerup',e=>{
+        const tapped=drag&&onScene(e)&&Math.abs(e.clientX-drag.from)<8;
+        drag=null;
+        if(!tapped||at==='trunk')return;
+        if(open())return go('all');
+        const id=art.pick(e.clientX,e.clientY,places());
+        if(id)go(id);
+    });
+
+    // --- In the yard -------------------------------------------------------------------------------
+    function ensure(){return art??=zenHomeModel(scene,player,environment);}
+    function hide(){marker.hidden=true;near=false;art?.off();}
+    const ARROWS=['↑','↖','←','↙','↓','↘','→','↗'];
+    function track(allowed,look,dt,thief){
+        if(!art?.site.visible)return;
+        wait=Math.max(0,wait-dt);
+        const p=player.container.position,h=art.site.position;
+        const d=Math.hypot(h.x-p.x,h.z-p.z),b=art.boardPos,bd=Math.hypot(b.x-p.x,b.z-p.z);
+        board=allowed&&bd<2.45&&bd<d;
+        near=board||(allowed&&d<2.85);
+        marker.hidden=!allowed;marker.disabled=!near;
+        if(!allowed)return;
+        const goal=thief&&!near?thief:h,far=Math.hypot(goal.x-p.x,goal.z-p.z);
+        const turn=Math.atan2(p.x-goal.x,p.z-goal.z)-look;
+        const arrow=ARROWS[(Math.round(turn*4/Math.PI)%8+8)%8],chasing=goal!==h;
+        marker.classList.toggle('is-thief',chasing);
+        const parts=[near?'⌂':arrow,chasing?casa('thief'):label(board?'board':'home'),near?useLabel():Math.ceil(far)+' m',chasing?Math.ceil(thief.time)+' s':num(wallet.pocket)];
+        [...marker.children].forEach((node,i)=>{if(node.textContent!==parts[i])node.textContent=parts[i];});
+    }
+    return {
+        marker,hide,track,get site(){return art?.site;},get board(){return near&&board;},get near(){return near;},
+        refresh(){art?.refresh(profile,wallet.guild.rank());},
+        place(props){
+            const start=ensure().place(props,profile.owned);
+            art.refresh(profile,wallet.guild.rank());
+            wait=0;
+            return start;
+        },
+        warm:(renderer,camera)=>ensure().warm(renderer,camera),
+        lightYard(night){if(art?.site.visible)art.lightYard(night);},
+        collide(x,z){if(art?.site.visible)art.collide(player.container.position,x,z);},
+        open(atHome,props,night=0){
+            inYard=atHome;at='all';timer=nap=loot=0;choice=null;zzz.hidden=true;marker.hidden=true;
+            ensure();
+            if(!atHome)art.place(props,profile.owned);
+            else player.container.visible=false;
+            art.refresh(profile,wallet.guild.rank());art.lightYard(night);art.dress();art.enter();
+            unseen=new Set(wallet.takeNews());
+            const rank=wallet.guild.rank(),saved=wallet.takeRecovered();
+            slipIn([
+                saved&&casa('recovered',{n:num(saved)}),
+                unseen.has('rank')&&t('guild.rank')+' '+rank+'  ·  '+t('guild.rank'+(rank-1)+'.title'),
+                ...[...unseen].filter(id=>id!=='rank').map(id=>casa('found',{item:casa('gift.'+id)}))
+            ].filter(Boolean));
+            guest=atHome?null:visitorFor(profile,rank);art.visit(guest);
+            bubble.hidden=!guest;if(guest)bubble.textContent=casa('guest.'+guest+'.'+profile.runs%3);
+            panel.setAttribute('aria-label',casa('title'));
+            applyI18n(panel);for(const b of panel.querySelectorAll('[data-back]'))b.setAttribute('aria-label',t('menu.close'));panel.showModal();wardrobe.refresh();paint();dock.firstChild.focus({preventScroll:true});
+        },
+        frame(renderer,dt,pad){
+            timer+=dt;
+            if(nap>0){
+                nap=Math.max(0,nap-dt);
+                if(!nap){
+                    zzz.hidden=true;
+                    if(huntSession.rest()){gameSfx.heartChime();wait=90;}
+                    loot=wallet.steal(napThief(wallet.pocket));
+                    header();restLabel();paintDock();notify(loot?casa('stolen',{n:num(loot)}):label('healed'));
+                }
+            }
+            const box=(open()?(at==='trunk'?trunk.firstElementChild:sheet):dock).getBoundingClientRect(),rail=dock.getBoundingClientRect();
+            const free={left:0,top:open()?0:innerHeight*.06,right:open()&&box.left>innerWidth*.2?box.left:innerWidth,bottom:rail.top};
+            world(art.camera,dt);
+            art.draw(renderer,free,timer,dt,{at:choice?'shop':at,resting:nap>0,yaw:yaw+(at==='trunk'&&!drag?.35*Math.sin(timer*.5):0)});
+            if(!bubble.hidden){const p=art.anchor('guest');bubble.style.left=Math.min(innerWidth-20,p.x)+'px';bubble.style.top=p.y+'px';}
+            if(!zzz.hidden){const p=art.anchor('cushion');zzz.style.left=p.x+'px';zzz.style.top=p.y-30+'px';}
+            if(!pad?.connected||loading||nap)return;
+            if(pad.just.b||pad.just.start)return back();
+            if(at==='trunk'){if(Math.abs(pad.lookX)>.15)yaw+=pad.lookX*2.6*dt;if(!wardrobe.pad(pad,dt))navigateDialog(trunk,pad,dt,vertical,horizontal);return;}
+            if(open()){
+                const tabs=sheet.querySelector('[role="tab"]'),turn=Number(pad.just.rb)-Number(pad.just.lb);
+                if(turn&&!tabs){const all=places();return go(all[(all.indexOf(at)+turn+all.length)%all.length]);}
+                if(Math.abs(pad.lookY)>.15)page.scrollTop+=pad.lookY*540*dt;
+                else navigateDialog(sheet,pad,dt,vertical,horizontal);
+                return;
+            }
+            const by=horizontal(pad.menuX,dt)||vertical(pad.menuY,dt);
+            if(by)step(by);
+            if(pad.just.a)document.activeElement?.click();
+        }
+    };
+}

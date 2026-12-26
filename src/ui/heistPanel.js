@@ -1,5 +1,5 @@
 import {t} from '../i18n/index.js';
-import {tiers} from '../game/heistRules.js';
+import {tiers,heistClockText} from '../game/heistRules.js';
 import {createHoldRepeat} from '../core/gamepad.js';
 import {createWinConfetti} from './winConfetti.js';
 
@@ -68,7 +68,7 @@ export function heistPanel(play,back){
             tiers.forEach(([time,count],i)=>{
                 const b=document.createElement('button');
                 b.className='is-go';
-                b.innerHTML='<b>'+t('heist.tier'+i)+'</b><span>'+t('heist.guards',{n:count})+'  ·  '+time+'s</span>';
+                b.innerHTML='<b>'+t('heist.tier'+i)+'</b><span>'+t('heist.guards',{n:count})+'  ·  '+heistClockText(time)+'</span>';
                 b.onclick=()=>{level=i;close();play(i);};
                 list.append(b);
             });

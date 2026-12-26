@@ -13,6 +13,7 @@ export const COAT_MILESTONES = [
 
 /** Coats earned by a specific feat, not the achievement count. */
 export const SPECIAL_COATS = [
+    { id: 'moonstone', label: 'Moonstone', how: 'Reach Zen rank 6.' },
     { id: 'midnight', label: 'Midnight', how: 'Win three consecutive heists without being spotted.' },
     { id: 'scarred', label: 'Battle-scarred', how: 'Win the Fight Club tournament without taking a hit.' },
     { id: 'green', label: 'Alien Green', how: 'Overload all three Harvester cores.' },
@@ -25,6 +26,8 @@ export const SPECIAL_COATS = [
 ];
 
 export const HATS = [
+    { id: 'collar', label: 'Hunter’s collar', how: 'Reach Zen rank 4.' },
+    { id: 'royal', label: 'Backyard crown', how: 'Reach Zen rank 10.' },
     { id: 'propeller', label: 'Propeller cap', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'fedora', label: 'Mob fedora', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'don', label: 'The Don’s hat', how: 'Beat the Don in his own room.' },

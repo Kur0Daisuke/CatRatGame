@@ -1,7 +1,11 @@
 export const tiers = [
 // seconds, guards, speed, time to spot, strikes
-    [145,3,1.0,1.2,4], [135,4,1.10,1.12,4]
+    [180,3,1.0,1.2,4], [150,4,1.10,1.12,4]
 ];
+export function heistClockText(seconds){
+    const left=Math.max(0,Math.ceil(seconds));
+    return Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+}
 export const dist = (a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const entry={x:0,z:6.55};
 export function heistMarks(result,bank){

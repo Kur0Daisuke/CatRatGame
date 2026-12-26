@@ -467,6 +467,7 @@ export function finishPouncerEngage(rat, catPos, senses, playerEntity) {
     }
 
     if (!rat.hasStunnedCat) {
+        if(playerEntity?.onPouncerDodge&&!pouncerHitsCat(rat,playerEntity))playerEntity.onPouncerDodge();
         // A dodged jump gives a short moving target, never a stationary stun.
         const pos = rat.ratContainer.position;
         const dx = pos.x - catPos.x, dz = pos.z - catPos.z;

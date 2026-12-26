@@ -1,0 +1,95 @@
+.jc-book{position:fixed;inset:0;margin:auto;width:min(1020px,95vw);max-width:none;max-height:94dvh;padding:0;overflow:auto;border:3px solid #b7834e;border-radius:14px;background:linear-gradient(110deg,#40200fcf,#251006ed),url('/wood texture.jpg') center/cover;color:#fff1c9;font:500 clamp(13px,1.18vw,17px)/1.35 Oswald,sans-serif;box-shadow:0 22px 65px #000a,inset 0 0 0 5px #2c170b,inset 0 0 0 6px #cc996955;scrollbar-width:thin;scrollbar-color:#a26d40 #382116}
+.jc-book::backdrop{background:#080706ac;backdrop-filter:blur(4px)}
+.jc-wrap{padding:clamp(17px,2.8vw,36px)}
+.jc-wrap :is(header,footer,nav),.jc-by{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.jc-wrap h2,.jc-wrap h3{margin:0;font-size:2.4em;line-height:1.25;text-transform:uppercase}
+.jc-wrap header small,.jc-toast small,.jc-banner small{letter-spacing:.16em;color:#ffc775;text-transform:uppercase}
+/* Name tag, collar and what hangs on it next */
+.jc-rank{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:3px 13px;min-width:38%;color:#ffe1a3}
+.jc-rank strong{font:400 1.55em/1.1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
+.jc-rank>span{color:#dcc39b;font-size:.9em;grid-column:2/-1}
+.jc-rank .jc-meter{grid-column:2/-1}
+.jc-tag,.jc-collar li{position:relative;display:grid;place-items:center;aspect-ratio:1;border-radius:50%;color:#57310b;background:radial-gradient(circle at 34% 28%,#fff0bd,#e2a740 58%,#8c5716);box-shadow:0 3px 5px #0008,inset 0 0 0 2px #8f5d1b66;font:400 26px/1 "Bebas Neue",Oswald,sans-serif}
+.jc-tag{grid-row:span 3;width:52px}
+.jc-rank.gilded .jc-tag{box-shadow:0 0 16px #ffc35a99,inset 0 0 0 2px #8f5d1b}
+.jc-collar{display:flex;justify-content:space-between;gap:5px;margin:22px 0 16px;padding:20px 12px 0;list-style:none;background:linear-gradient(#a4312c,#6d1b1b) 0 0/100% 15px no-repeat;border-radius:8px}
+.jc-collar li{flex:1;max-width:42px;font-size:19px;color:#8f7b62;background:radial-gradient(circle at 34% 28%,#5a4a3b,#30261d);box-shadow:inset 0 0 0 2px #0004}
+.jc-collar li::before{content:"";position:absolute;top:-10px;left:50%;width:7px;height:11px;margin-left:-5px;border:2px solid #c99a3e;border-radius:6px}
+.jc-collar .earned{color:#57310b;background:radial-gradient(circle at 34% 28%,#fff0bd,#e2a740 58%,#8c5716)}
+.jc-collar .now{outline:2px solid #fff0c4;outline-offset:2px}
+.jc-next{position:relative;display:grid;gap:3px;min-height:74px;align-content:center;padding:12px 116px 12px 18px;margin-bottom:14px;overflow:hidden;border-left:4px solid #e8ab3f;background:linear-gradient(90deg,#000a,#0003)}
+.jc-next small{color:#ffc775;font-size:.92em}.jc-next b{color:#fff1c9;font:400 1.7em/1.1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
+.jc-next img{position:absolute;right:6px;top:-40px;height:150px}
+.jc-meter{display:block;height:6px;background:#130e0866;border-radius:5px;grid-column:2/-1;overflow:hidden}
+.jc-meter i{display:block;height:100%;background:linear-gradient(90deg,#c48d3e,#ffdf88)}
+.jc-level.gilded,.zh-reputation.gilded{background:linear-gradient(100deg,#be813d,#ffe69c,#cf8c43);color:#361808;padding:8px;border-radius:5px}
+.jc-wrap nav{justify-content:start;border-bottom:1px solid #c5945455;margin:16px 0 22px;padding-bottom:12px}
+.jc-book button{font:inherit;color:inherit;cursor:pointer;background:#1d100999;padding:.52em 1.35em;border:1px solid #a77a46;border-radius:5px}
+.jc-book button[aria-pressed=true],.jc-book footer button:last-child{background:linear-gradient(#ffe7a9,#d89a48);color:#341b0b;border-color:#ffdc98}
+.jc-book button:hover{filter:brightness(1.22)}
+.jc-book button:focus-visible,body.using-pad .jc-book button:focus{outline:2px solid #ffbf50;outline-offset:3px}
+.jc-book button:disabled{opacity:.68;cursor:default}
+.jc-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.5vw,21px)}
+.jc-paper{display:flex;position:relative;flex-direction:column;gap:.7em;min-height:19em;padding:2em 1.45em 1.45em;background:radial-gradient(ellipse at center,#fff3cc,#eed4a1 80%,#dfb677);color:#452615;box-shadow:0 8px 12px #0c050585,inset 0 0 0 7px #f4d391,inset 0 0 0 8px #ad774b77;border-radius:2px;--ink:#376048}
+.jc-paper[hidden]{display:none}
+.jc-paper:before{content:'';position:absolute;top:4px;left:48%;height:14px;width:14px;border-radius:100%;background:radial-gradient(circle at 35% 25%,#f89d7b,#952e1e 48%,#522216);box-shadow:1px 3px 3px #45150099}
+.jc-paper.tier1{--ink:#215480}.jc-paper.tier2{--ink:#71396f}.jc-paper.tier3{--ink:#9b410e}
+.jc-by{font-size:.85em;text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid #75422366;padding-bottom:8px}
+.jc-by strong{color:var(--ink)}
+.jc-by i{flex:none;width:40px;height:40px;color:#4a2b17}.jc-by span{flex:1}.jc-by svg{width:100%;fill:currentColor}.jc-by .b{fill:var(--face,#f4e0b0)}.jc-by .l{fill:none;stroke:var(--face,#f4e0b0);stroke-width:1.6;stroke-linecap:round}
+/* Everybody writes on whatever is lying about */
+.jc-paper[data-by=farmer]{--face:#f6ecc9;background:repeating-linear-gradient(#0000 0 25px,#8fb3c0a0 25px 26px),linear-gradient(90deg,#0000 24px,#d0705588 24px 26px,#0000 26px),#f8efd3;box-shadow:0 8px 12px #0c050585}
+.jc-paper[data-by=rat]{--face:#cfa56e;background:repeating-linear-gradient(90deg,#8d5f2d26 0 3px,#0000 3px 9px),#cfa56e;box-shadow:none;clip-path:polygon(0 1%,9% 0,22% 1.4%,41% 0,63% 1.2%,82% 0,100% 1.5%,99% 22%,100% 47%,98.6% 71%,100% 99%,78% 98.4%,55% 100%,31% 98.6%,12% 100%,0 98.5%,1.2% 68%,0 40%,1% 18%)}
+.jc-paper[data-by=dealer]{--face:#fffdf5;background:#fffaf0;border-radius:12px;box-shadow:0 8px 12px #0c050585,inset 0 0 0 7px #fffaf0,inset 0 0 0 9px #a8322a}
+.jc-paper[data-by=portal]{--face:#d9cff0;--ink:#5b2d8a!important;background:radial-gradient(circle at 50% 12%,#f3ecff,#cfc2ea 85%);box-shadow:0 8px 12px #0c050585,inset 0 0 0 7px #d9cff0,inset 0 0 0 8px #7a5ab066}
+.jc-paper[data-by=anon]{--face:#e9e4d8;background:repeating-linear-gradient(90deg,#0000 0 14px,#0000000a 14px 15px),#e9e4d8}
+.jc-paper[data-by=anon] h3{font-family:"Special Elite",Georgia,serif;letter-spacing:-.02em}
+.jc-paper h3{font-size:1.52em;text-transform:none}
+.jc-paper q{font:400 1.02em/1.42 "Special Elite",Georgia,serif;flex:1}
+.jc-paper p{margin:0;font-size:1.06em}
+.jc-price{border-top:1px dashed #73432077;padding-top:.65em}
+.jc-count{font-size:.93em}
+.jc-paper .jc-meter{background:#d4b888}
+.jc-paper .jc-meter i{background:var(--ink)}
+.jc-paper .jc-go{background:#224e43;color:#fff4cb;border-color:#132e26}.jc-paper .jc-go:disabled{background:none;color:#7b5c40;border:1px dashed #a97252;opacity:1}
+.jc-paper .jc-drop{background:none;color:#7e3526;border-color:#a97252}
+.jc-stamp{position:absolute;top:41%;left:50%;transform:translate(-50%,-50%) rotate(-9deg);font-size:1.4em;padding:.23em .6em;white-space:nowrap;pointer-events:none;border:4px double currentColor;border-radius:4px;font-weight:700;text-transform:uppercase;background:#f9e4b9f5;color:#195a44;animation:jc-stamp .28s ease-out}
+.jc-stamp svg,.jc-badge svg{width:1em;vertical-align:middle}
+@keyframes jc-stamp{from{scale:1.65;opacity:0}}
+.jc-wrap footer{margin-top:20px;color:#f9d59a}
+.jc-list{grid-column:1/-1}
+.jc-list p{margin:15px 0 0}
+.jc-badge:not([hidden]){display:grid;grid-template-columns:auto auto;align-items:center;gap:1px 5px;color:#ffcf77;font:500 14px Oswald,sans-serif;white-space:nowrap}
+.jc-badge .jc-meter{grid-column:1/-1;height:3px}
+.jc-toast,.jc-banner{position:fixed;pointer-events:none;z-index:30;color:#ffedc2;font:500 16px Oswald,sans-serif;text-shadow:0 2px 4px #000}
+.jc-toast{top:18%;right:2%;padding:12px 22px;background:linear-gradient(100deg,#391f12ed,#21120bee),url('/wood texture.jpg') center/cover;border-left:3px solid #cb9d5a;border-radius:4px;min-width:200px}
+.jc-toast strong,.jc-banner strong{display:block;margin:3px 0 8px;font-size:1.2em}
+.jc-banner{top:12%;left:50%;transform:translateX(-50%);text-align:center;background:linear-gradient(90deg,transparent,#2a150ee6 30% 70%,transparent);padding:8px 8vw 18px}
+.jc-banner svg{width:44px;color:#ffcc66;filter:drop-shadow(0 0 10px #fbac46)}
+.jc-banner strong{font-size:clamp(20px,2.4vw,38px);text-transform:uppercase}
+.jc-banner i{position:absolute;width:3px;height:3px;border-radius:100%;background:#ffde94;box-shadow:0 0 7px #ffa84c;bottom:0;animation:jc-dust 2s ease-out infinite;opacity:0}
+@keyframes jc-dust{20%{opacity:1}to{transform:translateY(-175px);opacity:0}}
+body:not([data-phase=playing]) :is(.jc-toast,.jc-banner),body:is(.settings-open,.in-cellar) :is(.jc-toast,.jc-banner,.jc-badge),body[data-phase=journal] .play-status{display:none}
+@media(max-height:520px){
+.jc-book{width:98vw;max-height:98dvh;font-size:13px}.jc-wrap{padding:6px 14px}
+.jc-wrap header{display:none}.jc-wrap nav{margin:0 0 6px;padding-bottom:5px}.jc-wrap footer{margin-top:5px}
+.jc-row{gap:9px}.jc-paper{min-height:0;gap:.35em;padding:14px 12px 10px}.jc-by{padding-bottom:3px}.jc-by i{width:26px;height:26px}
+.jc-paper h3{font-size:1.25em}.jc-paper q{font-size:.92em;line-height:1.3}.jc-paper p{font-size:1em}.jc-price{padding-top:.35em}
+.jc-book button{min-height:35px;padding:.25em 1em}
+.jc-active .jc-paper q,html[lang=my] .jc-paper q{display:none}.jc-active .jc-paper p,html[lang=my] .jc-paper p{flex:1}
+}
+@media(max-width:700px){.jc-row{grid-template-columns:1fr}.jc-wrap header{align-items:stretch;flex-direction:column}.jc-paper{min-height:0}.jc-wrap h2{font-size:1.65em}.jc-book button{padding:.6em .8em}.jc-badge:not([hidden]){font-size:11px}.jc-rank{min-width:0}.jc-toast{font-size:13px}.jc-wrap footer{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.jc-stamp{animation:none}}
+
+.jc-badge{margin-left:13px;padding-left:12px;border-left:1px solid #fff4}
+body.touch-ui .jc-badge{margin-left:5px;padding-left:5px}
+body[data-mode="zen"] .pounce-qte-zone:after{content:'';position:absolute;inset:0 33.333%;background:#f8ffe880;border-inline:1px solid #fffab5}
+body[data-mode="zen"] .pounce-qte-zone{background:linear-gradient(#b2e184,#498333);box-shadow:0 0 12px #8fd47766}
+
+.jc-stamp.jc-finished{position:static;transform:rotate(-5deg);align-self:center;margin:5px auto;font-size:1.28em}
+.jc-active{display:flex;justify-content:center}
+.jc-active>.jc-paper{flex:1;max-width:380px}
+.jc-book button{white-space:normal}
+.jc-book header small{overflow-wrap:anywhere}
+:lang(my) :is(.jc-wrap,.jc-wrap h3,.jc-wrap h2,.jc-paper q){line-height:1.7;letter-spacing:0}
+@media(max-width:700px){.jc-active{display:grid}.jc-wrap nav{gap:4px}.jc-book button{padding:.6em}.jc-wrap footer span{flex:1}}

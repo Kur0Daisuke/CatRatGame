@@ -1,3 +1,4 @@
+import { formatHuntTime, huntRecord } from '../game/huntRecord.js';
 import {heistProgress} from '../game/heistRules.js';
 import {fightFeats} from '../game/fightRules.js';
 import {huntFeats} from '../game/xenoRules.js';
@@ -203,14 +204,8 @@ export function achievementSummary() {
     return `${done}/${ACHIEVEMENTS.length}`;
 }
 
-function formatRecordTime(seconds) {
-    if (!Number.isFinite(seconds)) return '—';
-    const total = Math.max(0, seconds);
-    const mins = Math.floor(total / 60);
-    const secs = Math.floor(total % 60);
-    const tenths = Math.floor((total % 1) * 10);
-    if (mins > 0) return `${mins}:${String(secs).padStart(2, '0')}.${tenths}`;
-    return `${secs}.${tenths}s`;
+export function bestHuntTime() {
+    return save.bestTime;
 }
 
 function statCell(label, value) {
@@ -241,7 +236,7 @@ export function renderAchievementsHtml() {
         ${statCell(t('ach.stunned'), save.stuns)}
         ${statCell(t('ach.bites'), save.bites)}
         ${statCell(t('ach.wins'), save.wins)}
-        ${statCell(t('ach.bestClear'), formatRecordTime(save.bestTime))}
+        ${statCell(t('ach.bestClear'), save.bestTime > 0 ? formatHuntTime(save.bestTime) : '—')}
         ${statCell(t('ach.bestZen'), save.bestZen || '—')}
     </dl>`;
     const rows = ACHIEVEMENTS.map((entry) => {
@@ -437,9 +432,7 @@ export function noteWin({ elapsed = 0, lives = 0 } = {}) {
     const stunned = bubbleStunned;
     const titles = [];
     save.wins += 1;
-    if (elapsed > 0 && (save.bestTime == null || elapsed < save.bestTime)) {
-        save.bestTime = elapsed;
-    }
+    save.bestTime = huntRecord(elapsed, save.bestTime).best;
     persist();
     grant(titles, 'garden-asked');
     if (lives >= 9) grant(titles, 'nine-lives');

@@ -211,4 +211,49 @@ function helmet() {
 
 /** The Don's own: bone white with a black band. */
 const don = () => fedora(0xd9cfba,0x0e0c10,0x15131a);
-export const hatModels = {fedora,don,propeller,crown,visor,aces,graduate,helmet};
+/** The crown of a backyard: a sardine tin, bottle caps, two fish dinners and some corn. */
+function royal(){
+    const {hat,put}=sew(),r=dice(19),SPIKES=8;
+    const label=drawn('sardineTin',1024,160,(c,w,h)=>{
+        c.fillStyle='#c9ccc8';c.fillRect(0,0,w,h);const n=dice(5);
+        for(let i=0;i<2600;i++){c.fillStyle=`rgba(${n()<.5?'60,64,66':'255,255,255'},.12)`;c.fillRect(n()*w,n()*h,4+n()*40,1);}
+        c.fillStyle='#b3382b';c.fillRect(0,54,w,74);c.fillStyle='#f0d9a4';c.fillRect(0,58,w,4);c.fillRect(0,120,w,4);
+        c.font='700 50px "Bebas Neue",Oswald,sans-serif';c.textAlign='center';c.textBaseline='middle';for(let i=0;i<4;i++)c.fillText('SARDINES',(i+.5)*w/4,93);
+        for(let i=0;i<60;i++){const x=n()*w,y=n()<.5?h-n()*22:n()*40,q=3+n()*11,g=c.createRadialGradient(x,y,0,x,y,q);g.addColorStop(0,'#7a3a17cc');g.addColorStop(1,'#7a3a1700');c.fillStyle=g;c.fillRect(x-q,y-q,q*2,q*2);}
+    });
+    label.repeat.x=-1;
+    const tin=new T.MeshStandardMaterial({map:label,metalness:.55,roughness:.38,envMap:ringLight(),envMapIntensity:1.1,side:T.DoubleSide}),steel=gleam(0xc4c8c6,.32,{side:T.DoubleSide});
+    // Cut open with something that was not meant for it.
+    const jag=Array.from({length:SPIKES*2},()=>.8+r()*.4);
+    const edge=u=>{const k=u*SPIKES*2,i=Math.floor(k)%(SPIKES*2),f=k-Math.floor(k),at=n=>n%2?.265*jag[n]:.15;return lerp(at(i),at((i+1)%(SPIKES*2)),f);};
+    const wall=out=>(u,v)=>{const a=u*TAU,y=v*edge(u),q=.33+.07*y+out;return [Math.cos(a)*q,y,Math.sin(a)*q];};
+    put(sheet(160,8,wall(0)),tin);put(sheet(160,8,wall(-.01)),steel);put(tubeAlong(u=>wall(-.005)(u,1),.0055,160),steel);
+    for(const y of [.008,.14])put(new T.TorusGeometry(y>.1?.342:.333,.011,8,56),steel,0,y,0).rotation.x=Math.PI/2;
+    // Bottle caps where the jewels would be.
+    const colors=[0xd8382c,0x2c7dbf,0xf0b32c,0x2f9a5d],rim=new T.Shape();
+    for(let i=0;i<=84;i++){const a=i/84*TAU,q=.056+.0045*Math.cos(a*21);i?rim.lineTo(Math.cos(a)*q,Math.sin(a)*q):rim.moveTo(q,0);}
+    const cap=new T.ExtrudeGeometry(rim,{depth:.014,bevelEnabled:true,bevelSize:.005,bevelThickness:.007,bevelSegments:3,curveSegments:4});
+    for(let i=0;i<SPIKES;i++){
+        const a=(i+.5)/SPIKES*TAU+TAU/16,big=i===1?1.25:.95,m=put(cap,new T.MeshStandardMaterial({color:colors[i%4],metalness:.35,roughness:.32,envMap:ringLight(),envMapIntensity:.8}),Math.cos(a)*.345,.078,Math.sin(a)*.345);
+        m.rotation.set(0,Math.PI/2-a,r()*TAU,'YXZ');m.scale.setScalar(big);
+    }
+    // Corn between fish bones, tied on with string.
+    const corn=new T.MeshStandardMaterial({color:0xffc935,roughness:.42}),husk=new T.MeshStandardMaterial({color:0x7f9b46,roughness:.9,side:T.DoubleSide}),bone=new T.MeshStandardMaterial({color:0xf6edd8,roughness:.6});
+    const kernel=new T.SphereGeometry(.0155,8,6);
+    for(let i=0;i<4;i++){
+        const a=i*TAU/4+Math.PI/2,x=Math.cos(a)*.335,z=Math.sin(a)*.335,part=new T.Group();
+        const piece=(g,m,px,py,pz)=>{const o=new T.Mesh(g,m);o.position.set(px,py,pz);o.castShadow=true;part.add(o);return o;};
+        if(i%2){
+            for(let j=0;j<9;j++){const k=j/8,q=.034*(1-k**2.4*.72);for(let n=0;n<8;n++){const b=n*TAU/8+j*.4;piece(kernel,corn,Math.cos(b)*q,.05+j*.0215,Math.sin(b)*q);}}
+            for(let n=0;n<4;n++){const o=piece(new T.ConeGeometry(.024,.14,5),husk,Math.cos(n*TAU/4)*.032,.055,Math.sin(n*TAU/4)*.032);o.rotation.set(Math.sin(n*TAU/4)*.28,0,-Math.cos(n*TAU/4)*.28);}
+        }else{
+            piece(new T.CylinderGeometry(.006,.009,.25,7),bone,0,.125,0);
+            for(let j=0;j<5;j++){const o=piece(new T.CapsuleGeometry(.0052,.125-j*.016,4,6),bone,0,.05+j*.034,0);o.rotation.z=Math.PI/2;}
+            const head=piece(new T.SphereGeometry(.044,16,12),bone,0,.275,0);head.scale.set(.95,1.15,.5);
+            piece(new T.SphereGeometry(.0105,10,8),new T.MeshStandardMaterial({color:0x1a1512,roughness:.4}),.012,.288,.019);
+        }
+        part.position.set(x,.075,z);part.rotation.set(0,Math.PI/2-a,0);hat.add(part);
+    }
+    return hat;
+}
+export const hatModels = {royal,fedora,don,propeller,crown,visor,aces,graduate,helmet};
