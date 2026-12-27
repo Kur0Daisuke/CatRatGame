@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { yardLamps } from '../world/yardLamps.js';
 
 // A shallow stone well around a view into a second, moonlit garden.
 export function createZenPool(root) {
@@ -113,9 +114,7 @@ export function createZenPool(root) {
     surface.rotation.x = -Math.PI/2;
     surface.position.y = 0.061;
     rim.add(surface);
-    const light = new THREE.PointLight(0x93d8da,0,4,2);
-    // Keep the light count stable when the pool appears and closes.
-    root.parent.add(light);
+    const light = yardLamps(root.parent).add(0x93d8da,4,2);
     function update(time, opening = 1) {
         water.uniforms.clock.value = time;
         water.uniforms.opening.value = opening;

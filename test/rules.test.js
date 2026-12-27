@@ -15,9 +15,12 @@ import { moonPath, sunHeight } from '../src/systems/dayNight.js';
 import { DOG_ENTRANCE, entranceLine } from '../src/game/dogLines.js';
 import { adaptiveResolution } from '../src/core/adaptiveResolution.js';
 import { instanceModel } from '../src/world/instances.js';
+import { createYardLamps } from '../src/world/yardLamps.js';
 import { mergeParts } from '../src/core/mergeParts.js';
 import { burrowChance, burrowSchedule, pickBurrow, canTurnGold, inBeam, wakesDog } from '../src/game/backyardRules.js';
-import {DIZZY,HZ,Ratshot,sees,shotFeats,shotMarks,STAMINA,STARTERS,UPGRADES,WEAPONS} from '../src/game/ratshotRules.js';
+import {DIZZY,HZ,Ratshot,sees,shotFeats,shotMarks,STAMINA,STARTERS,UPGRADES,PERK_RARITY,WEAPONS} from '../src/game/ratshotRules.js';
+import {ENCOUNTERS,bossRecord,recordBoss,hitNode} from '../src/game/ratshotBosses.js';
+import {promote} from '../src/game/ratshotElites.js';
 import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEARCH_GIVE_UP } from '../src/systems/harvester.js';
 import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
 import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
@@ -1601,13 +1604,13 @@ describe('Cave music and language', () => {
     });
     it('translates the main menu into English, Myanmar, and Japanese', async () => {
         const { setLanguage, t } = await import('../src/i18n/index.js');
-        setLanguage('en');
+        await setLanguage('en');
         assert.equal(t('menu.hunt'), 'Hunt');
-        setLanguage('my');
+        await setLanguage('my');
         assert.equal(t('menu.hunt'), 'အမဲလိုက်');
-        setLanguage('ja');
+        await setLanguage('ja');
         assert.equal(t('menu.hunt'), 'ハント');
-        setLanguage('en');
+        await setLanguage('en');
     });
     it('keeps English, Myanmar, and Japanese dictionaries in sync', async () => {
         const en = { ...(await import('../src/i18n/en.js')).default, ...(await import('../src/i18n/dialog-en.js')).default };
@@ -1618,31 +1621,31 @@ describe('Cave music and language', () => {
     });
     it('translates spoken dialogs into Myanmar and Japanese', async () => {
         const { setLanguage, t } = await import('../src/i18n/index.js');
-        setLanguage('en');
+        await setLanguage('en');
         assert.equal(t('dlg.cat.dogComing'), 'The dog is out! Who let the dog out?!');
         assert.equal(t('dlg.zen.0'), 'You found the quiet door.');
-        setLanguage('my');
+        await setLanguage('my');
         assert.equal(t('dlg.cat.dogComing'), 'ခွေး ထွက်လာပြီ! ခွေးကို ဘယ်သူ လွှတ်လိုက်တာလဲ!');
         assert.equal(t('dlg.zen.0'), 'တိတ်ဆိတ်တဲ့ တံခါးကို မင်း တွေ့ပြီ။');
-        setLanguage('ja');
+        await setLanguage('ja');
         assert.equal(t('dlg.cat.dogComing'), '犬が出てきた！誰が犬を出したんだ！？');
         assert.equal(t('dlg.zen.0'), '静かな扉を見つけたね。');
-        setLanguage('en');
+        await setLanguage('en');
     });
     it('translates tutorial lessons into Myanmar and Japanese', async () => {
         const { setLanguage, t } = await import('../src/i18n/index.js');
-        setLanguage('en');
+        await setLanguage('en');
         assert.equal(t('train.complete'), 'Chapter complete!');
         assert.equal(t('train.task.0.0'), 'Turn the camera');
-        setLanguage('my');
+        await setLanguage('my');
         assert.equal(t('train.complete'), 'အခန်း ပြီးမြောက်ပြီ။');
         assert.equal(t('train.task.0.0'), 'ကင်မရာ လှည့်ပါ');
         assert.equal(t('train.guide.dumb.0'), 'အပြစ်မဲ့ဟန်ဆောင်နေသော ကြွက်ကို မြင်လား။ ငါ တစ်ခါ လိမ်ခံခဲ့ရတယ်။');
-        setLanguage('ja');
+        await setLanguage('ja');
         assert.equal(t('train.complete'), '章クリア！');
         assert.equal(t('train.task.0.0'), 'カメラを回す');
         assert.equal(t('train.guide.timing.2'), '外すとネズミは逃げる。三秒は捕まえられない。');
-        setLanguage('en');
+        await setLanguage('en');
     });
 });
 
@@ -2246,6 +2249,27 @@ describe('shared drawing',()=>{
         mesh.getMatrixAt(1,at);
         assert.deepEqual([at.elements[0],at.elements[12],at.elements[13]],[1,2,.5]);
     });
+    it('draws only the copies in view, and brings back the ones that moved or were hidden',()=>{
+        const plant=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+        const places=[[0,0,-5],[0,0,-30],[0,0,30],[80,0,-5]].map(p=>new THREE.Matrix4().makeTranslation(...p));
+        const copies=instanceModel(plant,places,{far:plant.clone(),near:12}),[near,distant,shade]=copies.children;
+        const view=new THREE.PerspectiveCamera(50,1,.1,200);view.updateMatrixWorld();
+        copies.look(view);
+        assert.deepEqual([near.count,distant.count,shade.count],[1,1,0]);
+        shade.onBeforeShadow();assert.equal(shade.count,2);shade.onAfterShadow();assert.equal(shade.count,0);
+        copies.setCopyVisible(0,false);copies.look(view);assert.equal(near.count,0);
+        copies.setCopyVisible(0,true);copies.setCopyPlace(2,new THREE.Matrix4().makeTranslation(1,0,-6));copies.look(view);assert.equal(near.count,2);
+        view.rotation.y=Math.PI;view.updateMatrixWorld();copies.look(view);assert.equal(near.count+distant.count,0);
+    });
+    it('keeps the number of lights in the yard the same whatever is lit',()=>{
+        const scene=new THREE.Scene(),yard=createYardLamps(scene,2),count=()=>scene.children.filter(o=>o.isPointLight&&o.visible).length;
+        const lamps=[1,2,3].map(x=>{const l=yard.add(0xffffff,5,2,x);l.position.set(x,0,0);return l;});
+        yard.update(new THREE.Vector3());
+        assert.equal(count(),2);assert.ok(yard.lights.every(l=>l.intensity>0));
+        for(const l of lamps)l.intensity=0;
+        yard.update(new THREE.Vector3());
+        assert.equal(count(),2);assert.ok(yard.lights.every(l=>l.intensity===0));
+    });
     it('merges parts by material without moving them',()=>{
         const parent=new THREE.Group(),chain=new THREE.Group(),gold=new THREE.MeshBasicMaterial(),red=new THREE.MeshBasicMaterial();
         parent.position.x=9;parent.add(chain);
@@ -2374,6 +2398,7 @@ describe('naps and statues', () => {
     });
 });
 
+import {createBestiary,CHAPTERS,PAGES,fighterPage,soldierPage,regularPage} from '../src/game/bestiary.js';
 import en from '../src/i18n/en.js';
 import ja from '../src/i18n/ja.js';
 import my from '../src/i18n/my.js';
@@ -2974,6 +2999,22 @@ describe('Ratshot',()=>{
         assert.equal(game.strike(rat,shot),true);
     });
 
+    it('a raised lid sends a shot back at the cat, one at a time, and never while it is open',()=>{
+        const {game,cat,rat}=duel('shield');
+        const shot={x:0,z:2,dx:0,dz:-1,kind:'shotgun',damage:1,push:0};
+        for(let i=0;i<6;i++)game.strike(rat,shot);
+        const back=game.shots.filter(s=>s.reflected);
+        assert.equal(back.length,1);
+        assert.equal(back[0].mine,false);assert.ok(back[0].dz>.9);assert.equal(rat.hp,rat.def.hp);
+        game.safe=0;const hearts=game.hearts;run(game,cat,1.2);
+        assert.equal(game.hearts,hearts-1);
+        for(const kind of ['water','ufo','yarn']){rat.mirror=0;game.shots=[];game.strike(rat,{...shot,kind,damage:.01});assert.ok(!game.shots.some(s=>s.reflected),kind);}
+        for(const change of [{state:'aimOpen'},{state:'stunned'},{state:'move',turned:1}]){
+            Object.assign(rat,{mirror:0,turned:0},change);game.shots=[];
+            assert.equal(game.strike(rat,{...shot,damage:.01}),true);assert.equal(game.shots.length,0);
+        }
+    });
+
     it('cover stops shots both ways',()=>{
         const {game,cat,rat}=duel();
         game.boxes=[{i:0,kind:'crate',x:0,z:3,hx:.5,hz:.5,c:1,s:0}];
@@ -3078,13 +3119,431 @@ describe('Ratshot',()=>{
         game.hearts=1;game.safe=0;game.hurt(cat);assert.equal(game.phase,'lost');
     });
 
-    it('perks: a piercing shot meets every rat once, and the deserter shoots for the cat',()=>{
+    it('perks: a piercing shot meets every rat once',()=>{
         const {game,cat,rat}=duel('recruit',3),behind=game.addRat('recruit',{x:0,z:.6});
         Object.assign(behind,{state:'move',wait:99,rest:99,goal:{x:0,z:-2}});
         game.guns=[{id:'pistol',mag:1,load:0}];game.upgrades.add('pierce');game.fire(cat);run(game,cat,.5);
         assert.equal(rat.hp,rat.def.hp-1);assert.equal(behind.hp,behind.def.hp-1);
-        game.choose('deserter');game.phase='fight';Object.assign(game.friend,{x:1,z:5});run(game,cat,6);
-        assert.ok(rat.hp+behind.hp<4);
+    });
+
+    function buildShot(...ids){
+        const ctx=duel(),{game}=ctx;
+        game.guns=[{id:'pistol',mag:8,load:Infinity}];
+        for(const id of ids)game.choose(id);
+        game.phase='fight';game.safe=0;
+        return ctx;
+    }
+
+    it('awards discovery milestones retroactively and keeps run feats separate',async()=>{
+        const {synergyProgress,synergyFeats,ALL_EVOLUTIONS,LEGENDARY_EVOLUTIONS}=await import('../src/game/ratshotEvolutions.js');
+        const progress=n=>synergyProgress(new Set(),new Set(ALL_EVOLUTIONS.slice(0,n)));
+        assert.deepEqual(synergyFeats(progress(0)),[]);
+        assert.deepEqual(synergyFeats(progress(1)),['evo-first']);
+        assert.equal(synergyFeats(progress(4)).includes('evo-five'),false);
+        assert.ok(synergyFeats(progress(5)).includes('evo-five'));
+        assert.ok(synergyFeats(progress(10)).includes('evo-ten'));
+        assert.equal(progress(12).complete,false);
+        const complete=progress(13);
+        assert.deepEqual(synergyFeats(complete),['evo-first','evo-five','evo-ten','evo-legend','evo-theory','evo-all']);
+        assert.deepEqual(synergyFeats(synergyProgress(new Set(LEGENDARY_EVOLUTIONS),new Set())),['evo-first','evo-legend','evo-theory']);
+        assert.equal(synergyFeats(complete,4).includes('evo-stack'),false);
+        assert.ok(synergyFeats(complete,5).includes('evo-stack'));
+        assert.equal(synergyFeats(complete,6,true).includes('evo-tank'),false);
+        assert.equal(synergyFeats(complete,7,false).includes('evo-tank'),false);
+        assert.equal(synergyFeats(complete,7,true).length,8);
+        for(const lang of ['en','ja','my']){
+            const text=(await import('../src/i18n/'+lang+'.js')).default;
+            for(const feat of synergyFeats(complete,7,true)){
+                assert.ok(text['ach.'+feat+'.name']&&text['ach.'+feat+'.detail']);
+            }
+            assert.ok(text['hat.alchemist']&&text['hat.alchemist.how']);
+        }
+    });
+
+    it('evolves all 13 recipes in either order, remembers discoveries and resets run power',async()=>{
+        const {RECIPES,completes,discoveries}=await import('../src/game/ratshotEvolutions.js');
+        const old=globalThis.localStorage;
+        const store=new Map();
+        globalThis.localStorage={getItem:key=>store.get(key),setItem:(k,v)=>store.set(k,v)};
+        try{
+            assert.equal(Object.keys(RECIPES).length,13);
+            for(const [id,parts] of Object.entries(RECIPES)){
+                for(const order of [parts,[...parts].reverse()]){
+                    const {game}=buildShot(...order.slice(0,-1));
+                    assert.ok(!game.evolved(id));
+                    assert.ok(completes(game.upgrades,order.at(-1)).includes(id));
+                    game.choose(order.at(-1));
+                    assert.ok(game.evolved(id)&&parts.every(p=>game.has(p)));
+                    game.deeper();assert.ok(game.evolved(id));
+                    game.reset();assert.equal(game.evolutions.size,0);
+                }
+                for(const lang of ['en','ja','my']){
+                    const labels=(await import('../src/i18n/'+lang+'.js')).default;
+                    assert.ok(labels['evo.'+id]&&labels['evo.'+id+'.info']);
+                }
+            }
+            assert.equal(discoveries().size,13);
+            // A synergy that no longer exists is dropped from an older save.
+            store.set('catrat-ratshot-evolutions-v1',JSON.stringify(['rebellion','hell']));
+            assert.deepEqual([...discoveries()],['hell']);
+            assert.deepEqual(completes(new Set(['ricochet','homing','lucky','lastRound']),'double'),['hell','blossom','executioner']);
+        }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
+    });
+
+    it('splits each ricochet once and only counts trigger pulls toward petals and vortices',()=>{
+        const {game,cat,rat}=buildShot('double','ricochet','homing','magnet','static');
+        game.yaw=0;game.fire(cat);game.fly(.3,.3,cat);
+        assert.equal(game.shots.length,4);assert.ok(game.shots.every(s=>s.fragment&&!s.bounce));
+        game.yaw=Math.PI;
+        for(let n=2;n<=12;n++){
+            game.gun.mag=8;game.cool=0;game.shots=[];game.fire(cat);
+            assert.equal(game.shots.length,n===8?10:2);
+        }
+        assert.equal(game.wells.length,1);
+        game.shots=[];rat.x=2;
+        game.update(.1,cat);assert.ok(rat.x<2);
+        run(game,cat,1.2);assert.equal(game.wells.length,0);assert.equal(rat.hp,0);
+    });
+
+    it('freezes hostile fire, empowers three pulls and only slows the tank',()=>{
+        const {game,cat}=buildShot('reflex','counter','zoomies','panic');
+        game.shots=[4,1].map(z=>({x:0,z,dx:0,dz:1,speed:6,mine:false,r:.09,left:18,kind:'pea'}));
+        const enemyShot=game.shots[1];
+        game.dodge(cat,1,0);assert.equal(game.freeze,2);
+        game.update(.35,cat);assert.equal(enemyShot.z,1);
+        for(const n of [2,2,2,1]){game.cool=0;game.fire(cat);assert.equal(game.shots.at(-1).damage,n);}
+        game.enter(4);game.freeze=2;
+        const before=game.tank.t;game.update(.1,cat);
+        assert.ok(game.tank.t<before&&game.tank.t>before-.1);
+    });
+
+    it('revives once at full strength, with regeneration and extra firepower',()=>{
+        const {game,cat}=buildShot('fur','spare','breakfast');
+        game.hearts=1;game.hurt(cat);assert.equal(game.hearts,7);assert.equal(game.safe,3);
+        assert.equal(game.pace,1.25);game.fire(cat);assert.equal(game.shots[0].damage,1.6);
+        game.hearts=3;game.shots=[];run(game,cat,1.6);assert.equal(game.hearts,4);
+        game.safe=0;game.hearts=1;game.hurt(cat);assert.equal(game.phase,'lost');
+    });
+
+    it('chains a pounce and hides the cat',()=>{
+        const {game,cat,rat}=buildShot('static','slam','gust','breather');
+        const next=game.addRat('officer',{x:3,z:1});
+        next.state='aim';game.shake(rat,cat);
+        assert.equal(next.hp,next.full-2);assert.equal(game.ghost,2);
+        assert.equal(game.hurt(cat),false);
+    });
+
+    it('launches rats on a dodge trail and grants temporary free secondary shots',()=>{
+        const {game,cat,rat}=buildShot('zoomies','cannonball','magnet','scraps');
+        rat.x=1;rat.z=5;rat.hp=8;game.dodge(cat,1,0);game.update(.18,cat);
+        assert.ok(rat.height>0&&rat.hp<6);
+        game.choose('shotgun');game.phase='fight';game.act=null;game.random=()=>0;game.hearts=3;
+        game.drops=[{kind:'ammo',...cat}];game.collect(cat,.1);assert.equal(game.hearts,4);
+        game.fire(cat);assert.equal(game.gun.mag,4);assert.equal(game.freeAmmo,4);
+    });
+
+    it('empty reloads prime one piercing round and critical hits respect tank armor',()=>{
+        const {game,cat,rat}=buildShot('opener','lastRound','lucky','double');
+        game.gun.mag=0;game.refill();game.update(1.1,cat);game.fire(cat);
+        assert.equal(game.shots[0].damage,3.2);assert.equal(game.shots[0].pass,8);
+        game.cool=0;game.count=4;game.fire(cat);const shot=game.shots.at(-1);
+        assert.ok(shot.execute);rat.full=20;rat.hp=8;game.strike(rat,shot);assert.equal(rat.hp,0);
+        game.enter(4);game.hitTank(shot);assert.deepEqual(game.tank.wheels,[6,6,6,6]);
+        game.tank.state='crash';game.hitTank(shot);assert.ok(game.tank.wheels.some(n=>n>0&&n<3));
+    });
+
+    it('weights Ratshot perk tiers and labels each one in every language',async()=>{
+        assert.equal(new Set(UPGRADES).size,26);
+        const game=new Ratshot(roll());
+        game.choose('ufo');
+        const counts={common:0,rare:0,epic:0,legendary:0};
+        for(let i=0;i<5000;i++)counts[PERK_RARITY[game.offers()[0]]]++;
+        for(const [tier,weight] of Object.entries({common:.5,rare:.3,epic:.15,legendary:.05})){
+            assert.ok(Math.abs(counts[tier]/5000-weight)<.025);
+            for(const lang of ['en','ja','my'])assert.ok((await import('../src/i18n/'+lang+'.js')).default['ratshot.rarity.'+tier]);
+        }
+    });
+
+    it('keeps the elite perk available across picks and rerolls until claimed',()=>{
+        const high=id=>['epic','legendary'].includes(PERK_RARITY[id]);
+        for(let seed=1;seed<=100;seed++){
+            const game=new Ratshot(roll(seed));game.choose('ufo');game.enter(2,true);
+            game.rats=[];game.waves=[];run(game,{...game.start},.1);
+            const first=game.offers(),fresh=game.reroll(first);
+            assert.ok(first.some(high)&&fresh.some(high));
+            assert.equal(new Set([...first,...fresh]).size,6);
+            const lower=fresh.find(id=>!high(id));
+            if(lower){
+                game.choose(lower);
+                assert.ok(game.elitePerkDue);
+                assert.ok(game.offers().some(high));
+            }
+            const reward=game.offers().find(high);
+            assert.ok(reward);
+            game.choose(reward);
+            assert.equal(game.elitePerkDue,false);
+            assert.ok(!game.offers().includes(reward));
+            game.deeper();
+            assert.equal(game.elitePerkDue,false);
+        }
+    });
+
+    it('protects the last eligible elite perk and handles a fully collected run',()=>{
+        for(const remaining of [0,1]){
+            const game=new Ratshot(roll());game.choose('ufo');game.enter(2,true);
+            game.upgrades=new Set(UPGRADES);
+            if(remaining)game.upgrades.delete('double');
+            game.rats=[];game.waves=[];run(game,{...game.start},.1);
+            const cards=game.offers(),fresh=game.reroll(cards);
+            assert.equal(game.elitePerkDue,!!remaining);
+            assert.equal(cards.includes('double'),!!remaining);
+            assert.equal(fresh.includes('double'),!!remaining);
+            assert.equal(new Set([...cards,...fresh]).size,6-remaining);
+            assert.ok(fresh.every(id=>id&&!game.has(id)));
+        }
+    });
+
+    it('raises Epic and Legendary odds through floor five and caps them there',()=>{
+        for(const floor of [2,3,4,5,12]){
+            const game=new Ratshot(roll());game.choose('ufo');game.floor=floor;
+            const counts={common:0,rare:0,epic:0,legendary:0};
+            for(let i=0;i<5000;i++)counts[PERK_RARITY[game.offers()[0]]]++;
+            const d=Math.min(floor-1,4);
+            for(const [tier,weight] of Object.entries({common:50-5*d,rare:30,epic:15+3*d,legendary:5+2*d})){
+                assert.ok(Math.abs(counts[tier]/5000-weight/100)<.025,tier+' floor '+floor);
+            }
+        }
+    });
+
+    it('gives one fresh Ratshot reroll per room, shared across picks and reset on descent',()=>{
+        const game=new Ratshot(roll());
+        const clear=()=>{game.rats=[];game.waves=[];run(game,{...game.start},.1);};
+        clear();
+        const guns=game.offers();
+        assert.equal(game.reroll(guns),null);
+        game.choose(guns[0]);
+        const cards=game.offers(),fresh=game.reroll(cards);
+        assert.equal(new Set([...cards,...fresh]).size,6);
+        assert.equal(game.due,1);
+        assert.equal(game.reroll(fresh),null);
+        game.choose(fresh[0]);
+        game.enter(2,true);clear();
+        const elite=game.reroll(game.offers());
+        assert.equal(game.due,3);
+        game.choose(elite[0]);
+        assert.equal(game.reroll(game.offers()),null);
+        game.deeper();
+        assert.ok(game.canReroll);
+        game.upgrades=new Set(UPGRADES);
+        const exhausted=game.offers(),last=game.reroll(exhausted);
+        assert.equal(new Set([...exhausted,...last]).size,6);
+        assert.ok(last.every(id=>WEAPONS[id]&&!game.guns.some(g=>g.id===id)));
+    });
+
+    it('Ratshot cards have names and instructions in every language',async()=>{
+        for(const lang of ['en','ja','my']){
+            const labels=(await import('../src/i18n/'+lang+'.js')).default;
+            for(const id of UPGRADES)for(const key of ['up','upHow'])assert.ok(labels['ratshot.'+key+'.'+id],lang+' '+id);
+        }
+    });
+
+    it('perfect dodge boosts only the next shot and stacks with magazine perks',()=>{
+        const {game,cat}=duel();
+        game.guns=[{id:'pistol',mag:5,load:Infinity}];
+        game.upgrades=new Set(['opener','lastRound','longshot','counter']);
+        game.shots=[{x:0,z:4,dx:0,dz:1,speed:6,mine:false,r:.09}];
+        game.dodge(cat,1,0);
+        assert.ok(game.counterReady);
+        game.act=null;
+        for(const [mag,damage] of [[8,3.2],[7,1],[1,2]]){
+            game.gun.mag=mag;game.cool=0;assert.ok(game.fire(cat));
+            const shot=game.shots.at(-1);
+            assert.equal(shot.damage,damage);assert.equal(shot.speed,18);assert.equal(shot.left,18*1.4);
+        }
+    });
+
+    it('Ratshot survival perks recover stamina, clear nearby fire and stretch ammo',()=>{
+        const {game,cat,rat}=duel();
+        game.choose('shotgun');game.phase='fight';game.safe=0;game.stamina=0;
+        game.upgrades=new Set(['gust','breather','panic','scraps']);
+        game.hurt(cat);assert.equal(game.stamina,game.breath);assert.ok(game.rush>0);
+        game.stamina=0;game.shots=[{...cat},{...cat,mine:true},{x:0,z:-7}];
+        game.shake(rat,cat);assert.equal(game.shots.length,2);assert.equal(game.stamina,game.breath);
+        game.gun.load=0;game.drops=[{...cat,kind:'ammo'}];game.collect(cat,.01);
+        assert.equal(game.gun.load,12);
+    });
+
+    it('tank counters each crash once, flanks the can and guards the last half of driver health',()=>{
+        const game=new Ratshot(roll()),cat={x:0,z:6};
+        game.enter(4);const t=game.tank;
+        Object.assign(t,{state:'charge',z:7.99,yaw:0});
+        game.drive(.05,cat);assert.equal(t.state,'crash');assert.ok(t.t<3);
+        game.drive(.5,cat);assert.equal(game.shots.length,0);
+        game.drive(.5,cat);game.drive(.5,cat);assert.equal(game.shots.length,3);
+        game.shots=[];Object.assign(t,{part:1,state:'load',t:.01});
+        game.drive(.02,cat);assert.deepEqual(game.shots.map(s=>s.kind),['can','pea','pea']);
+        Object.assign(t,{part:2,state:'open',hatch:1});
+        game.hitTank({damage:100});game.hitTank({damage:100});
+        assert.equal(t.driver,t.full[2]/2);assert.equal(game.exposed,false);
+        game.drive(1.2,cat);game.drive(.2,cat);assert.ok(game.exposed);
+        game.hitTank({damage:100});assert.equal(t.state,'dizzy');
+    });
+
+    it('meets three specialists on the first floor, then medics',()=>{
+        for (const floor of [1,2,3,7]) {
+            const game=new Ratshot(roll());game.floor=floor;
+            const kinds=new Set();
+            for(const stage of [1,2,3]){
+                game.enter(stage);
+                for(const id of [...game.waves.flat(),...game.rats.map(r=>r.kind)])kinds.add(id);
+            }
+            for(const kind of ['berserker','boxer','scout'])assert.ok(kinds.has(kind),kind);
+            assert.equal(kinds.has('medic'),floor>=3);
+        }
+    });
+
+    it('locks a fork dash before launch and stuns the attacker against cover',()=>{
+        const {game,cat,rat}=duel('berserker');
+        rat.wait=0;game.update(.01,cat);
+        assert.equal(rat.state,'windup');const lock=rat.lock;
+        cat.x=3;game.boxes=[{x:0,z:6,hx:1,hz:.5,c:1,s:0}];
+        run(game,cat,.82);assert.equal(rat.lock,lock);
+        run(game,cat,.5);assert.equal(rat.state,'stunned');
+        assert.ok(rat.t>.65&&rat.t<=1);assert.equal(game.hits,0);
+    });
+
+    it('staggers melee attacks and limits the number committed at once',()=>{
+        const {game,cat,rat}=duel('boxer');rat.wait=0;
+        for(const x of [-2,2])Object.assign(game.addRat('berserker',{x,z:1}),{state:'move',wait:0});
+        const attacks=()=>game.rats.filter(r=>['windup','dash','punch'].includes(r.state));
+        game.update(.01,cat);assert.equal(attacks().length,1);
+        for(let i=0;i<240;i++){game.update(1/60,cat);assert.ok(attacks().length<=2);}
+    });
+
+    it('interrupts support calls and lets a medic revive a particular rat only once',()=>{
+        const {game,cat,rat}=duel('scout');rat.wait=0;
+        game.update(.01,cat);assert.equal(rat.state,'signal');
+        game.damage(rat,1);assert.equal(rat.state,'move');
+        rat.wait=0;run(game,cat,1.65);assert.equal(game.rats.length,2);assert.ok(rat.called);
+        const medic=game.addRat('medic',{x:1,z:1});
+        Object.assign(medic,{state:'move',wait:0});game.damage(rat,10);
+        run(game,cat,1.6);assert.ok(rat.revived&&rat.hp>0);
+        game.damage(rat,10);medic.wait=0;run(game,cat,1.6);assert.equal(rat.hp,0);
+    });
+
+    it('requires a pounce to claim the belt and protects tank-only rewards',()=>{
+        const game=new Ratshot(roll());game.floor=2;game.enter(4);
+        const boss=game.champion,cat={x:0,z:-2};
+        assert.equal(game.room,'ring');assert.equal(game.hazard,null);
+        game.strike(boss,{dx:0,dz:-1,damage:10,execute:true,push:1});
+        assert.equal(boss.hp,boss.full-1);
+        game.damage(boss,999);assert.equal(boss.round,1);
+        boss.state='move';boss.wait=0;game.update(.01,cat);assert.equal(boss.state,'slam');
+        run(game,cat,1.1);assert.ok(game.shock);
+        game.shock=null;boss.state='move';boss.wait=0;
+        const count=game.boxes.length;game.update(.01,cat);assert.ok(game.toss);
+        run(game,cat,1.2);assert.equal(game.boxes.length,count-1);
+        game.damage(boss,999);assert.equal(boss.round,2);
+        boss.state='move';boss.wait=0;game.update(.01,cat);
+        assert.equal(boss.chain,3);boss.t=.02;
+        assert.ok(game.dodge(cat,1,0));assert.equal(game.perfects,1);assert.equal(boss.state,'recover');
+        game.tangle(boss);assert.notEqual(boss.state,'stunned');
+        game.damage(boss,999);run(game,cat,5);assert.equal(boss.state,'dizzy');
+        assert.equal(game.phase,'fight');assert.ok(game.pounce(cat));run(game,cat,.5);
+        assert.equal(game.phase,'won');assert.ok(!shotFeats('won',game).includes('ratshot-tank'));
+    });
+
+    it('introduces both pairs on schedule and limits elites to two active rats',()=>{
+        for(let floor=1;floor<=6;floor++){
+            const game=new Ratshot(roll(floor)), kinds=new Set();
+            game.floor=floor;
+            for(const stage of [1,2,3]){
+                game.enter(stage);
+                assert.ok(game.rats.filter(r=>r.mod).length<=(floor<3?0:2));
+                for(const k of [...game.rats.map(r=>r.kind),...game.waves.flat()]) kinds.add(k);
+            }
+            for(const k of ['berserker','boxer','scout']) assert.ok(kinds.has(k),floor+' '+k);
+            assert.equal(kinds.has('ninja'),floor>=2);
+            assert.equal(kinds.has('grenadier'),floor>=3);
+            for(const k of ['engineer','juggernaut']) assert.equal(kinds.has(k),floor>=4);
+        }
+    });
+
+    it('a Ninja vanishes out of targeting and commits to the original cat position',()=>{
+        const {game,cat,rat}=duel('ninja');
+        rat.wait=0;run(game,cat,.1);
+        assert.equal(rat.state,'vanish');assert.ok(rat.z>cat.z);
+        assert.equal(game.standing.length,0);game.damage(rat,10);assert.equal(rat.hp,rat.full);
+        cat.x=2;run(game,cat,1.8);
+        assert.equal(game.hits,0);assert.equal(rat.state,'recover');
+    });
+
+    it('a Juggernaut breaks a crate and is vulnerable after a perfect dodge',()=>{
+        const {game,cat,rat}=duel('juggernaut',6);
+        game.boxes=[{x:0,z:2,hx:.55,hz:.55,c:1,s:0}];
+        rat.wait=0;run(game,cat,1.6);
+        assert.equal(game.boxes.length,0);
+        assert.equal(game.threat(cat),rat);
+        game.dodge(cat,1,0);assert.equal(rat.state,'recover');
+    });
+
+    it('grenades arc over cover, freeze in time stops and allow a perfect dodge',()=>{
+        const {game,cat,rat}=duel('grenadier');
+        game.boxes=[{x:0,z:3,hx:.55,hz:.55,c:1,s:0}];
+        rat.wait=0;run(game,cat,1);
+        const b=game.bombs[0],before=b.t;
+        game.freeze=.6;run(game,cat,.25);
+        assert.equal(b.t,before);game.freeze=0;
+        run(game,cat,b.t-.1);
+        assert.equal(game.threat(cat),b);
+        game.dodge(cat,1,0);run(game,cat,.4);
+        assert.equal(game.hits,0);assert.equal(game.bombs.length,0);
+    });
+
+    it('engineers can be interrupted and build destructible sentries',()=>{
+        const {game,cat,rat}=duel('engineer');
+        rat.wait=0;run(game,cat,.2);assert.equal(rat.state,'build');
+        game.damage(rat,1);assert.equal(rat.state,'move');
+        rat.wait=0;run(game,cat,3.1);
+        assert.equal(game.turrets.length,1);
+        assert.ok(game.shots.some(s=>s.owner===rat));
+        game.guns=[{id:'pistol',mag:8,load:Infinity}];game.hand=0;
+        run(game,cat,1.4,true);
+        assert.equal(game.turrets.length,0);
+    });
+
+    it('elite armor breaks, and only successful Vampiric hits heal',()=>{
+        const {game,rat,cat}=duel('juggernaut');
+        game.damage(rat,10);assert.equal(rat.armor,0);assert.equal(rat.hp,rat.full-4);
+        rat.mod='vampiric';game.hurt(cat,{owner:rat});assert.equal(rat.hp,rat.full-4);
+        game.safe=0;game.hurt(cat,{owner:rat});assert.equal(rat.hp,rat.full-2);
+    });
+
+    it('Enraged and Commander boost cooldowns without shortening attack warnings',()=>{
+        const {game,rat,cat}=duel();
+        rat.mod='enraged';rat.hp=.4*rat.full;
+        const lead=game.addRat('boxer',{x:1,z:1});lead.state='move';lead.mod='commander';
+        game.think(rat,.1,cat);assert.ok(Math.abs(rat.wait-98.75)<.001);
+        rat.state='aim';rat.t=.7;game.think(rat,.1,cat);assert.equal(rat.t,.6);
+    });
+
+    it('Electric has a cooldown and Volatile pays and detonates once across revives',()=>{
+        const {game,rat,cat}=duel('boxer',1);
+        rat.mod='electric';game.damage(rat,1);game.damage(rat,1);
+        assert.equal(game.bombs.length,1);
+        rat.mod='volatile';game.damage(rat,100);game.wake(rat);game.damage(rat,100);
+        assert.equal(game.bombs.length,2);assert.equal(game.drops.length,1);
+        run(game,cat,1.6);assert.equal(game.hits,1);
+        game.enter(1);assert.equal(game.bombs.length,0);
+    });
+
+    it('a captured Duplicating elite keeps the room open for two small non-elite rats',()=>{
+        const {game,rat,cat}=duel();
+        rat.mod='duplicating';rat.state='stunned';game.shake(rat,cat);
+        run(game,cat,1.3);assert.equal(game.phase,'fight');
+        assert.equal(game.left.length,2);assert.ok(game.left.every(r=>r.mini&&!r.mod&&r.full===2));
+        for(const r of game.left) game.shake(r,cat);
+        run(game,cat,.2);assert.equal(game.phase,'clear');
     });
 
     it('going deeper keeps weapons and perks and brings tougher rats',()=>{
@@ -3094,7 +3553,174 @@ describe('Ratshot',()=>{
         game.enter(1);
         assert.equal(game.floor,2);assert.ok(game.has('slam')&&game.guns[1].id==='ufo');
         assert.ok(game.rats.every(r=>r.hp>r.def.hp));
-        game.enter(4);assert.ok(game.tank.full[1]>full[1]);
+        game.enter(4);assert.equal(game.champion.kind,'champion');assert.equal(game.tank,null);
+        game.deeper();game.enter(4);assert.equal(game.boss.kind,'summoner');
+        game.floor=5;game.plan=['tank','champion','summoner','alien','tank'];game.enter(4);
+        assert.ok(game.tank.full[1]>full[1]&&game.tank.full[1]<full[1]*2);
+    });
+
+    // --- bosses -----------------------------------------------------------------
+    /** A boss room with nothing in the way. Everything it does is stepped by hand. */
+    function boss(kind,floor=0,seed=1){
+        const game=new Ratshot(roll(seed));game.choose('ufo');game.choose('quick');
+        game.floor=floor||{tank:1,champion:2,summoner:3,alien:4}[kind];
+        if(floor)game.plan=[...Array(floor-1).fill('tank'),kind];
+        game.enter(4);
+        return {game,cat:{...game.start},rat:game.boss};
+    }
+    const until=(game,cat,done,limit=20)=>{for(let t=0;t<limit*60&&!done();t++){game.safe=1;game.update(1/60,cat);}assert.ok(done(),'never happened');};
+    /** Skip to the round after the one a boss is in. */
+    const bruise=(game,rat)=>{rat.state='recover';rat.t=1;game.damage(rat,999);};
+
+    it('twelve floors show all four bosses in every set, and never one twice in a row',()=>{
+        for(let seed=1;seed<=60;seed++){
+            const game=new Ratshot(roll(seed)),met=[];
+            for(let floor=1;floor<=12;floor++){
+                game.enter(4);met.push(game.encounter);
+                assert.equal(game.room,ENCOUNTERS[game.encounter].room);assert.equal(game.bossRoom,game.room);
+                assert.equal(game.encounter==='tank',!!game.tank);assert.equal(game.boss?.kind??'tank',game.encounter);
+                // Asking again, from another room too, never rolls again.
+                game.enter(3);assert.equal(game.encounter,met.at(-1));
+                game.phase='won';game.deeper();
+            }
+            assert.deepEqual(met.slice(0,4),['tank','champion','summoner','alien']);
+            for(let i=0;i<12;i+=4)assert.equal(new Set(met.slice(i,i+4)).size,4);
+            met.forEach((id,i)=>assert.notEqual(id,met[i-1]));
+        }
+    });
+
+    it('a later floor makes a boss smarter, not three times as tough',()=>{
+        for(const kind of ['champion','summoner','alien']){
+            const early=boss(kind).rat.full,late=boss(kind,12).rat.full;
+            assert.ok(late>early&&late<early*2.1,kind+' '+early+' '+late);
+        }
+    });
+
+    it('records each boss and the deepest floor once, and survives a broken save',()=>{
+        const old=globalThis.localStorage,store=new Map();
+        globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+        try{
+            assert.deepEqual(bossRecord(),{beaten:[],floor:0});
+            assert.equal(recordBoss('summoner',3).first,true);
+            const again=recordBoss('summoner',2);assert.equal(again.first,false);assert.equal(again.best,false);
+            assert.deepEqual(bossRecord(),{beaten:['summoner'],floor:3});
+            for(const bad of ['{','null','{"beaten":"x","floor":"9"}','[1]']){store.set('catrat-ratshot-bosses-v1',bad);assert.deepEqual(bossRecord(),{beaten:[],floor:0});}
+        }finally{if(old===undefined)delete globalThis.localStorage;else globalThis.localStorage=old;}
+    });
+
+    it('every boss pays its own prize and has its words in all three languages',async()=>{
+        for(const lang of ['en','ja','my']){
+            const text=(await import('../src/i18n/'+lang+'.js')).default;
+            for(const {hat,room} of Object.values(ENCOUNTERS))for(const key of ['hat.'+hat,'hat.'+hat+'.how','film.'+hat,'ratshot.room.'+room,'ratshot.line.'+room])assert.ok(text[key],lang+' '+key);
+            for(const who of ['hex','visitor'])for(const key of ['taunt','answer','protest','retort','round0','round1','round2','open','finish','win','winText'])assert.ok(text[who+'.'+key],lang+' '+who+'.'+key);
+        }
+        const feats=kind=>{const {game}=boss(kind);game.elite=true;return shotFeats('won',game);};
+        assert.deepEqual(feats('tank'),['ratshot-tank','ratshot-elite']);assert.deepEqual(feats('champion'),[]);
+        assert.deepEqual(feats('summoner'),['ratshot-summoner']);assert.deepEqual(feats('alien'),['ratshot-alien']);
+    });
+
+    it('every starting weapon can break the first summoning, and that exposes the Summoner',()=>{
+        for(const id of STARTERS){
+            const {game,cat,rat}=boss('summoner');
+            game.guns=[{id,mag:WEAPONS[id].mag,load:Infinity}];game.hand=0;game.boxes=[];
+            until(game,cat,()=>game.nodes.some(n=>n.live));
+            const pad=game.nodes[0];assert.ok(pad.live&&!game.nodes[1].live);
+            Object.assign(cat,{x:pad.x-2.5,z:pad.z+3});
+            for(let t=0;t<175&&pad.live;t++){game.safe=1;game.yaw=Math.atan2(pad.x-cat.x,pad.z-cat.z);game.update(1/60,cat,true);}
+            assert.equal(pad.live,false,id);assert.equal(game.rats.length,1,id);game.update(1/60,cat);
+            assert.equal(rat.state,'recover');assert.ok(rat.broken);
+        }
+    });
+
+    it('the first pad is in plain sight from the door',()=>{
+        for(let seed=1;seed<40;seed++){
+            const {game,cat}=boss('summoner',3,seed);
+            assert.ok(sees(cat,{x:4.9,z:-3.6},game.boxes,.1),'seed '+seed);
+            for(const n of game.nodes)assert.ok(game.free(n,.45));
+        }
+    });
+
+    it('ignoring every summoning never fills the room, and the helpers are worth nothing',()=>{
+        const {game,cat,rat}=boss('summoner');
+        for(let round=0;round<3;round++){
+            for(let t=0;t<60*60;t++){game.safe=1;game.update(1/60,cat);assert.ok(game.rats.length<=4);}
+            assert.equal(game.rats.filter(r=>r.extra).length,3);
+            assert.ok(game.rats.every(r=>!r.mod&&r.kind!=='medic'));
+            if(round<2)bruise(game,rat);
+        }
+        const helper=game.rats.find(r=>r.extra),{shaken,downed}=game;game.drops=[];game.hearts=1;
+        game.damage(helper,99);game.shake(helper,cat);
+        assert.deepEqual([game.shaken,game.downed,game.drops.length],[shaken,downed,0]);
+        bruise(game,rat);
+        assert.equal(rat.state,'dizzy');assert.ok(game.nodes.every(n=>!n.live));
+        for(let t=0;t<90;t++)game.update(1/60,cat);
+        assert.equal(game.rats.length,1);assert.equal(game.phase,'fight');
+        game.shake(rat,cat);assert.equal(game.phase,'won');
+    });
+
+    it('the last part lights a second sigil while the first still burns',()=>{
+        const {game,cat,rat}=boss('summoner');bruise(game,rat);bruise(game,rat);assert.equal(rat.round,2);
+        until(game,cat,()=>game.nodes.filter(n=>n.live).length===2);
+        const [a,b]=game.nodes.filter(n=>n.live);hitNode(game,a,99);
+        assert.ok(!a.live&&b.live);until(game,cat,()=>rat.state==='recover');assert.ok(rat.broken);
+    });
+
+    it('the beam hits only its own lane, and a cat that walks out is safe',()=>{
+        for(let seed=1;seed<=24;seed++)for(const leave of [false,true]){
+            const {game,cat,rat}=boss('alien',4,seed);game.boxes=game.boxes.filter(b=>b.kind==='emitter');
+            Object.assign(cat,{x:(seed%5-2)*1.5,z:3+seed%3});
+            for(let t=0;t<900&&!game.beam;t++){game.safe=1;game.update(1/60,cat);}
+            const b=game.beam;assert.equal(b.phase,'preview');game.safe=0;const hits=game.hits;
+            // Out through the edge where the beam starts, at walking pace.
+            const a=b.from-b.dir*.25,d=Math.hypot(cat.x-b.x,cat.z-b.z),goal={x:Math.max(-6.6,Math.min(6.6,b.x+Math.sin(a)*Math.min(d,5))),z:Math.max(-8.6,Math.min(8.6,b.z+Math.cos(a)*Math.min(d,5)))};
+            for(let t=0;t<400&&game.beam;t++){
+                if(leave){const l=Math.hypot(goal.x-cat.x,goal.z-cat.z),step=Math.min(l,3.7/60);if(l>.01){cat.x+=(goal.x-cat.x)/l*step;cat.z+=(goal.z-cat.z)/l*step;}}
+                game.shots=[];game.update(1/60,cat);
+            }
+            assert.equal(game.hits-hits,leave?0:1,'seed '+seed);assert.equal(rat.state,'recover');
+        }
+    });
+
+    it('furniture stops the beam, and a dodge through it is a perfect one',()=>{
+        const {game,cat,rat}=boss('alien');Object.assign(cat,{x:0,z:4});game.boxes=[{i:9,kind:'crate',x:0,z:2.6,hx:.7,hz:.5,c:1,s:0}];
+        rat.pattern=0;until(game,cat,()=>game.beam);game.safe=0;
+        for(let t=0;t<400&&game.beam;t++)game.update(1/60,cat);assert.equal(game.hits,0);
+        game.boxes=[];rat.pattern=0;until(game,cat,()=>game.beam?.phase==='sweep');game.safe=0;
+        for(let t=0;t<120&&!game.threat(cat);t++)game.update(1/60,cat);
+        assert.equal(game.threat(cat),game.beam);game.dodge(cat,1,0);assert.equal(game.perfects,1);
+        for(let t=0;t<60;t++)game.update(1/60,cat);assert.equal(game.hits,0);
+    });
+
+    it('the well bends shots from both sides, waits during a time stop and swallows what comes close',()=>{
+        const {game,cat}=boss('alien');game.boxes=[];game.rats=[game.boss];Object.assign(game.boss,{x:0,z:-8});
+        const shot=mine=>({x:-3,z:1.5,dx:1,dz:0,speed:6,mine,kind:mine?'ufo':'hex',damage:1,push:0,left:20,bounce:0,pass:9,r:.06});
+        for(const mine of [true,false]){
+            game.field={x:0,z:0,r:3.3,warm:1,t:2};game.shots=[shot(mine)];const [s]=game.shots;
+            game.fly(.1,mine?.1:0,cat);if(!mine){assert.equal(s.x,-3);game.fly(.1,.1,cat);}
+            for(let t=0;t<20&&!s.dead;t++)game.fly(1/60,1/60,cat);
+            assert.ok(s.dz<0&&Math.abs(Math.hypot(s.dx,s.dz)-1)<1e-6);
+            Object.assign(s,{x:.1,z:0,dead:false});game.shots=[s];game.fly(1/60,1/60,cat);assert.equal(game.shots.length,0);
+        }
+        game.choose('homing');game.phase='fight';game.field.t=2;game.shots=[shot(true)];
+        for(let t=0;t<200;t++)game.fly(1/60,1/60,cat);assert.ok(game.shots.every(s=>Number.isFinite(s.x+s.z)));
+    });
+
+    it('only broken batteries drop the shield, and a retry clears the laboratory',()=>{
+        const {game,cat,rat}=boss('alien');bruise(game,rat);bruise(game,rat);
+        assert.ok(rat.shield&&game.nodes.every(n=>n.live));
+        const {hp}=rat;game.damage(rat,50);assert.equal(rat.hp,hp);
+        hitNode(game,game.nodes[0],99);game.damage(rat,50);assert.equal(rat.hp,hp);
+        hitNode(game,game.nodes[1],99);assert.equal(rat.shield,false);assert.equal(rat.state,'recover');
+        game.damage(rat,5);assert.equal(rat.hp,hp-5);
+        until(game,cat,()=>game.beam);game.reset();
+        assert.ok(!game.beam&&!game.field&&!game.boss&&!game.nodes.length&&game.floor===1);
+    });
+
+    it('a captured rat makes room for the next elite, a dizzy one does not',()=>{
+        const {game}=duel();game.floor=6;game.random=()=>0;game.rats=[];
+        const [a,b,c]=[0,1,2].map(x=>game.addRat('recruit',{x,z:0}));promote(game,a);promote(game,b);
+        a.hp=0;a.state='dizzy';promote(game,c);assert.ok(!c.mod);
+        a.state='flag';promote(game,c);assert.ok(c.mod);
     });
 
     it('only the third room has a second door, and the lounge pays three cards',()=>{
@@ -3224,7 +3850,8 @@ describe('Zen profile', () => {
     });
 });
 
-import {CHAINS,JOBS,ROOMS,RANKS,rankOf} from '../src/game/zenGuild.js';
+import {existsSync} from 'node:fs';
+import {CHAINS,JOBS,ROOMS,RANKS,REWARDS,job,rankOf} from '../src/game/zenGuild.js';
 
 describe('Zen reputation and contracts',()=>{
     function start(rep=0,offers=['catch','scout','tree']){
@@ -3503,4 +4130,67 @@ it('Hunt personal best celebrates first clears and only rewards faster finishes'
     }
     assert.equal(huntRecord(59.9, 120).gain, '1:00.1');
     assert.equal(huntRecord(42.01, 42.05).gain, '<0.1s');
+});
+
+it('Every reputation rank has a reward to peek at', () => {
+    assert.equal(REWARDS.length, RANKS.length);
+    REWARDS.forEach(({ kind, id, show }, i) => {
+        // A peek never shows a notice that the rank does not bring.
+        if (kind === 'letters') assert.deepEqual(show.map((n) => job(n).tier), Array(3).fill({ 0: 0, 2: 1, 4: 2, 6: 3 }[i]));
+        else if (id) assert.ok(existsSync(new URL(`../public/wardrobe/${id}.webp`, import.meta.url)), id);
+        else assert.ok(['slot', 'plate', 'lights'].includes(kind));
+    });
+    assert.ok(existsSync(new URL('../public/casa/lights.webp', import.meta.url)));
+});
+
+describe('The reward tin', () => {
+    it('knocks once for every step up in rarity and keeps the best card for last', async () => {
+        const { revealPlan } = await import('../src/ui/revealPlan.js');
+        const plan = revealPlan([3, 0, 2]);
+        assert.equal(plan.knocks.length, 4);
+        assert.deepEqual(plan.locks.map((l) => l.i), [1, 2, 0]);
+        assert.ok(plan.locks[0].at > plan.burst);
+        // Even three legendary cards never keep the player from the next room for long.
+        for (const tiers of [[0, 0, 0], [3, 3, 3], [1, 2, 3]]) assert.ok(revealPlan(tiers).end < 3.6);
+        assert.ok(revealPlan([0, 0, 0]).end < 1.6);
+        // A reroll skips the tin and goes straight to the reels.
+        const again = revealPlan([0, 1, 0], false);
+        assert.equal(again.burst, 0);
+        assert.deepEqual(again.knocks, []);
+    });
+});
+
+describe('The cat’s journal',()=>{
+    const shelf=()=>{const box={};return {box,getItem:k=>box[k]??null,setItem:(k,v)=>{box[k]=v;}};};
+    it('keeps everybody it has met and what has been read',()=>{
+        const storage=shelf(),book=createBestiary(storage),news=[];
+        book.onChange(id=>news.push(id));
+        assert.equal(book.see('dumb'),true);assert.equal(book.see('dumb'),false);assert.equal(book.see('nobody'),false);
+        assert.ok(book.met('dumb')&&book.fresh('dumb'));
+        book.read('dumb');book.read('scout');
+        assert.deepEqual(news,['dumb',null]);
+        const again=createBestiary(storage);
+        assert.ok(again.met('dumb'));assert.equal(again.fresh('dumb'),false);assert.equal(again.count,1);
+        assert.deepEqual(again.tally(CHAPTERS[0]),{n:1,all:10});
+    });
+    it('survives a damaged or a blocked save',()=>{
+        assert.equal(createBestiary({getItem:()=>'{"seen":5,"read":["x"]}',setItem(){}}).count,0);
+        const book=createBestiary({getItem(){throw new Error();},setItem(){throw new Error();}});
+        assert.equal(book.see('don'),true);assert.ok(book.met('don'));
+    });
+    it('has a page, a portrait and every text for every enemy',async()=>{
+        const {existsSync}=await import('node:fs'),{SOLDIERS}=await import('../src/game/ratshotRules.js'),{MODIFIERS}=await import('../src/game/ratshotElites.js');
+        const {BOSSES}=await import('../src/game/ratshotBosses.js'),{FOES}=await import('../src/game/fightRules.js'),{guests}=await import('../src/game/casinoLayout.js');
+        assert.equal(new Set(PAGES).size,PAGES.length);
+        for(const id of [...Object.keys(SOLDIERS).map(soldierPage),...MODIFIERS,...BOSSES.filter(id=>id!=='tank'),...Object.keys(FOES).map(fighterPage),...guests.map(g=>regularPage(g.id))])assert.ok(PAGES.includes(id),id);
+        for(const lang of ['en','ja','my']){
+            const text=(await import(`../src/i18n/notes-${lang}.js`)).default;
+            for(const c of CHAPTERS){assert.ok(text['notes.'+c.id]&&text['notes.'+c.id+'.note']);for(const p of c.parts)if(p.id)assert.ok(text['notes.'+p.id]);}
+            for(const id of PAGES){
+                for(const part of ['name','real','habit0','why','quote'])assert.ok(text[`notes.${id}.${part}`],lang+' '+id+' '+part);
+                for(const n of [0,1]){const habit=text[`notes.${id}.habit${n}`];if(habit)assert.match(habit,/^[^:：]+[:：]\s*\S/,lang+' '+id);}
+            }
+        }
+        for(const id of PAGES)assert.ok(existsSync(new URL(`../public/journal/${id}.webp`,import.meta.url)),id);
+    });
 });

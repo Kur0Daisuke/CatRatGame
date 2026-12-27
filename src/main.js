@@ -7,7 +7,7 @@ import { startSession } from './game/session.js';
 import { applyI18n, initI18n } from './i18n/index.js';
 import './styles/i18n.css';
 
-initI18n();
+await initI18n();
 applyI18n(document);
 bindVisualViewportLayout();
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { simplifyModel } from '../core/simplifyModel.js';
+import { thinScene } from '../core/simplifyModel.js';
 import { ModelLoader } from '../core/modelLoader.js';
 import {
     applyTerrainPose,
@@ -114,8 +114,7 @@ export class Dog {
             new ModelLoader().load(
                 MODEL_URL,
                 async (gltf) => {
-                    // 110,000 triangles is a film dog. A quarter still looks the same in the yard.
-                    const model = await simplifyModel(gltf.scene, { keep: 0.24, error: 0.004 });
+                    const model = await thinScene(gltf, 'shiba_inu.glb');
                     model.traverse((child) => {
                         if (!child.isMesh) return;
                         child.castShadow = true;

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bestiary,regularPage} from './bestiary.js';
 import {t} from '../i18n/index.js';
 import {casinoPanel,money} from '../ui/casinoPanel.js';
 import {gameSfx} from '../systems/gameSfx.js';
@@ -356,6 +357,7 @@ export function createCasino({player,camera,look,hooks,useLabel,load}) {
             if (close.length) say(close[Math.random()*close.length|0].id,'lw.idle',24,1,2.8);
         }
         tickThief(dt); tickEscort(dt);
+        for (const r of cast.rats.values()) if (r.holder.visible && Math.hypot(r.holder.position.x-pos.x,r.holder.position.z-pos.z) < 2.6) bestiary.see(regularPage(r.id));
     }
     function place() {
         if (view) {

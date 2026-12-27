@@ -149,10 +149,10 @@ export class Player {
         this.ready.catch((error) => console.error('Could not load cat:', error));
     }
 
-    async setCatModel(id) {
+    /** The cat in one of its coats, loaded once. */
+    loadCoat(id) {
         const variant = CAT_MODELS.find((model) => model.id === id);
         if (!variant) throw new Error(`Unknown cat model: ${id}`);
-        const request = ++this.modelRequest;
         if (!this.modelCache.has(id)) {
             const pending = new ModelLoader().loadAsync(variant.url).then(async ({ scene }) => {
                 const tint = variant.tint != null ? new THREE.Color(variant.tint) : null;
@@ -182,7 +182,12 @@ export class Player {
             });
             this.modelCache.set(id, pending);
         }
-        const model = await this.modelCache.get(id);
+        return this.modelCache.get(id);
+    }
+
+    async setCatModel(id) {
+        const request = ++this.modelRequest;
+        const model = await this.loadCoat(id);
         if (request !== this.modelRequest) return;
         if (this.catModel) {
             model.position.copy(this.catModel.position);
@@ -208,7 +213,7 @@ export class Player {
         const switched = this._invulnLookActive !== active;
         this._invulnLookActive = active;
         this.catModel.traverse((child) => {
-            if (!child.isMesh) return;
+            if (!child.isMesh || child.userData.keepGlass) return;
             child.renderOrder = active ? 6 : 0;
             const materials = Array.isArray(child.material) ? child.material : [child.material];
             materials.filter(Boolean).forEach((material) => {

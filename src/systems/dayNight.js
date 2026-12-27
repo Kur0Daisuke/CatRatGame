@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { yardLamps } from '../world/yardLamps.js';
 
 /** Dawn through midnight and back to sunrise. Ten minutes for the whole arc. */
 const CYCLE_SECONDS = 10 * 60;
@@ -198,10 +199,7 @@ export function createDayNight({ scene, sky, player }) {
     scene.add(stars);
 
     // Soft pool so the grass, rats, and bubbles near the cat stay readable after dark.
-    const catLight = new THREE.PointLight(0xd5e4ff, 0, 8, 2);
-    catLight.name = 'cat-night-light';
-    catLight.position.set(0, 0.72, 0.1);
-    player?.container?.add(catLight);
+    const catLight = yardLamps(scene).add(0xd5e4ff, 8, 2);
 
     const dir = new THREE.Vector3(), moonDir = new THREE.Vector3();
     let elapsed = 0;
@@ -269,8 +267,8 @@ export function createDayNight({ scene, sky, player }) {
     }
 
     function syncCatLight() {
-        catLight.intensity = active ? catNightLightIntensity(nightMix, player?.bushBlend ?? 0) : 0;
-        catLight.visible = catLight.intensity > 0.05;
+        catLight.intensity = active && player?.container?.visible ? catNightLightIntensity(nightMix, player?.bushBlend ?? 0) : 0;
+        if (player?.container) player.container.localToWorld(catLight.position.set(0, 0.72, 0.1));
     }
 
     function restoreDay() {
@@ -297,7 +295,6 @@ export function createDayNight({ scene, sky, player }) {
         stars.material.opacity = 0;
         stars.visible = false;
         catLight.intensity = 0;
-        catLight.visible = false;
         nightMix = 0;
     }
 

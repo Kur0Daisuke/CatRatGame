@@ -9,17 +9,35 @@
 .jc-rank strong{font:400 1.55em/1.1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
 .jc-rank>span{color:#dcc39b;font-size:.9em;grid-column:2/-1}
 .jc-rank .jc-meter{grid-column:2/-1}
-.jc-tag,.jc-collar li{position:relative;display:grid;place-items:center;aspect-ratio:1;border-radius:50%;color:#57310b;background:radial-gradient(circle at 34% 28%,#fff0bd,#e2a740 58%,#8c5716);box-shadow:0 3px 5px #0008,inset 0 0 0 2px #8f5d1b66;font:400 26px/1 "Bebas Neue",Oswald,sans-serif}
+.jc-tag,.jc-collar button{position:relative;display:grid;place-items:center;aspect-ratio:1;border-radius:50%;color:#57310b;background:radial-gradient(circle at 34% 28%,#fff0bd,#e2a740 58%,#8c5716);box-shadow:0 3px 5px #0008,inset 0 0 0 2px #8f5d1b66;font:400 26px/1 "Bebas Neue",Oswald,sans-serif}
 .jc-tag{grid-row:span 3;width:52px}
 .jc-rank.gilded .jc-tag{box-shadow:0 0 16px #ffc35a99,inset 0 0 0 2px #8f5d1b}
-.jc-collar{display:flex;justify-content:space-between;gap:5px;margin:22px 0 16px;padding:20px 12px 0;list-style:none;background:linear-gradient(#a4312c,#6d1b1b) 0 0/100% 15px no-repeat;border-radius:8px}
-.jc-collar li{flex:1;max-width:42px;font-size:19px;color:#8f7b62;background:radial-gradient(circle at 34% 28%,#5a4a3b,#30261d);box-shadow:inset 0 0 0 2px #0004}
-.jc-collar li::before{content:"";position:absolute;top:-10px;left:50%;width:7px;height:11px;margin-left:-5px;border:2px solid #c99a3e;border-radius:6px}
-.jc-collar .earned{color:#57310b;background:radial-gradient(circle at 34% 28%,#fff0bd,#e2a740 58%,#8c5716)}
-.jc-collar .now{outline:2px solid #fff0c4;outline-offset:2px}
-.jc-next{position:relative;display:grid;gap:3px;min-height:74px;align-content:center;padding:12px 116px 12px 18px;margin-bottom:14px;overflow:hidden;border-left:4px solid #e8ab3f;background:linear-gradient(90deg,#000a,#0003)}
-.jc-next small{color:#ffc775;font-size:.92em}.jc-next b{color:#fff1c9;font:400 1.7em/1.1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
-.jc-next img{position:absolute;right:6px;top:-40px;height:150px}
+.jc-collar{display:flex;justify-content:space-between;gap:5px;margin:20px 0 10px;padding:20px 12px 0;list-style:none;background:linear-gradient(#a4312c,#6d1b1b) 0 0/100% 15px no-repeat;border-radius:8px}
+.jc-collar li{position:relative;flex:1;max-width:46px;color:#8f7b62;text-align:center}
+.jc-collar li::before{content:"";position:absolute;z-index:1;top:-10px;left:50%;width:7px;height:11px;margin-left:-5px;border:2px solid #c99a3e;border-radius:6px}
+.jc-collar li button{width:100%;border-radius:50%;margin:0;padding:0;border:0;font:400 19px/1 "Bebas Neue",Oswald,sans-serif;color:#a08b6f;background:radial-gradient(circle at 34% 28%,#5a4a3b,#30261d);box-shadow:inset 0 0 0 2px #0004;cursor:pointer;transition:transform .14s}
+.jc-collar li button::after{content:"";position:absolute;inset:-14px -3px -30px}
+.jc-collar .earned button{color:#57310b;background:radial-gradient(circle at 34% 28%,#fff0bd,#e2a740 58%,#8c5716)}
+.jc-collar .now button{box-shadow:0 0 0 2px #2a170d,0 0 0 4px #fff0c4}
+.jc-collar li i{display:block;margin-top:6px;pointer-events:none}.jc-collar svg{width:min(22px,80%);vertical-align:top}
+.jc-collar .earned{color:#e2b566}
+.jc-collar li:has([aria-current]){color:#fff0c4}.jc-collar [aria-current]{transform:translateY(3px) scale(1.12)}
+/* A look at the reward, earned or not */
+.jc-next{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:12px;height:132px;box-sizing:border-box;padding:10px 12px 10px 16px;margin-bottom:14px;overflow:hidden;border-left:4px solid #e8ab3f;background:radial-gradient(ellipse at 78% 50%,#ffcf7a33,transparent 62%),linear-gradient(90deg,#000a,#0004)}
+.jc-next small{display:block;color:#ffc775;font-size:.92em}.jc-next>div>b{display:block;margin:3px 0 5px;color:#fff1c9;font:400 1.6em/1.1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
+.jc-next>div>span{color:#dcc39b;font-size:.95em}.jc-next.earned>div:first-child>span{color:#a9d18e}
+.jc-peek{position:relative;display:flex;align-items:center;justify-content:center;height:112px}
+.jc-peek img{height:168px;margin:14px 0 -20px;filter:drop-shadow(0 6px 8px #0008)}
+.jc-peek.is-lights img{height:106px;margin:0;border:4px solid #f7ecd2;rotate:2deg}
+.jc-peek .jc-mini{flex:0 0 74px;box-sizing:border-box;width:74px;height:100px;min-height:0;margin:0 -2px;padding:13px 5px 6px;gap:3px;align-items:center;justify-content:space-between;text-align:center;rotate:-5deg}
+.jc-mini:nth-child(2){z-index:1;translate:0 -4px;rotate:1deg}.jc-mini:nth-child(3){rotate:6deg}
+.jc-mini:before{top:2px;width:9px;height:9px}
+.jc-mini i{width:26px;height:26px;color:#4a2b17}.jc-mini i svg{width:100%;fill:currentColor}.jc-mini .b{fill:var(--face,#f4e0b0)}.jc-mini .l{fill:none;stroke:var(--face,#f4e0b0);stroke-width:1.6;stroke-linecap:round}
+.jc-mini b{display:-webkit-box;overflow:hidden;font:600 10.500px/1.2 Oswald,sans-serif;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:3}.jc-mini span{color:var(--ink);font:400 14px/1 "Bebas Neue",Oswald,sans-serif}
+.is-slot .jc-mini{justify-content:center;margin:0 5px;color:#7b4c28}.is-slot .jc-mini svg{width:34px}
+.is-slot .is-new{color:#ffd98c;background:#ffcf7a1f;box-shadow:inset 0 0 0 2px #ffd98c}.is-slot .is-new b{display:block;font:400 32px/1 "Bebas Neue",Oswald,sans-serif}
+.jc-peek.is-plate strong{max-width:100%;box-sizing:border-box;padding:14px 26px 12px;overflow:hidden;color:#4d2a0c;text-overflow:ellipsis;white-space:nowrap;font:400 30px/1.1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.04em;text-shadow:0 1px 0 #fff3c4;background:radial-gradient(circle at 11px 50%,#6d4210 3px,transparent 4px),radial-gradient(circle at calc(100% - 11px) 50%,#6d4210 3px,transparent 4px),linear-gradient(105deg,#c98b2c,#ffeba8 38%,#e0a43c 60%,#fff0bd 78%,#b97a22);border-radius:5px;box-shadow:0 5px 12px #0009,inset 0 0 0 2px #8f5d1b88}
+:is(html[lang=my],html[lang=ja]) .jc-next>div>b{font-size:1.25em;letter-spacing:0}html[lang=my] .jc-next :is(small,span,b){line-height:1.45!important}html[lang=my] .jc-mini b{font-size:10px!important;line-height:1.35!important}
 .jc-meter{display:block;height:6px;background:#130e0866;border-radius:5px;grid-column:2/-1;overflow:hidden}
 .jc-meter i{display:block;height:100%;background:linear-gradient(90deg,#c48d3e,#ffdf88)}
 .jc-level.gilded,.zh-reputation.gilded{background:linear-gradient(100deg,#be813d,#ffe69c,#cf8c43);color:#361808;padding:8px;border-radius:5px}

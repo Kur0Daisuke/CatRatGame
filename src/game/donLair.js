@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bestiary} from './bestiary.js';
 import {t} from '../i18n/index.js';
 import {money} from '../ui/casinoPanel.js';
 import {gameSfx} from '../systems/gameSfx.js';
@@ -307,6 +308,7 @@ export function createDonLair({player,camera,ui,house,leave}) {
 
     // --- every frame ---------------------------------------------------------------------------------------
     function frame(dt, renderer) {
+        if (dt) bestiary.see('don');
         const now = performance.now(), delta = dt || (ui.visible ? Math.min(.05,(now-last)/1000) : 0);
         last = now; time += delta;
         if (delta) { props.update(film.active ? 0 : delta); if (film.active) demo.update(delta); cast.animate(delta); close = Math.max(0,close-delta); }

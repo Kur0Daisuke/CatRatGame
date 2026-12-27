@@ -1,9 +1,6 @@
 import en from './en.js';
-import my from './my.js';
-import ja from './ja.js';
 import dialogEn from './dialog-en.js';
-import dialogMy from './dialog-my.js';
-import dialogJa from './dialog-ja.js';
+import notesEn from './notes-en.js';
 
 export const LANGUAGES = [
     { id: 'en', native: 'English' },
@@ -11,11 +8,18 @@ export const LANGUAGES = [
     { id: 'ja', native: '日本語' }
 ];
 
-const DICTS = {
-    en: { ...en, ...dialogEn },
-    my: { ...my, ...dialogMy },
-    ja: { ...ja, ...dialogJa }
+// English is always there to fall back on. The other languages are fetched when somebody plays in them.
+const DICTS = { en: { ...en, ...dialogEn, ...notesEn } };
+const FETCH = {
+    my: () => Promise.all([import('./my.js'), import('./dialog-my.js'), import('./notes-my.js')]),
+    ja: () => Promise.all([import('./ja.js'), import('./dialog-ja.js'), import('./notes-ja.js')])
 };
+
+async function fetchTexts(lang) {
+    if (DICTS[lang]) return;
+    const files = await FETCH[lang]();
+    DICTS[lang] = Object.assign({}, ...files.map((file) => file.default));
+}
 
 const FONT_HREF = {
     my: 'https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;700&display=swap',
@@ -25,7 +29,7 @@ const loadedFonts = new Set();
 const STORAGE_KEY = 'catrat-lang';
 const listeners = new Set();
 
-let current = 'en';
+let current = 'en', wanted = 'en';
 
 function storage() {
     try {
@@ -108,8 +112,18 @@ function paintDocument() {
     applyI18n(doc);
 }
 
-export function setLanguage(code) {
-    const next = normalize(code) || 'en';
+/** Resolves once the texts are on the page. The last call wins. */
+export async function setLanguage(code) {
+    const next = wanted = normalize(code) || 'en';
+    if (!DICTS[next]) {
+        try { await fetchTexts(next); }
+        catch (error) {
+            console.error('Could not load the language', error);
+            listeners.forEach((fn) => fn(current));
+            return current;
+        }
+        if (wanted !== next) return current;
+    }
     if (next === current) {
         paintDocument();
         return current;
@@ -136,8 +150,10 @@ export function onLanguageChange(listener) {
     return () => listeners.delete(listener);
 }
 
-export function initI18n() {
-    current = detect();
+export async function initI18n() {
+    const lang = detect();
+    // Without its texts the game still starts, in English.
+    try { await fetchTexts(lang); current = lang; } catch (error) { console.error('Could not load the language', error); }
     paintDocument();
     return current;
 }

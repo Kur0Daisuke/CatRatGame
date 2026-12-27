@@ -114,16 +114,27 @@ Pressure rises every five catches or 1,000 Zen marks. Every two successful dog e
 The cat's home is a real place in the yard. Open it from the main menu at dusk, or press Use in front of it during a Zen run. Everything in it is a board:
 
 - **Name tag:** name, rank and records.
-- **Reputation:** the ten rank tags, the next reward and the contracts in progress. Finished contracts can be claimed here between runs. New ones are accepted only at the notice board in the Zen yard.
+- **Reputation:** the ten rank tags and the contracts in progress. Every tag shows what that rank brings, earned or not: real notices of the new kind, or the reward itself. The cat tries on the collar, the Moonstone coat and the crown, and the lights go up on the house. Finished contracts can be claimed here between runs. New ones are accepted only at the notice board in the Zen yard.
 - **Trophies:** achievements and souvenirs. A souvenir appears in the yard for the first win in each minigame and for finishing each story.
 - **Local legends:** the Hunt and Zen leaderboards.
 - **Costumes:** coats and hats.
+- **Field journal:** what the cat knows about everybody it has met. A mark on Casa Gato in the main menu means there are unread pages.
 - **Biscuit tin:** banked marks, seven upgrades and four looks for the house (old barn, western saloon, haunted house, moon base). Choosing a flyer shows it on the house before you pay.
 - **Nap:** only during a run. It restores hearts, but with 200 or more unbanked marks a rat may steal some. Catch it within 30 seconds to get them back.
 
 Catches and wins in Hunt and in standalone minigames also earn reputation. The farmer and the suspicious rat each write three letters in a row, and the third brings a souvenir. Visitors depend on the last Zen run. Marks carried when the page closes are banked on the next visit. The wake-up film plays in full once per visit to the site, then in a short version.
 
-Rules live in `src/game/zenProfile.js` and `src/game/zenGuild.js`, the model in `src/game/zenHomeModel.js`, `zenHomeKit.js` and `zenHomeExtras.js`, and the screen in `src/ui/zenHome.js`. Each upgrade and look needs a flyer in `public/casa/<id>.webp`, 320 by 240 pixels.
+Rules live in `src/game/zenProfile.js` and `src/game/zenGuild.js`, the model in `src/game/zenHomeModel.js`, `zenHomeKit.js` and `zenHomeExtras.js`, and the screen in `src/ui/zenHome.js`. Each upgrade and look needs a flyer in `public/casa/<id>.webp`, 320 by 240 pixels. The rewards of the ranks are listed in `REWARDS` in `zenGuild.js` and drawn by `rankPage` in `src/ui/zenJournal.js`.
+
+## The field journal
+
+The cat keeps notes about everybody it meets: 58 pages in six chapters, one for each mode. Each page has the cat’s own name for the enemy, names for what it does, a theory and a quote. It lies open on a stump in Casa Gato, from the main menu or during a Zen run.
+
+- A page stays a silhouette until the cat has seen that enemy. In the yard that means nearby and on the screen; in the minigames, when it shows up or the cat comes close.
+- A small slip announces a new page, and a red dot marks the pages that have not been read.
+- Arrow keys or the stick move between the faces, Page Up and Page Down or LB and RB turn to another chapter.
+
+The chapters are listed in `src/game/bestiary.js`, the texts are in `src/i18n/notes-en.js`, `notes-ja.js` and `notes-my.js`, and the book is `src/ui/fieldJournal.js`. A new enemy needs a page in the list, a line in each language and a portrait in `public/journal/<id>.webp`, 288 by 288 pixels with a transparent background. `test/rules.test.js` checks all three.
 
 ## Zen recovery
 
@@ -163,8 +174,10 @@ The quiet door that unlocks Zen has a 50% chance in the first hunt, 75% in the s
 
 ### Performance
 
-- Bushes and flowers are drawn as instances (`src/world/instances.js`), and rat hats, chains and glasses are merged per material (`src/core/mergeParts.js`).
-- The dog and flower models are thinned out after loading (`src/core/simplifyModel.js`). Their files stay unchanged.
+- Bushes, flowers and garden props are drawn as instances (`src/world/instances.js`). Copies outside the picture are left out, and far flowers and flower shadows use a thinner model. Also, rat hats, chains and glasses are merged per material (`src/core/mergeParts.js`).
+- The number of lights in the yard never changes (`src/world/yardLamps.js`), because every change makes the graphics card prepare all materials again. Add a new lamp with `yardLamps(scene).add(…)`, not with a new `PointLight`.
+- The code of a minigame is fetched the first time it is opened (`rooms` in `src/game/backyard.js`), and Japanese and Burmese only when somebody plays in them (`src/i18n/index.js`).
+- Models with far too many triangles are listed in `src/core/thinModels.js`. The build thins them out, in development it happens after loading. The files in `public/` stay unchanged.
 - `src/core/adaptiveResolution.js` lowers the render resolution when frames stay slow, and raises it again when there is room. It gives up if lowering does not help.
 - The garden behind the menu and pause screens renders at 30 frames per second.
 - `npm run build` resizes model textures to at most 1024 pixels as WebP (`scripts/compact-assets.mjs`). Only `dist/` changes, never `public/`. Without `sharp` the build still works, with full-size textures.
@@ -253,20 +266,27 @@ On the Vite development server, `?fight=2` to `?fight=6` skips to a later bout a
 
 ### Ratshot
 
-Choose Minigames on the main menu, then Ratshot. It needs no Hunt unlock. A short film opens the first visit. Five rooms lead through the Underground Armory: the shooting range, three rooms drawn from a set of six, and the garage with the Sardine Tank. The cat has five hearts for the whole run. Four rooms have a shut side door to another game: the Rat Fight Club, Project Pawl, the Cheese Heist or the Lucky Whisker. The other walls carry posters and props from films the rats have seen.
+Choose Minigames on the main menu, then Ratshot. It needs no Hunt unlock. A short film opens the first visit. Five rooms lead through the Underground Armory: the shooting range, three rooms drawn from a set of six, and a boss. The cat has five hearts for the whole run. Four rooms have a shut side door to another game: the Rat Fight Club, Project Pawl, the Cheese Heist or the Lucky Whisker. The other walls carry posters and props from films the rats have seen.
 
 - Aim with the camera and hold left click to shoot. On a controller that is RT. Touch screens shoot by themselves when a rat is in the sights. The skill control dodges, the climb control or the mouse wheel swaps weapons, and the pounce control leaps at a dizzy rat. Weapons reload by themselves, and R reloads early. There is no sprint or sneak.
 - Shots only make rats dizzy, for four seconds. Stars blink during the last one, then the rat wakes up and shoots again, each time with half as many hit points. Only a pounce finishes a rat, and it shakes out ammo for the second weapon and sometimes a heart. A room is clear when every rat has been pounced.
 - The first weapon is drawn at random, never the same twice in a row, and never runs out: Rubber Band Pistol, Cork Shotgun, Bottle Cap Launcher, Water Gun or Pea Shooter. The first room offers a second weapon, which can also be the Yarn Grenade or the UFO Blaster.
-- Every room pays two cards, drawn three at a time from nineteen perks, the other weapons and a full set of hearts. The perks a run has collected are listed under the ammo.
+- Every room pays two cards, drawn three at a time from twenty-six perks, the other weapons and a full set of hearts. The perks a run has collected are listed under the ammo.
+- The cards come out of a sardine tin. It knocks once for every step up in rarity, bursts, and the cards spin like reels until they lock, the rarest one last. Any press shows them all at once, a reroll skips the tin, and reduced motion shows the cards right away.
+- Specialists join the squads from the second room: a berserker with a dinner fork, a boxer who guards and a scout who whistles for help. The second floor adds a ninja, the third a medic and a grenadier with cherry bombs, and the fourth an engineer who sets up a tin turret and a juggernaut whose shell comes off hoop by hoop. Elites carry a mark over the head and something on the body that says what they do. No more than two elites are up or dizzy in a room, and rats called in during a fight have empty pockets.
+- Every floor ends at a boss: the Sardine Tank in the garage, the Iron Champion in the ring, the Summoner in his chamber and the Visitor in the laboratory. From the fifth floor they come in shuffled sets of four, never the same one twice in a row, and each knows one more trick. They gain patterns faster than health.
+- The Summoner lights sigils. Shooting the focus over one breaks the call and leaves him open. Three helpers at most answer him, and they vanish when he falls.
+- The Visitor marks a lane, locks it and sweeps a beam through it. Furniture casts a safe shadow. A well bends every loose shot, and at the end two batteries hold up a shield. Break both.
+- The first win over each boss unlocks something to wear: the Military helmet, the Golden boxing gloves, the Ritual hood and the Foil antenna. The result card shows the deepest floor cleared and how many bosses have been beaten on this device.
+- Finding all 13 synergies unlocks The Alchemist, a bubbling still for the back with one vial for every synergy.
 - Stamina holds three dodges, as in the Fight Club. It comes back after a short rest, a perfect dodge costs nothing, and an early dodge protects only for a moment.
-- Every room between the range and the garage has one hazard, and no hazard repeats on a floor: falling crates, wet floors, mousetraps, blackouts or a rolling Edam. They hurt rats too. A shot or a shoved rat sets off a trap, and the Edam bounces over furniture. Deeper garages get one as well.
-- Low cover stops shots both ways. No more than eight rats share a room and no more than two take aim at once. A red ! or a laser announces every shot. Shield rats open their lid to shoot, and water spins them around.
+- Every room between the range and the garage has one hazard, and no hazard repeats on a floor: falling crates, wet floors, mousetraps, blackouts or a rolling Edam. They hurt rats too. A shot or a shoved rat sets off a trap, and the Edam bounces over furniture. Garages below the first floor get one as well.
+- Low cover stops shots both ways. No more than eight rats share a room and no more than two take aim at once. A red ! or a laser announces every shot. A shield rat’s raised lid sends the cat’s shots back one at a time: sidestep them, go round the back or wait until it opens the lid to shoot. A perfect dodge works on them too. Water spins it around, and the borrowed alien blaster goes through the lid.
 - The third room has two doors. The red one leads to the officers’ lounge, which is harder and pays three cards.
 - The tank has three parts. Dodge its charge and shoot the wheels while it is stuck, shoot the soup can back or cork the glowing cannon, then hit the driver while the strainer is open and pounce into the hatch.
-- After the tank the run can end or go deeper. Every floor below has three new rooms and a bigger tank. Rats have more hit points, shoot faster and take aim in larger groups. Weapons, perks and hearts carry over. The prize for the first tank is safe, and later floors only pay the difference for an officers’ lounge that had not been cleared before.
-- Through a Zen burrow, a finished run adds 1,000 marks, or 2,000 with the officers’ lounge cleared. Losing adds nothing. Beating the tank unlocks the Military helmet. Clearing the lounge in the same run unlocks the Camouflage coat. Four achievements cover the tank, the lounge, fifteen shaken rats and a returned soup can.
+- After a boss the run can end or go deeper. Every floor below has three new rooms and the next boss. Rats have more hit points, shoot faster and take aim in larger groups. Weapons, perks and hearts carry over. The prize for the first tank is safe, and later floors only pay the difference for an officers’ lounge that had not been cleared before.
+- Through a Zen burrow, a finished run adds 1,000 marks, or 2,000 with the officers’ lounge cleared. Losing adds nothing. Clearing the lounge and beating the tank in one run unlocks the Camouflage coat. Six achievements cover the tank, the lounge, the Summoner, the Visitor, fifteen shaken rats and a returned soup can.
 - The Aim assist setting works here too. It turns the camera toward a rat near the sights and bends shots a little.
-- In development, `?ratshot=1` to `?ratshot=4` start in a later room without the film, `&room=laundry` picks the room and `&perks=homing,slam` adds perks.
+- In development, `?ratshot=1` to `?ratshot=4` start in a later room without the film, `&floor=3` picks the floor, `&room=laundry` the room and `&perks=homing,slam` adds perks.
 
-Rules without a scene are in `src/game/ratshotRules.js`. `ratshotProps.js` builds the cover, weapons and tank, `ratshotHazards.js` the hazards, `ratshotPosters.js` the film posters and set pieces, `ratshotSets.js` the crack, the floors and the side doors, `ratshotRoom.js` the burrow and everything in it, `ratshotFilm.js` the films and `ratshotRun.js` runs the game. The interface is `src/ui/ratshotHud.js` and `src/ui/ratshotPanel.js`.
+Rules without a scene are in `src/game/ratshotRules.js`. The bosses, their order and their health are in `ratshotBosses.js`, and `ratshotBossRooms.js` draws the chamber, the laboratory and what their owners switch on. `ratshotProps.js` builds the cover, weapons and tank, `ratshotGear.js` what the specialists and elites wear, `ratshotDevices.js` the marks, bombs and turrets, `ratshotHazards.js` the hazards, `ratshotPosters.js` the film posters and set pieces, `ratshotSets.js` the crack, the floors and the side doors, `ratshotRoom.js` the burrow and everything in it, `ratshotFilm.js` the films and `ratshotRun.js` runs the game. The interface is `src/ui/ratshotHud.js` and `src/ui/ratshotPanel.js`, with the tin in `perkReveal.js`. `catFollow.js` keeps gear on the paws and back of the cat, which has no bones.

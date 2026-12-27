@@ -4,6 +4,7 @@
  * The line the cat borrows from it is `film.<id>` in the text files, and the picture is `public/wardrobe/<id>.webp`.
  */
 export const COSTUME_FILMS = {
+    alchemist: {title:'The Fourteenth Formula',year:2026,colors:['#a96232','#391326','#ffdf9c']},
     collar: {title:'The Bell Tolls at Dusk',year:2026,colors:['#ab5126','#331621','#ffe496']},
     moonstone: {title:'A Pale Moon Rising',year:2026,colors:['#426d92','#191c39','#caf9ff']},
     royal: {title:'Long Live the Cat',year:2026,colors:['#83284a','#26152c','#ffda69']},
@@ -30,6 +31,9 @@ export const COSTUME_FILMS = {
     thief: { title: 'Meowcean’s Nine', year: 2001, colors: ['#e84a35', '#5c0f16', '#ffe2c0'] },
     headband: { title: 'The Karate Kit', year: 1984, colors: ['#ffc06a', '#b0432c', '#fff6df'] },
     belt: { title: 'Pawcky', year: 1976, colors: ['#e9e4da', '#8d8a86', '#1c1a1a'] },
+    gloves: {title:'The Last Bell',year:2026,colors:['#ad3925','#351013','#ffde89']},
+    hood: { title: 'The Purrcist', year: 1973, colors: ['#8d5fc4', '#1c1028', '#a8ffbf'] },
+    antenna: { title: 'Mars Cat-tacks!', year: 1996, colors: ['#58c44c', '#0f2418', '#e6f2f7'] },
     helmet: { title: 'Full Metal Whisker', year: 1987, colors: ['#f2efe6', '#a7a896', '#8c1a18'] },
     graduate: { title: 'The Graducat', year: 1967, colors: ['#f6dc7a', '#c0792c', '#33150c'] },
     tophat: { title: 'The Greatest Showcat', year: 2017, colors: ['#c02c2c', '#3c0a18', '#ffd76a'] },

@@ -4,6 +4,8 @@ import { scatterProps } from './harvester.js';
 import { textured } from './surfaces.js';
 import * as T from 'three';
 import { ModelLoader } from '../core/modelLoader.js';
+import { simplifyModel } from '../core/simplifyModel.js';
+import { dropInstances, instanceModel } from '../world/instances.js';
 
 // Mineral grain and broad patches of weathering. Generated once at load time.
 function patina(color, stone = false) {
@@ -71,7 +73,7 @@ function planter(parent) {
     parent.add(new T.Mesh(leaves, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide })));
 }
 
-function stoneCat(parent, model) {
+async function stoneCat(parent, model) {
     // Copy just the body into local coordinates, leaving hats, coat and live pose alone.
     let body;
     model.traverse(child => { if (!body && child.isMesh) body = child; });
@@ -89,6 +91,8 @@ function stoneCat(parent, model) {
     geometry.center();
     const stone = patina(0xb3ac99, true);
     const cat = new T.Mesh(geometry, stone);
+    // A weathered cast does not need every hair of the real cat.
+    await simplifyModel(cat, { keep: 0.16, error: 0.01 });
     cat.position.y = geometry.boundingBox.getSize(new T.Vector3()).y / 2 + 0.071;
     const plinth = turned([[0,0],[0.35,0],[0.365,0.012],[0.365,0.025],[0.345,0.033],
         [0.345,0.058],[0.36,0.062],[0.35,0.08],[0,0.08]], stone);
@@ -131,38 +135,28 @@ export async function prepareProps(props, player, catLength) {
     models.forEach((model,i) => fit(model,catLength*ratios[i]));
 }
 
-// Bake each model's local transform into the instance matrix. Even a yard full
-// of stones shares one geometry and one draw call for the rock mesh.
+// Even a yard full of stones shares one geometry and one draw call for the rock mesh,
+// and those outside the picture are left out.
 export function createGardenProps(scene, player, catLength) {
     const templates = Array.from({ length: 3 }, () => new T.Group());
-    const batches = templates.map(() => []);
     const bounds = [];
-    const pose = new T.Object3D(), matrix = new T.Matrix4();
+    const pose = new T.Object3D();
     const root = new T.Group();
     root.name = 'Garden props';
     scene.add(root);
-    let props = [], lifted = null;
+    let props = [], lifted = null, copies = [], loaded = false;
     const ready = prepareProps(templates, player, catLength).then(() => {
         templates.forEach((model, kind) => {
             model.updateMatrixWorld(true);
-            if (kind !== 2) {
-                const solid = kind === 1 ? model.getObjectByName('clay-pot') : model;
-                const size = new T.Box3().setFromObject(solid, true).getSize(new T.Vector3());
-                bounds[kind] = { radius: (size.x + size.z) / 4, height: size.y };
-            }
-            model.traverse(part => {
-                if (!part.isMesh) return;
-                const batch = new T.InstancedMesh(part.geometry, part.material, 64);
-                batch.count = 0;
-                batch.castShadow = batch.receiveShadow = true;
-                batches[kind].push({ batch, local: part.matrixWorld.clone() });
-                root.add(batch);
-            });
+            if (kind === 2) return;
+            const solid = kind === 1 ? model.getObjectByName('clay-pot') : model;
+            const size = new T.Box3().setFromObject(solid, true).getSize(new T.Vector3());
+            bounds[kind] = { radius: (size.x + size.z) / 4, height: size.y };
         });
+        loaded = true;
         reset();
     });
-    function setPose(p, ship, u = 0) {
-        p.lifting = !!ship;
+    function placeOf(p, ship, u = 0) {
         pose.position.set(p.x,p.y,p.z);
         if (ship) {
             pose.position.lerp(ship,u);
@@ -171,25 +165,26 @@ export function createGardenProps(scene, player, catLength) {
         pose.rotation.set(u*0.65, p.yaw + u*1.2, u*0.48);
         pose.scale.set(p.size,p.size*p.stretch,p.size);
         pose.updateMatrix();
-        for (const {batch,local} of batches[p.kind]) {
-            if (p.used) matrix.makeScale(0,0,0);
-            else matrix.multiplyMatrices(pose.matrix,local);
-            batch.setMatrixAt(p.slot,matrix);
-            batch.instanceMatrix.needsUpdate = true;
-            batch.boundingSphere = null;
-        }
+        return pose.matrix;
+    }
+    function setPose(p, ship, u) {
+        p.lifting = !!ship;
+        copies[p.kind]?.setCopyPlace(p.slot, placeOf(p, ship, u));
+        copies[p.kind]?.setCopyVisible(p.slot, !p.used);
     }
     function reset() {
         lifted = null;
-        const counts = [0,0,0];
+        copies.forEach(dropInstances);
+        const places = [[],[],[]];
         for (const p of props) {
             setPropBounds(p, bounds[p.kind]);
-            p.slot = counts[p.kind]++;
-            p.used = false;
+            p.used = p.lifting = false;
             p.y = sampleTerrainHeight(p.x,p.z) - p.sink;
-            setPose(p);
+            p.slot = places[p.kind].push(placeOf(p).clone()) - 1;
         }
-        batches.forEach((list,i) => list.forEach(({batch}) => { batch.count = counts[i]; }));
+        if (!loaded) return;
+        copies = templates.map((model, kind) => instanceModel(model, places[kind], { receiveShadow: true }));
+        root.add(...copies);
     }
     function update(boss, ship) {
         if (lifted && boss?.state !== 'lift') {
@@ -202,6 +197,8 @@ export function createGardenProps(scene, player, catLength) {
         }
     }
     return { ready, reset, update, get props() { return props; },
+        /** Leave out what this camera cannot see. */
+        look(camera) { for (const group of copies) group.look(camera); },
         layout(world) { props = scatterProps(world); reset(); }
     };
 }

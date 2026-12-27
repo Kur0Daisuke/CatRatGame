@@ -1,5 +1,6 @@
 import victoryUrl from '../music/Victory.mp3';
 import loseUrl from '../music/Lose.mp3';
+import ratshotUrl from '../music/piston_heart.mp3';
 import fightUrl from '../music/FightClub.mp3';
 import tutorialUrl from '../music/Tuto.mp3';
 import ritualUrl from '../music/summoning.mp3';
@@ -78,6 +79,7 @@ export function createGameMusic() {
     // The Don hears the house tune slowly, from behind a closed door.
     const donTrack = caveEls.length-1, slow = caveEls[donTrack];
     slow.preservesPitch = false; slow.defaultPlaybackRate = slow.playbackRate = .7;
+    const ratshotTrack = caveEls.push(makeLoopingAudio(ratshotUrl)) - 1;
     const bandStart = caveEls.length;
     const band = createBand([
         ['Don’t You Drop the Call', dropTheCall],
@@ -484,7 +486,7 @@ export function createGameMusic() {
         if (inGame && cave) {
             // The band shares the cave mixer, including its pause and master volume controls.
             const casino = caveChase === 'casino';
-            const don = caveChase === 'don', track = don ? donTrack : casino ? bandStart : caveChase === 'fight' ? 3 : caveChase === 'hunt' || caveChase === 'hunted' ? 4 : caveChase ? 2 : 0;
+            const don = caveChase === 'don', track = don ? donTrack : casino ? bandStart : caveChase === 'ratshot' ? ratshotTrack : caveChase === 'fight' ? 3 : caveChase === 'hunt' || caveChase === 'hunted' ? 4 : caveChase ? 2 : 0;
             // The hunt is played by ear, so its music stays far in the background and only rises a little in a chase.
             caveLevel = don ? .55 : casino ? bandLevel(player.container.position) : caveChase === 'hunt' ? 0.18 : caveChase === 'hunted' ? 0.4 : 1;
             if (!caveOn || caveTrack !== track || (casino && (!band.current || caveEls[caveIndex].ended))) {

@@ -1,22 +1,24 @@
 import * as T from 'three';
+import {bestiary} from './bestiary.js';
 import { surface, textured } from '../systems/surfaces.js';
+import { yardLamps } from '../world/yardLamps.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { interruptRatConversation } from './ratConversation.js';
 import { burrowSchedule, canTurnGold, pickBurrow } from './backyardRules.js';
-import {heistClockText} from './heistRules.js';
+import {clear,heistClockText} from './heistRules.js';
+import {guardKind} from './heist.js';
 import {heistDirector} from './heistDirector.js';
 import {breakHeistStreak,noteDelivery} from '../systems/achievements.js';
-import { createHeistRoom } from './heistRoom.js';
-import { createCasino } from './casino.js';
 import { createRoomLoader } from './roomLoader.js';
-import { loadArenaRats } from './arenaRats.js';
-import { createFightClub } from './fightClub.js';
-import { createXenoRun } from './xenoRun.js';
-import { createRatshotRun } from './ratshotRun.js';
 import { t } from '../i18n/index.js';
+// The styles of the minigames stay with the page, so that their order never depends on what was played first.
+import '../styles/casino.css';
+import '../styles/minigames.css';
+import '../styles/xeno.css';
+import '../styles/ratshot.css';
 import '../styles/events.css';
 
 export function createBackyard({scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,onShotOffer,onShotEnd,casinoHooks}) {
@@ -108,8 +110,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
     const opening=new T.Mesh(new T.CircleGeometry(1,40),pit.material);
     opening.rotation.x=-Math.PI/2;
     hole.add(opening);
-    const lamp=new T.PointLight(0xffbd76,.55,2.6);
-    lamp.position.y=.92;hole.add(lamp);
+    const lamp=yardLamps(scene).add(0xffbd76,2.6,2,.55);
     hole.visible=false;scene.add(hole);
     let goldRat,seconds,nextGold,scheduleHole,age,runner,origin,view,exitReady;
     const riseTime=.86;
@@ -137,6 +138,8 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
         return origin;
     }
     function renderYard(renderer){
+        lamp.visible=hole.visible;
+        lamp.position.copy(hole.position).y+=.92;
         const tremor=sinking>0?riseTime-sinking:age;
         if(!hole.visible || tremor>=riseTime || reducedMotion.matches) return renderer.render(scene,camera);
         // Keep aiming, camera smoothing and screen-space HUD independent of the tremor.
@@ -275,18 +278,22 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
     const BURROWS=['heist','lab','fight','ratshot'],CASINO=BURROWS.length;
     let club=null,xeno=null,shooter=null,lastBurrow=-1,filmSeen=false;
     let casino,casinoDoor=false;
-    const theCasino=()=>casino??=createCasino({player,camera,look,hooks:casinoHooks,useLabel,load:name=>load(name)});
-    const theHunt=()=>xeno??=createXenoRun({player,camera,look,onEnd:onXenoEnd});
-    const theArmory=()=>shooter??=createRatshotRun({player,camera,look,onOffer:onShotOffer,onEnd:onShotEnd});
-    const theClub=()=>club??=createFightClub({player,camera,look,onOffer:onFightOffer,onWin:onFightWin,onEnd:onFightEnd});
-    const theWarehouse=()=>warehouse??=createHeistRoom();
+    // The code of a minigame is fetched the first time somebody goes there. `load` always comes before `start`.
+    const code={},fetchCode=async get=>{
+        try{Object.assign(code,await get());}catch(error){throw Object.assign(error,{missing:true});}
+    };
+    const theCasino=()=>casino??=code.createCasino({player,camera,look,hooks:casinoHooks,useLabel,load:name=>load(name)});
+    const theHunt=()=>xeno??=code.createXenoRun({player,camera,look,onEnd:onXenoEnd});
+    const theArmory=()=>shooter??=code.createRatshotRun({player,camera,look,onOffer:onShotOffer,onEnd:onShotEnd});
+    const theClub=()=>club??=code.createFightClub({player,camera,look,onOffer:onFightOffer,onWin:onFightWin,onEnd:onFightEnd});
+    const theWarehouse=()=>warehouse??=code.createHeistRoom();
     const loader=createRoomLoader({renderer,camera,player,rooms:{
-        casino:()=>({scene:theCasino().scene,ready:casino.ready}),
-        don:()=>({scene:theCasino().lair.scene,ready:casino.lair.ready}),
-        lab:()=>({scene:theHunt().room.scene,ready:xeno.ready}),
-        fight:()=>({scene:theClub().room.scene,ready:Promise.all([club.room.ready,loadArenaRats()])}),
-        ratshot:()=>({scene:theArmory().room.scene,ready:shooter.ready,warm:shooter.warm}),
-        heist:()=>({scene:theWarehouse().scene})
+        casino:async()=>{await fetchCode(()=>import('./casino.js'));return {scene:theCasino().scene,ready:casino.ready};},
+        don:async()=>({scene:theCasino().lair.scene,ready:casino.lair.ready}),
+        lab:async()=>{await fetchCode(()=>import('./xenoRun.js'));return {scene:theHunt().room.scene,ready:xeno.ready};},
+        fight:async()=>{await fetchCode(()=>import('./fightClub.js'));await fetchCode(()=>import('./arenaRats.js'));return {scene:theClub().room.scene,ready:Promise.all([club.room.ready,code.loadArenaRats()])};},
+        ratshot:async()=>{await fetchCode(()=>import('./ratshotRun.js'));return {scene:theArmory().room.scene,ready:shooter.ready,warm:shooter.warm};},
+        heist:async()=>{await fetchCode(()=>import('./heistRoom.js'));return {scene:theWarehouse().scene};}
     }});
     const TITLES={casino:'casino.title',don:'lw.rat.don',lab:'xeno.title',fight:'fight.title',ratshot:'ratshot.title',heist:'heist.title'};
     const load=name=>loader.load(name,TITLES[name]);
@@ -388,7 +395,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
     }
     /** The yard waits at the burrow while the room below gets ready. */
     function descend(name,start){
-        void load(name).then(()=>{ if(safe && hole.visible && !player.underground)start(); });
+        void load(name).then(ok=>{ if(ok && safe && hole.visible && !player.underground)start(); });
         return true;
     }
     let safe=false;
@@ -435,6 +442,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
                 cat.z=oldZ+(cat.z-oldZ)*.77;
             }
             cat.y=0;player.container.rotation.set(0,player.headingYaw,0);
+            game.guards.forEach((g,i)=>{if(Math.hypot(g.x-cat.x,g.z-cat.z)<5.5&&clear(g,cat,game.boxes))bestiary.see('heist-'+guardKind(i,game.level));});
             const {result,cue,destination,reveal}=warehouse.update(dt,cat,player,useLabel());
             if(result || reveal || game.alarm>alarms)gameSfx.stopAllSnores();
             else gameSfx.syncSnores(warehouse.guards,player,null,look.yaw);
@@ -574,7 +582,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
             const blend=launching ? 1 : T.MathUtils.smoothstep(sinking,0,.65);
             return exitFocus.set(hole.position.x,groundY,hole.position.z).lerp(cat,1-.48*blend);
         },
-        get caveChase(){return casino?.active ? casino.mood : club?.active && club.loud || shooter?.active && !shooter.film.active ? 'fight' : xeno?.active ? xeno.loud ? 'hunted' : 'hunt' : heistActive && warehouse.game.lockdown;},
+        get caveChase(){return casino?.active ? casino.mood : shooter?.active && !shooter.film.active ? 'ratshot' : club?.active && club.loud ? 'fight' : xeno?.active ? xeno.loud ? 'hunted' : 'hunt' : heistActive && warehouse.game.lockdown;},
         get burrowPosition(){return hole.visible ? hole.position : null;},
         get near(){return player.underground?(casino?.active?casino.near:xeno?.active?xeno.near:shooter?.active?shooter.canSwap||shooter.film.active:exitReady):available()&&distance(cat,hole.position)<1.8;}};
 }

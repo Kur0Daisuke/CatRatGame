@@ -2,6 +2,7 @@ import { formatHuntTime, huntRecord } from '../game/huntRecord.js';
 import {heistProgress} from '../game/heistRules.js';
 import {fightFeats} from '../game/fightRules.js';
 import {huntFeats} from '../game/xenoRules.js';
+import {synergyProgress,synergyFeats} from '../game/ratshotEvolutions.js';
 import {shotFeats} from '../game/ratshotRules.js';
 import { dbToMeterFill } from './catSound.js';
 import { qteRankInfo, qteSkill } from './qteDifficulty.js';
@@ -60,8 +61,18 @@ export const ACHIEVEMENTS = [
     {id:'casino-don',name:'Made Cat',detail:'Beat the Don in his own room.'},
     {id:'casino-thief',name:'Paws Off',detail:'Catch the pickpocket before he reaches the door.'},
     {id:'casino-empty',name:'The House Always Wins',detail:'Lose your last chip.'},
+    {id:'evo-first',name:'Something Clicked',detail:'Discover a synergy.'},
+    {id:'evo-five',name:'Mad Scientist',detail:'Discover 5 different synergies.'},
+    {id:'evo-ten',name:'Forbidden Knowledge',detail:'Discover 10 different synergies.'},
+    {id:'evo-legend',name:'Beyond Legendary',detail:'Discover a legendary evolution.'},
+    {id:'evo-stack',name:'Absolutely Broken',detail:'Activate 5 synergies in one Rat Shot run.'},
+    {id:'evo-tank',name:'Overqualified',detail:'Beat the Sardine Tank with 7 active synergies.'},
+    {id:'evo-theory',name:'The Theory of Everything',detail:'Discover all 4 legendary evolutions.'},
+    {id:'evo-all',name:'I Have Become Cat',detail:'Discover all 14 synergies.'},
     {id:'ratshot-tank',name:'Canned Fish',detail:'Beat the Sardine Tank in Ratshot.'},
     {id:'ratshot-elite',name:'Conduct Unbecoming',detail:'Clear the officers’ lounge and beat the Sardine Tank in one run.'},
+    {id:'ratshot-summoner',name:'Wrong Number',detail:'Beat the Summoner in Ratshot.'},
+    {id:'ratshot-alien',name:'Close Encounter',detail:'Beat the Visitor in Ratshot.'},
     {id:'ratshot-shake',name:'Shakedown',detail:'Shake out fifteen dizzy rats in one run of Ratshot.'},
     {id:'ratshot-return',name:'Return to Sender',detail:'Shoot a soup can back at the Sardine Tank.'},
 ];
@@ -184,6 +195,12 @@ function unlock(id) {
 function grant(titles, id) {
     const name = unlock(id);
     if (name) titles.push(name);
+}
+
+export function noteSynergies(game) {
+    const progress = synergyProgress(game?.evolutions);
+    for (const id of synergyFeats(progress,game?.evolutions.size)) unlock(id);
+    return progress;
 }
 
 export function onAchievementsChange(listener) {
@@ -404,7 +421,7 @@ export function noteHunt(result,game){
 /** Returns the names of achievements this run of Ratshot unlocked. */
 export function noteRatshot(result,game){
     const titles=[];
-    for(const id of shotFeats(result,game))grant(titles,id);
+    for(const id of [...shotFeats(result,game),...synergyFeats(synergyProgress(game.evolutions),game.evolutions?.size,result==='won' && game.encounter==='tank')])grant(titles,id);
     return titles;
 }
 

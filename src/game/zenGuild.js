@@ -1,4 +1,17 @@
 export const RANKS=[0, 250, 750, 1500, 3000, 5000, 8000, 12000, 18000, 25000];
+/** What every rank brings, in the order of the tags. `show` names three real notices of the new kind for the sneak peek. */
+export const REWARDS=[
+    {kind:'letters',show:['catch','run','scout']},
+    {kind:'slot'},
+    {kind:'letters',show:['nap','burrow','ritual']},
+    {kind:'hat',id:'collar'},
+    {kind:'letters',show:['wheel','ghost','dawn']},
+    {kind:'coat',id:'moonstone'},
+    {kind:'letters',show:['ufo','rooms','nuggets']},
+    {kind:'plate'},
+    {kind:'lights'},
+    {kind:'hat',id:'royal'}
+];
 export const ROOMS=['heist','casino','fight','lab','ratshot'];
 export const ROTATION=900;
 export const JOBS=[

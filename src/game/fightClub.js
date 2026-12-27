@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bestiary,fighterPage} from './bestiary.js';
 import {Fight,ARENA,TITLES,REQUIRED_ROUNDS} from './fightRules.js';
 import {createFightRoom,PODIUM,TUNNEL_FLOOR} from './fightRoom.js';
 import {catStride} from './catStride.js';
@@ -357,6 +358,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
             }
         }
         game.update(dt,cat);
+        for (const foe of game.foes) bestiary.see(fighterPage(foe.kind));
         if (busy && game.act?.type === 'dodge') game.yaw = Math.atan2(game.act.dx,game.act.dz);
         player.headingYaw = game.yaw;
     }

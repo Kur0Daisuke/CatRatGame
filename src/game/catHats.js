@@ -5,6 +5,8 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { equippedHatId } from './wardrobe.js';
 import { hatModels } from './hatModels.js';
 import { catCollar } from './catCollar.js';
+import { catGloves } from './boxingGloves.js';
+import { alchemistKit } from './alchemist.js';
 
 const BUTT_CHANCE = 0.12;
 
@@ -17,7 +19,7 @@ const HAT_URL = {
 };
 
 /** Brim width relative to the cat's body. Wide brims are meant to stick out. */
-const BRIM_FIT = { royal:.62, propeller: .74, fedora: 1.08, don: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, helmet: .92, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
+const BRIM_FIT = { royal:.62, propeller: .74, fedora: 1.08, don: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, helmet: .92, hood: .9, antenna: 1.42, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
 
 const templates = new Map();
 
@@ -46,7 +48,7 @@ function loadFitted(id) {
 
 function loadTemplate(id) {
     if (FITTED.has(id)) return loadFitted(id);
-    if (id === 'collar') return Promise.resolve(null);
+    if (id === 'collar' || id === 'gloves' || id === 'alchemist') return Promise.resolve(null);
     if (hatModels[id] && !templates.has(id)) templates.set(id, Promise.resolve(hatModels[id]()));
     if (!templates.has(id)) {
         const pending = new ModelLoader().loadAsync(HAT_URL[id]).then(({ scene }) => {
@@ -145,26 +147,33 @@ let hatSerial = 0;
 /**
  * Puts the equipped hat on this cat. A small roll parks it on the rump instead of the head.
  * @param {THREE.Object3D | null} model
- * @param {{ roll?: boolean, butt?: boolean | null }} [options]
+ * @param {{ roll?: boolean, butt?: boolean | null, wear?: string | null }} [options] `wear` tries on a hat that is not equipped.
  * @returns {Promise<void>}
  */
-export function applyEquippedHat(model, { roll = true, butt = null } = {}) {
+export function applyEquippedHat(model, { roll = true, butt = null, wear = null } = {}) {
     if (!model) return Promise.resolve(false);
     const req = ++hatSerial;
     model.userData.hatReq = req;
+    model.userData.alchemy=false;
     const previous = model.getObjectByName('cat-hat');
     if (previous) previous.removeFromParent();
-    const id = equippedHatId();
-    if (!id || (id !== 'collar' && !hatModels[id] && !FITTED.has(id) && !HAT_URL[id])) return Promise.resolve(true);
+    const id = wear ?? equippedHatId();
+    if (!id || (id !== 'collar' && id !== 'gloves' && id !== 'alchemist' && !hatModels[id] && !FITTED.has(id) && !HAT_URL[id])) return Promise.resolve(true);
 
     return loadTemplate(id).then((template) => {
-        if (model.userData.hatReq !== req || equippedHatId() !== id) return false;
+        if (model.userData.hatReq !== req || (wear ?? equippedHatId()) !== id) return false;
         const mesh = bodyMesh(model);
         if (!mesh?.geometry) return;
         if (FITTED.has(id)) {
             const gear = template.clone();
             gear.name = 'cat-hat';
             mesh.add(gear);
+            return true;
+        }
+        // Worn on the paws and on the back, so these never meet a hat or the collar.
+        if (id === 'gloves' || id === 'alchemist') {
+            model.userData.alchemy = id === 'alchemist';
+            mesh.add(id === 'gloves' ? catGloves(mesh) : alchemistKit(mesh));
             return true;
         }
         const { box, toModel } = boundsInModel(model, mesh);

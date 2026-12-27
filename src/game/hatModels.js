@@ -256,4 +256,35 @@ function royal(){
     }
     return hat;
 }
-export const hatModels = {royal,fedora,don,propeller,crown,visor,aces,graduate,helmet};
+/** The Summoner's: a tea cosy with ambitions. The candle never quite goes out. */
+function hood() {
+    const {hat,put} = sew(), velvet = cloth(0x5f2f8f,felt(),1.2,1,{sheenColor:new T.Color(0xb98aff)}), lining = cloth(0x2c1244,felt(),.8), gold = gleam(0xe8b044,.24), wax = new T.MeshStandardMaterial({color:0xf0e4c8,roughness:.55});
+    // Soft gathered crown, pulled up into a blunt point that leans back.
+    put(sheet(90,26,(u,v) => { const a = u*TAU, k = 1-v**1.5, fold = 1+.035*Math.sin(a*11)*(1-v*.6), r = (.05+.355*k)*fold; return [Math.cos(a)*r,.03+.46*v**.9,Math.sin(a)*r*1.05-.17*v*v]; }),velvet);
+    // A thick rolled brim, twisted like a rope.
+    put(new T.TorusGeometry(.415,.058,14,96).rotateX(Math.PI/2),lining,0,.035,0); for (let i=0;i<26;i++) { const a = i/26*TAU, m = put(new T.TorusGeometry(.062,.009,6,18),gold,Math.cos(a)*.415,.035,Math.sin(a)*.415); m.rotation.set(.5,-a,0,'YXZ'); }
+    // The tail falls down the back of the neck.
+    put(sheet(24,14,(u,v) => { const a = -Math.PI/2+(u-.5)*2.1, r = .42+.05*v+.012*Math.sin(u*TAU*4)*v; return [Math.cos(a)*r*(1-.18*v),.03-.34*v+.05*Math.cos((u-.5)*Math.PI)*v,Math.sin(a)*r]; },false),velvet);
+    // A gold wedge of cheese in a ring, right between the eyes.
+    const badge = new T.Group(); badge.position.set(0,.17,.375); badge.rotation.x = -.34; hat.add(badge); const stick = (g,m,x = 0,y = 0,z = 0) => { const o = new T.Mesh(g,m); o.position.set(x,y,z); o.castShadow = true; badge.add(o); return o; };
+    stick(new T.TorusGeometry(.105,.013,10,44),gold); const wedge = new T.Shape(); [[-.062,-.042],[.066,-.042],[.066,.0],[-.062,.052]].forEach(([x,y],i) => i ? wedge.lineTo(x,y) : wedge.moveTo(x,y)); for (const [x,y,r] of [[-.028,-.006,.013],[.026,-.02,.01]]) wedge.holes.push(new T.Path().absarc(x,y,r,0,TAU,true)); stick(new T.ExtrudeGeometry(wedge,{depth:.018,bevelEnabled:true,bevelSize:.004,bevelThickness:.004,bevelSegments:2,curveSegments:10}),new T.MeshStandardMaterial({color:0xffc93c,roughness:.4}));
+    // The candle on top, and where it has dripped.
+    put(new T.CylinderGeometry(.052,.06,.17,18),wax,0,.52,-.165); put(new T.SphereGeometry(.075,16,8),wax,0,.45,-.16).scale.y = .4; for (let i=0;i<6;i++) { const a = i*1.1, m = put(new T.CapsuleGeometry(.013,.05+.03*(i%3),4,8),wax,Math.cos(a)*.056,.55-.02*(i%3),-.165+Math.sin(a)*.056); m.rotation.z = -Math.cos(a)*.1; }
+    put(new T.LatheGeometry([[0,0],[.026,.02],[.031,.05],[.017,.09],[0,.135]].map(([x,y]) => new T.Vector2(x,y)),14),new T.MeshBasicMaterial({color:0x8dffae}),0,.615,-.165); put(new T.LatheGeometry([[0,0],[.012,.015],[.013,.03],[0,.06]].map(([x,y]) => new T.Vector2(x,y)),10),new T.MeshBasicMaterial({color:0xffffff}),0,.62,-.163);
+    hat.userData.brim = .03; return hat;
+}
+/** Baking foil, two springs and the wrong idea about reception. */
+function antenna() {
+    const {hat,put} = sew(), foil = new T.MeshStandardMaterial({color:0xf0f5f8,metalness:.7,roughness:.42,flatShading:true,envMap:ringLight(),envMapIntensity:1.7,side:T.DoubleSide}), steel = gleam(0xc4ccd2,.22), red = new T.MeshPhysicalMaterial({color:0xd23a48,roughness:.3,clearcoat:.7}), light = new T.MeshBasicMaterial({color:0x8dff6a}), r = dice(41);
+    const creases = Array.from({length:31*13},() => r()-.5); put(sheet(30,12,(u,v) => { const i = Math.round(u*30)%30, j = Math.round(v*12), a = u*TAU, q = v*Math.PI/2, k = 1+creases[j*31+i]*.075*(1-v*.5); return [Math.cos(a)*.375*Math.cos(q)**.8*k,.03+.27*Math.sin(q)*k,Math.sin(a)*.395*Math.cos(q)**.8*k]; }),foil);
+    put(new T.TorusGeometry(.392,.03,10,64).rotateX(Math.PI/2),red,0,.035,0);
+    for (const s of [-1,1]) {
+        // A bed spring, a ping-pong ball and a promise.
+        const lean = y => [s*(.15+.42*y*y+.12*y),.27+.52*y,-.02], coil = Array.from({length:91},(_,i) => { const y = i/90, a = y*TAU*9, [x,h,z] = lean(y), q = .036-.012*y; return new T.Vector3(x+Math.cos(a)*q,h,z+Math.sin(a)*q); }); put(new T.TubeGeometry(new T.CatmullRomCurve3(coil),300,.0068,6),steel);
+        put(new T.CylinderGeometry(.05,.062,.05,18),red,s*.15,.28,-.02).rotation.z = -s*.35; put(new T.SphereGeometry(.078,22,16),light,s*.71,.83,-.02); const orbit = put(new T.TorusGeometry(.115,.0075,8,40),steel,s*.71,.83,-.02); orbit.rotation.set(1.25,s*.4,0);
+    }
+    // A bottle cap for a dial.
+    const dial = put(new T.CylinderGeometry(.068,.072,.03,21),red,0,.165,.372); dial.rotation.x = Math.PI/2-.42; const needle = put(new T.BoxGeometry(.012,.062,.012),new T.MeshStandardMaterial({color:0xfff3d0}),0,.178,.395); needle.rotation.set(-.42,0,-.5);
+    hat.userData.brim = .03; return hat;
+}
+export const hatModels = {royal,fedora,don,propeller,crown,visor,aces,graduate,helmet,hood,antenna};

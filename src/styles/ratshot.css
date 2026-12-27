@@ -20,11 +20,23 @@
 .shot-gun.is-reloading .stamina-meter-fill{background:#8be9ff}
 .shot-other{margin-top:5px;font-size:12px;color:#c9b48f;white-space:nowrap}
 /* What the cat has picked up, and dark corners around the picture. */
+.shot-effects:not(:empty){font:600 13px/1.4 Oswald,sans-serif;color:#ffe09d;border-left:3px solid #ffcc61;background:#5a1019e6;max-width:min(255px,45vw);padding:4px 8px;margin-top:5px}
 .shot-perks{display:flex;flex-wrap:wrap;gap:3px;margin-top:7px;max-width:270px}
 .shot-perks:empty{display:none}
 .shot-chip{font:600 10px/1.2 Oswald,sans-serif;letter-spacing:0;color:#fbeed4;background:#2a1a10d9;border-left:3px solid #ffb545;border-radius:3px;padding:3px 6px 3px 5px;white-space:nowrap}
-.shot-chip.is-paws,.shot-card.is-paws{--kind:#7dff9a}.shot-chip.is-luck,.shot-card.is-luck{--kind:#ff9ac2}.shot-chip.is-shot,.shot-card.is-shot{--kind:#ffb545}.shot-card.is-gun{--kind:#6fe3ff}
-.shot-chip.is-paws,.shot-chip.is-luck,.shot-chip.is-shot{border-color:var(--kind)}
+:is(.shot-chip,.shot-card)[data-rarity="common"]{--kind:#d2d9df}
+:is(.shot-chip,.shot-card)[data-rarity="rare"]{--kind:#7ec5ff}
+:is(.shot-chip,.shot-card)[data-rarity="epic"]{--kind:#d4a1ff}
+:is(.shot-chip,.shot-card)[data-rarity="legendary"]{--kind:#ffca54}
+.shot-card.is-gun{--kind:#6fe3ff}
+.shot-chip[data-rarity]{border-color:var(--kind);color:var(--kind)}
+.ratshot-panel .shot-card[data-rarity]{border-top:3px solid var(--kind);background:linear-gradient(180deg,color-mix(in srgb,var(--kind) 16%,#211913),#16110e 85%)}
+.ratshot-panel .shot-card[data-rarity] b{color:var(--kind)}
+.ratshot-panel .shot-card[data-rarity="legendary"] b{text-shadow:0 0 14px #f3a51270}
+.ratshot-panel .shot-reroll{display:block;margin:14px auto 0;min-height:40px;padding:10px 28px;color:#ffdc98}
+.shot-reroll::before{content:'↻';font: bold 18px/1 "Segoe UI Symbol",sans-serif;margin-right:8px}
+.ratshot-panel .shot-reroll:disabled{opacity:.6;cursor:default}
+.shot-chip[data-rarity].is-charged{background:#99ffbf;color:#133523;box-shadow:0 0 8px #7dff9a99}
 .shot-chip.is-used{opacity:.45;text-decoration:line-through}
 .ratshot-hud::before{content:'';position:absolute;inset:0;z-index:-2;background:radial-gradient(ellipse at 50% 52%,#0000 52%,#0a040299 100%)}
 .ratshot-hud.is-rush::before{background:radial-gradient(ellipse at 50% 52%,#0000 50%,#c65a0b88 100%)}
@@ -33,7 +45,113 @@
 .ratshot-hud .fight-banner strong{font-size:clamp(22px,3vw,36px)}
 .ratshot-hud .fight-call{top:44%}
 .ratshot-hud .fight-dim.is-hurt{opacity:1;box-shadow:inset 0 0 22vmin #c8291ccc}
-.ratshot-panel .shot-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ratshot-panel .heist-card:has(.shot-cards){width:min(740px,96vw)}
+.ratshot-panel .shot-card{overflow-wrap:anywhere;align-items:center}
+.ratshot-panel .shot-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+/* The Alchemist collection and reveal */
+.ratshot-panel .heist-card:has(.alchemy-stage){width:min(760px,96vw);text-align:center;background:radial-gradient(ellipse at center,#54301c,#21110e 68%,#110e09)}
+.ratshot-panel .heist-card:has(.alchemy-stage,.alchemy-progress) h1{font-size:clamp(22px,5vh,42px);margin:0 0 6px}
+.alchemy-progress{display:flex;gap:14px;align-items:center;justify-content:center;color:#ffd68d;font:600 16px/1.2 Oswald,sans-serif}
+.alchemy-progress img{width:66px;height:66px;object-fit:contain}
+.alchemy-progress div{display:grid;gap:4px;text-align:left}
+.alchemy-progress progress{display:block;width:100%;min-width:150px;height:9px;accent-color:#e6ab4e}
+.alchemy-progress small{font-size:12px;color:#f6e7c2}
+.alchemy-actions{display:flex;gap:10px;justify-content:center;margin-top:10px}
+.alchemy-actions button{flex:1;max-width:240px}
+.ratshot-panel .alchemy-progress+.evo-pages{max-height:clamp(115px,calc(94dvh - 270px),385px)}
+.alchemy-stage{position:relative;height:clamp(200px,48dvh,410px);display:grid;place-items:center;isolation:isolate;background:radial-gradient(ellipse at 50% 78%,#ffc0473d,transparent 44%)}
+.alchemy-stage::after{content:"";position:absolute;inset:0;opacity:0;pointer-events:none;background:radial-gradient(circle,#fffbd4 0%,#ffbe3d9e 21%,transparent 58%)}
+.alchemy-cat{position:absolute;height:94%;width:100%;object-fit:contain;filter:drop-shadow(0 7px 8px #120704cc)}
+.alchemy-orbit{position:absolute;inset:0;pointer-events:none}
+.alchemy-orbit b{position:absolute;display:grid;place-items:center;width:12%;min-height:16%;padding:3px;box-sizing:border-box;border:1px solid #ffcf74;border-radius:4px;color:#ffe9ac;background:linear-gradient(160deg,#a02c36,#440b1e);box-shadow:0 0 10px #ffa64070,inset 0 0 0 2px #411019;font:600 clamp(8px,1.38vw,13px)/1.1 Oswald,sans-serif;overflow-wrap:anywhere;animation:alchemy-card 1.56s calc(var(--order)*33ms) both}
+.alchemy-orbit i{position:absolute;background:#ffeb92;width:5px;height:5px;border-radius:50%;box-shadow:0 0 9px 2px #ffad20;animation:alchemy-dust .85s calc(1.25s + var(--order)*32ms) both}
+.alchemy-stage.is-finale img.alchemy-cat{animation:alchemy-photo .25s 1.84s backwards}
+@keyframes alchemy-photo{from{opacity:0}}
+.alchemy-stage.is-finale canvas.alchemy-cat{animation:alchemy-arrive .72s 1.72s both}
+@keyframes alchemy-arrive{from{transform:scale(.92)}to{transform:scale(1.12)}}
+.alchemy-stage.is-finale::after{animation:alchemy-light .8s 1.62s both}
+.alchemy-stage.is-finale~:is(.alchemy-quote,.alchemy-actions){animation:evo-appear .35s 2.05s backwards}
+.ratshot-panel .alchemy-quote{color:#ffe2a3;font-style:italic;margin:8px 0}
+@keyframes alchemy-card{
+    0%{opacity:0;transform:translate(-50%,-50%) scale(.25) rotate(-40deg)}
+    30%,78%{opacity:1;filter:brightness(1);transform:translate(-50%,-50%) rotate(var(--tilt))}
+    100%{opacity:0;transform:translate(-50%,-50%) scale(.1);filter:brightness(4)}
+}
+@keyframes alchemy-dust{0%{opacity:0}20%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.4)}}
+@keyframes alchemy-light{0%,100%{opacity:0}38%{opacity:1}}
+@media(max-width:520px){.alchemy-orbit b{font-size:9px;width:17%}.alchemy-actions button{padding:8px}.alchemy-progress img{width:50px;height:50px}}
+/* Perk evolutions and the pause journal */
+.ratshot-panel .evo-preview{display:block;margin-top:auto;color:#ffdc83;background:#701e24;border:1px solid #cc9253;padding:5px;font:600 12px/1.3 Oswald,sans-serif;letter-spacing:.02em}
+.ratshot-panel.evo-celebration::backdrop{background:#0d0607e8}
+.ratshot-panel .heist-card:has(.evo-stage,.evo-pages){width:min(680px,95vw);text-align:center}
+.ratshot-panel .evo-next button{min-width:min(220px,80%);margin-top:12px}
+.evo-stage{display:grid;place-items:center;position:relative;isolation:isolate;padding:12px 0}
+.evo-pieces,.evo-award,.evo-sparks{grid-area:1/1}
+.evo-pieces{display:flex;gap:6px;justify-content:center;visibility:hidden}
+.evo-pieces b{display:grid;place-items:center;width:min(24vw,122px);height:116px;padding:6px;overflow-wrap:anywhere;color:#ffe3a1;background:linear-gradient(#533323,#20110e);border:2px solid #c39250;box-shadow:inset 0 0 0 4px #291a12}
+.evo-award{position:relative;max-width:360px;padding:20px;color:#ffdc80;border:2px solid #ffc86a;background:radial-gradient(ellipse at top,#a32f34,#460f19 86%);box-shadow:0 0 25px #ff982954,inset 0 0 0 4px #440f15,inset 0 0 0 5px #eeb963}
+.evo-award strong{font:700 clamp(22px,4vw,32px)/1.2 Oswald,sans-serif}
+.ratshot-panel .evo-award p{color:#fff1da;margin:10px 0 0}
+.ratshot-panel .evo-quote{font-style:italic;color:#ffe4b1;margin:8px 0}
+.evo-sparks{position:relative;pointer-events:none}
+.evo-sparks i{position:absolute;width:4px;height:10px;border-radius:50%;opacity:0;background:#ffde87;box-shadow:0 0 8px #ffa628}
+.evo-pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;max-height:min(49dvh,430px);overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#ae8054 #21130e;scrollbar-width:thin;text-align:left;padding:6px}
+.evo-entry{padding:12px;background:#20150f;border:1px solid #765338;color:#ffdea3;line-height:1.35;overflow-wrap:anywhere}
+.evo-entry small{font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.evo-entry strong{display:block;font-size:19px}
+.evo-entry div{font-size:13px}
+.ratshot-panel .evo-entry p{margin:6px 0 0;color:#f8e3c9;font-size:13px}
+.evo-entry.is-current{background:linear-gradient(140deg,#701722,#381211);border-color:#ffcc6a}
+.evo-entry.is-secret{color:#cebaa4;border-style:dashed}
+.evo-entry.is-secret::before{content:"";float:right;width:30px;height:38px;background:#090605;clip-path:polygon(0 0,35% 18%,65% 18%,100% 0,92% 48%,70% 65%,88% 100%,12% 100%,30% 65%,8% 48%)}
+@media(max-width:550px){.evo-pages{grid-template-columns:1fr}}
+@media(max-height:470px){.evo-pages{max-height:39dvh}.evo-pieces b{height:72px}.evo-stage{padding:3px 0}.evo-award{padding:12px}}
+@media(prefers-reduced-motion:no-preference){
+    .evo-pieces b{--travel:0%;animation:evo-fuse .68s both}
+    .evo-pieces b:first-child{--travel:52%}
+    .evo-pieces b:last-child{--travel:-52%}
+    .evo-pieces b:first-child:nth-last-child(3){--travel:105%}
+    .evo-pieces b:nth-child(3){--travel:-105%}
+    .evo-award{animation:evo-unfold .55s .57s backwards}
+    .evo-quote,.evo-celebration .evo-next{animation:evo-appear .3s .95s backwards}
+    .evo-sparks i{animation:evo-spark .65s .5s backwards}
+    @keyframes evo-fuse{0%,45%{visibility:visible;transform:translateX(0)}85%{visibility:visible;transform:translateX(var(--travel));filter:brightness(2.7)}100%{visibility:hidden;transform:translateX(var(--travel)) scale(.14)}}
+    @keyframes evo-unfold{0%{transform:perspective(750px) rotateY(-95deg) scale(.45);opacity:0}70%{transform:perspective(750px) rotateY(8deg) scale(1.09)}}
+    @keyframes evo-spark{0%{opacity:1;transform:rotate(var(--a))}100%{opacity:0;transform:rotate(var(--a)) translateY(var(--d)) scale(.2)}}
+    @keyframes evo-appear{from{opacity:0}}
+}
+.shot-slot{position:relative;display:grid;min-width:0;perspective:850px}
+.shot-face{display:grid;min-width:0;transform-origin:center}
+.shot-slot[data-rarity="epic"]{--halo:#b577ff9e;--shine:#c38aff45}
+.shot-slot[data-rarity="legendary"]{--halo:#ffae29cc;--shine:#ffc24b69}
+.shot-slot:is([data-rarity="epic"],[data-rarity="legendary"]) .shot-face{
+    filter:drop-shadow(0 0 7px var(--halo));
+}
+.shot-slot .shot-card::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at top,var(--shine,transparent),transparent 72%);
+    border:1px solid var(--shine,transparent);
+}
+/* The tin deals the cards: hidden, spinning like a reel, then landed. */
+.shot-burst{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.shot-cards.is-sealed .shot-slot,.shot-cards.is-sealed~.shot-reroll{opacity:0}
+.shot-cards.is-dealing .shot-slot:not(.is-landed) .shot-face{opacity:0}
+.shot-reel{position:absolute;inset:0;overflow:hidden;border:2px solid #ad8149;border-radius:4px;background:linear-gradient(#0c0705,#3a2416 50%,#0c0705);box-shadow:inset 0 0 0 4px #1b0f09,inset 0 0 22px #000}
+.shot-reel::after{content:"";position:absolute;inset:0;background:linear-gradient(#0c0705 4%,#0000 34% 66%,#0c0705 96%)}
+.shot-reel div{display:grid;justify-items:center;color:#ffdc98;animation:shot-spin var(--spin,.4s) linear infinite;filter:blur(1px)}
+.shot-reel b{display:grid;place-items:center;height:58px;padding:0 8px;font:600 clamp(15px,2vw,22px)/1.1 Oswald,sans-serif;text-align:center;text-transform:uppercase}
+@keyframes shot-spin{from{transform:translateY(-50%)}to{transform:translateY(0)}}
+.shot-slot.is-landed .shot-face{animation:shot-land .34s cubic-bezier(.2,1.6,.4,1)}
+@keyframes shot-land{0%{transform:scale(1.26);filter:brightness(3.2)}45%{filter:brightness(1.5)}100%{transform:none}}
+.shot-slot.is-jackpot .shot-face{animation:shot-jackpot .62s cubic-bezier(.2,1.5,.4,1)}
+@keyframes shot-jackpot{0%{transform:scale(1.55) rotate(-4deg);filter:brightness(5)}40%{transform:scale(.95) rotate(1.5deg);filter:brightness(1.8)}100%{transform:none}}
+.shot-slot.is-jackpot::before{content:"";position:absolute;inset:-26px;z-index:0;border-radius:18px;background:repeating-conic-gradient(from var(--turn),var(--halo) 0 9deg,#0000 9deg 24deg);-webkit-mask:radial-gradient(closest-side,#000 55%,#0000);mask:radial-gradient(closest-side,#000 55%,#0000);animation:shot-rays 9s linear infinite}
+.shot-slot .shot-face{position:relative;z-index:1}
+@property --turn{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes shot-rays{to{--turn:360deg}}
+.shot-slot[data-rarity="legendary"].is-landed .shot-card::after{background:linear-gradient(105deg,#0000 38%,#fff3bd8c 50%,#0000 62%) 180% 0/260% 100% no-repeat,radial-gradient(ellipse at top,var(--shine),#0000 72%);animation:shot-sheen 2.2s .5s ease-in-out infinite}
+@keyframes shot-sheen{0%{background-position:180% 0,0 0}55%,100%{background-position:-90% 0,0 0}}
+@media(prefers-reduced-motion:reduce){.shot-slot.is-jackpot::before,.shot-slot .shot-card::after{animation:none!important}}
 .ratshot-panel .shot-card{display:flex;flex-direction:column;justify-content:flex-start;gap:8px;min-height:150px;padding:18px 14px;text-align:center}
 .ratshot-panel .shot-card.shot-card::before{display:none!important}
 .ratshot-panel .shot-card b{font-size:20px;line-height:1.2}
@@ -53,3 +171,7 @@ body.in-ratshot .play-status:not(.fight-hud .play-status) .game-hud{display:none
 }
 @media(max-width:520px){.ratshot-panel .shot-cards{grid-template-columns:1fr}.ratshot-panel .shot-card{min-height:0}}
 @media(prefers-reduced-motion:reduce){.shot-warnings i,.shot-sight.is-hit i{animation:none}}
+.shot-record{margin:6px 0 0;color:#ffdc98;font-size:.92em}
+/* Burmese letters join up, so nothing here may space them out. */
+:lang(my) .ratshot-panel *,:lang(my) .ratshot-hud *{letter-spacing:0!important}
+@media(max-height:460px){.shot-deeper{display:none}}

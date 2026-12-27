@@ -1,5 +1,5 @@
 import {t} from '../i18n/index.js';
-import {job,RANKS,ROOMS} from '../game/zenGuild.js';
+import {job,RANKS,REWARDS,ROOMS} from '../game/zenGuild.js';
 import {unlockHat,unlockCoat} from '../game/wardrobe.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {createHoldRepeat,usingGamepad,PAD_BINDS} from '../core/gamepad.js';
@@ -40,8 +40,40 @@ const FACES={
 };
 const face=by=>'<svg viewBox="0 0 40 40" aria-hidden="true">'+FACES[by]+'</svg>';
 
-/** The collar: ten tags, the way to the next one, and what hangs on it. Used at the board and at home. */
-export function rankPage(parent,guild,{short=false}={}){
+// Under every tag: a letter, one more letter, a collar, a coat, a plate, a bulb or a crown.
+const PRIZES={
+    letters:'M3 5h18v14H3zm2.600 2L12 12.200 18.400 7zM5 9v8h14V9l-7 5.700z',
+    slot:'M3 4h13v3h-2V6H5v9h3v2H3zm7 5h11v11H10zm4.600 2v2.600H12v1.900h2.600V18h1.900v-2.500H19v-1.900h-2.500V11z',
+    collar:'M4 5c1 6 4 8 8 8s7-2 8-8l2 .6c-.7 5.400-3.400 8.300-7 9.200a3.600 3.600 0 1 1-6 0c-3.600-.9-6.300-3.800-7-9.200z',
+    moonstone:'M14.500 2.500A9.500 9.500 0 1 0 21.500 15 8 8 0 0 1 14.500 2.500z',
+    plate:'M2 7h20v10H2zm2.500 3.700a1.300 1.300 0 1 0 .1 0zm15 0a1.300 1.300 0 1 0 .1 0zM8 11v2h8v-2z',
+    lights:'M9 2h6v4H9zm-.5 5h7c2 2.500 2.500 4.500 2.500 6.500 0 4-2.500 7.500-6 8.500-3.500-1-6-4.500-6-8.500 0-2 .5-4 2.500-6.500z',
+    royal:'M3 7l5 4 4-7 4 7 5-4-2 10H5zm2 11.500h14V21H5z'
+};
+/** What a rank brings, as a picture: real notices, a photo, or the thing itself. */
+function peek(parent,i,name){
+    const {kind,id,show}=REWARDS[i],box=el(parent,'div','jc-peek is-'+kind);
+    box.setAttribute('aria-hidden','true');
+    if(show)for(const n of show){
+        const j=job(n),paper=el(box,'div','jc-paper jc-mini tier'+j.tier);
+        paper.dataset.by=j.by;
+        el(paper,'i','').innerHTML=face(j.by);
+        el(paper,'b','',text(j.id+'.title'));
+        el(paper,'span','','◉ '+num(j.marks));
+    }
+    else if(kind==='slot')for(const n of [1,2])el(box,'div','jc-paper jc-mini'+(n===2?' is-new':'')).innerHTML=n===1?paw:'<b>+1</b>';
+    else if(kind==='plate')el(box,'strong','',name||t('casa.title'));
+    else{
+        const img=el(box,'img','');
+        img.src=kind==='lights'?'/casa/lights.webp':'/wardrobe/'+id+'.webp';img.alt='';img.draggable=false;
+    }
+}
+
+/**
+ * The collar: ten tags, the way to the next one, and a look at what every rank brings. Used at the board and at home.
+ * `onPick(reward)` is told what is being looked at, so the yard can show it too.
+ */
+export function rankPage(parent,guild,{short=false,name='',onPick}={}){
     const r=guild.rank(),{rep}=guild.state,min=RANKS[r-1],next=RANKS[r];
     const box=el(parent,'section','jc-rank'+(r>=8?' gilded':''));
     el(box,'div','jc-tag',String(r));
@@ -50,18 +82,32 @@ export function rankPage(parent,guild,{short=false}={}){
     bar(box,next?rep-min:1,next?next-min:1);
     if(short)return;
     const collar=el(parent,'ol','jc-collar');
-    RANKS.forEach((at,i)=>{
-        const tag=el(collar,'li',r>i?'earned':'',String(i+1));
-        tag.title=text('rank'+i+'.title')+' · '+text('rank'+i+'.task');
-        tag.setAttribute('aria-label',tag.title);
-        tag.classList.toggle('now',r===i+1);
-    });
-    if(!next)return;
     const prize=el(parent,'section','jc-next');
-    el(prize,'small','',text('rank')+' '+(r+1)+'  ·  '+text('rank'+r+'.title'));
-    el(prize,'b','',text('rank'+r+'.task'));
-    const photo={3:'collar',5:'moonstone',9:'royal'}[r];
-    if(photo){const img=el(prize,'img','');img.src='/wardrobe/'+photo+'.webp';img.alt='';}
+    let picked=-1;
+    const tags=RANKS.map((at,i)=>{
+        const {kind,id}=REWARDS[i],item=el(collar,'li',(r>i?'earned':'')+(r===i+1?' now':''));
+        const tag=button(item,String(i+1),()=>pick(i,true));
+        tag.setAttribute('aria-label',text('rank')+' '+(i+1)+' · '+text('rank'+i+'.title')+' · '+text('rank'+i+'.task'));
+        tag.onfocus=()=>pick(i,true);
+        tag.onpointerenter=e=>{if(e.pointerType==='mouse')pick(i,false);};
+        el(item,'i','').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+PRIZES[id??kind]+'"/></svg>';
+        return tag;
+    });
+    /** Hovering only turns the page. Choosing a tag also shows the reward in the yard. */
+    function pick(i,choose){
+        if(choose)onPick?.(REWARDS[i]);
+        if(picked===i)return;
+        picked=i;
+        tags.forEach((tag,n)=>{if(n===i)tag.setAttribute('aria-current','true');else tag.removeAttribute('aria-current');});
+        prize.replaceChildren();
+        prize.classList.toggle('earned',r>i);
+        const words=el(prize,'div','');
+        el(words,'small','',text('rank')+' '+(i+1)+'  ·  '+text('rank'+i+'.title'));
+        el(words,'b','',text('rank'+i+'.task'));
+        el(words,'span','',r>i?'✓ '+text('unlock'):text('togo',{n:num(RANKS[i]-rep)}));
+        peek(prize,i,name);
+    }
+    pick(Math.min(r,RANKS.length-1),false);
 }
 
 export function createJournal({wallet,hud,close,say,onRank}){
@@ -156,7 +202,7 @@ export function createJournal({wallet,hud,close,say,onRank}){
         }
         if(tab===2){
             const list=el(row,'section','jc-list');
-            rankPage(list,guild);
+            rankPage(list,guild,{name:wallet.profile.name});
             el(list,'p','',text('rules'));
         }
         const foot=el(wrap,'footer','');

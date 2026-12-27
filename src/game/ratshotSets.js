@@ -45,6 +45,7 @@ export function flooring(kind) {
     };
     const map = picture(W,H,c => {
         if (kind === 'mess') draw.tiles(c,'#a8472f','#d9c193'); else if (kind === 'laundry') draw.tiles(c,'#5f8d9c','#c8d8d2'); else if (kind === 'pantry') draw.tiles(c,'#7d6338','#a98a52');
+        else if (kind === 'chamber') draw.slabs(c); else if (kind === 'lab') draw.tiles(c,'#6f8a92','#c3d3d6');
         else if (kind === 'garage') { draw.slabs(c); c.globalAlpha = .75; for (const y of [30,H-60]) for (let x=-30;x<W;x+=60) { c.fillStyle = '#d8a02a'; c.beginPath(); c.moveTo(x,y); c.lineTo(x+30,y); c.lineTo(x+60,y+30); c.lineTo(x+30,y+30); c.fill(); } }
         else if (kind === 'range') { draw.planks(c,[128,88,54]); c.globalAlpha = .6; c.fillStyle = '#e9d9b0'; for (let i=0;i<5;i++) c.fillRect(W*(.186+i*.157)-3,H*.08,6,H*.42); c.fillRect(W*.05,H*.5,W*.9,9); }
         else draw.planks(c,kind === 'maps' ? [112,84,58] : kind === 'bunks' ? [92,82,88] : [120,82,50]);
@@ -53,7 +54,7 @@ export function flooring(kind) {
         // Worn away toward the walls.
         c.globalAlpha = 1; c.globalCompositeOperation = 'destination-in'; const wear = document.createElement('canvas'); wear.width = W; wear.height = H; const e = wear.getContext('2d'); e.filter = 'blur(26px)'; e.fillStyle = '#000'; e.beginPath(); for (let i=0;i<60;i++) { const a = i*TAU/60, k = 1/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))); const x = W/2+Math.cos(a)*k*(W/2-r(20,64)), y = H/2+Math.sin(a)*k*(H/2-r(20,64)); if (i) e.lineTo(x,y); else e.moveTo(x,y); } e.fill(); c.drawImage(wear,0,0);
     });
-    return new T.MeshStandardMaterial({map,transparent:true,roughness:kind === 'laundry' || kind === 'mess' ? .55 : .85,depthWrite:false});
+    return new T.MeshStandardMaterial({map,transparent:true,roughness:['laundry','mess','lab'].includes(kind) ? .55 : .85,depthWrite:false});
 }
 
 /** Side doors to the other games. All of them are shut, or nearly. Each faces +z and is about 1.7 wide. */

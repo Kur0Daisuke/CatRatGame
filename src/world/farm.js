@@ -760,7 +760,7 @@ export function createFarm(scene, terrain) {
             }
         }
         meadows = places.map((spots, i) => field(meadow[i], meadowMaterial, spots, .02, false));
-        for (const mesh of meadows) { mesh.settle(); mesh.receiveShadow = true; }
+        for (const mesh of meadows) { mesh.name = 'flowers'; mesh.settle(); mesh.receiveShadow = true; }
     }
 
     // --- power line and crows -------------------------------------------------------------------------
@@ -1109,7 +1109,7 @@ export function createFarm(scene, terrain) {
     }
 
     return {
-        root, update,
+        root, update, scarecrow,
         /** Seconds since the scarecrow jumped at the camera, or 0. */
         get scare() { return lunge; },
         /** A new round has new hills and puddles. */

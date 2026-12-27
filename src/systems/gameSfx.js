@@ -401,6 +401,55 @@ export function createGameSfx() {
             }
         },
 
+        /** The reward tin: knock, open, tick and coins. A higher tier rings higher and longer. */
+        perkTin(kind,tier = 0) {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            const now = ctx.currentTime;
+            const note = (type,from,to,level,duration,delay = 0) => {
+                const osc = ctx.createOscillator(), gain = ctx.createGain(), start = now+delay;
+                osc.type = type; osc.frequency.setValueAtTime(from,start); osc.frequency.exponentialRampToValueAtTime(to,start+duration);
+                gain.gain.setValueAtTime(0,start); gain.gain.linearRampToValueAtTime(level,start+.005); gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+                osc.connect(gain).connect(masterGain); osc.start(start); osc.stop(start+duration);
+            };
+            const scale = [523,587,659,784,880,1047,1175,1319,1568,1760,2093];
+            if (kind === 'knock') { note('sine',190+tier*30,62,.2,.13); note('triangle',scale[tier*2]*1.5,scale[tier*2]*1.49,.07,.2); note('square',2300,900,.012,.04); }
+            else if (kind === 'tick') note('triangle',760+tier*70,520+tier*60,.028,.035);
+            else if (kind === 'open') { note('sine',150,38,.24,.42); note('triangle',300,1500,.05,.3); for (let i=0;i<4+tier*2;i++) note('triangle',scale[i],scale[i]*.998,.075,.34,.05+i*.052); }
+            else if (kind === 'coins') for (let i=0;i<6+tier*4;i++) { const f = scale[(i*3)%5+6]*(1+(i%2)*.5); note('sine',f,f*1.002,.03,.16,.1+i*.062+(i%3)*.011); }
+        },
+
+        // A soft card snap, with glass or bell partials for the two highest tiers.
+        perkReveal(rarity) {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            const now = ctx.currentTime;
+            function ring(from,to,level,duration,delay = 0) {
+                const osc = ctx.createOscillator(), gain = ctx.createGain(), start = now+delay;
+                osc.frequency.setValueAtTime(from,start);
+                osc.frequency.exponentialRampToValueAtTime(to,start+duration);
+                gain.gain.setValueAtTime(0,start);
+                gain.gain.linearRampToValueAtTime(level,start+.006);
+                gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+                osc.connect(gain).connect(masterGain);
+                osc.start(start);
+                osc.stop(start+duration);
+            }
+            ring(440,105,.07,.065);
+            if (rarity === 'evolution') {
+                ring(280,46,.19,.44);
+                ring(620,1270,.09,.28);
+                ring(1320,1310,.1,1.1,.12);
+                ring(2640,2650,.035,.83,.16);
+            } else if (rarity === 'epic') {
+                ring(985,980,.095,.48);
+                ring(2090,2080,.035,.32,.025);
+            } else if (rarity === 'legendary') {
+                ring(155,58,.15,.28);
+                ring(735,731,.12,.88);
+                ring(1480,1470,.06,.73,.035);
+                ring(2220,2240,.035,.64,.08);
+            }
+        },
+
         harvesterCue(name) {
             if (!ctx || !masterGain || !unlocked) return;
             if (name === 'obstacleHit' || name === 'finalHit' || name === 'groundHit') {
@@ -717,7 +766,10 @@ export function createGameSfx() {
             const clip = (key, level, rate = 1, from = 0, length = 99) => {
                 const buffer = buffers.get(key);
                 if (!buffer) return;
-                const src = ctx.createBufferSource(), gain = ctx.createGain(), long = Math.min(length, buffer.duration - from) / rate;
+                const long = Math.min(length, buffer.duration - from) / rate;
+                // A film that starts late may ask for a part that is already over.
+                if (long <= 0) return;
+                const src = ctx.createBufferSource(), gain = ctx.createGain();
                 src.buffer = buffer; src.playbackRate.value = rate;
                 gain.gain.setValueAtTime(0.0001, now);
                 gain.gain.linearRampToValueAtTime(level, now + 0.02);
@@ -773,6 +825,10 @@ export function createGameSfx() {
             if (machineLoop) machineLoop.gain.gain.setTargetAtTime(VOLUMES.machine * strength, ctx.currentTime, 0.15);
         },
         /** Ringside bell: one strike opens a round, three close it. */
+        ratshotWhistle() {
+            const source=playBuffer(buffers.get('whistle'),.55);
+            if (source) source.source.stop(ctx.currentTime+1.25);
+        },
         fightBell(strikes = 1) {
             if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
             for (let i = 0; i < strikes; i++) {

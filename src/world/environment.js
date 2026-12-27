@@ -95,7 +95,7 @@ export function loadBushes(scene, terrain = null, puddles = [], bushes = [], tok
                 model.position.set(0, 0, 0); model.quaternion.identity(); model.scale.setScalar(1);
                 model.traverse((child) => { if (child.isMesh) child.castShadow = true; });
                 onModel?.(model);
-                copies = instanceModel(model, matrices, { split: true });
+                copies = instanceModel(model, matrices);
                 group.add(copies);
             } finally {
                 token?.pieceDone?.();

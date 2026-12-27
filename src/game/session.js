@@ -10,16 +10,20 @@ import {
 } from '../ui/bootLoader.js';
 import * as THREE from 'three';
 import {createJournal} from '../ui/zenJournal.js';
+import {createFieldJournal} from '../ui/fieldJournal.js';
+import {createYardWatch} from './yardWatch.js';
 import {createZenWake} from './zenWake.js';
 import { createZenHome } from '../ui/zenHome.js';
 import { lootSack } from './zenHomeExtras.js';
 import { getCatLabel, Player } from './player.js';
 import { prepareOfflineModels } from '../core/modelLoader.js';
+import {animateAlchemy} from './alchemist.js';
 import { applyEquippedHat } from './catHats.js';
 import { spawnRats, spawnReplacementRat } from './ratSpawn.js';
 import { createDumbRatTricks } from './dumbRatTricks.js';
 import { loadWorld } from '../world/loadWorld.js';
 import { createFarm } from '../world/farm.js';
+import { yardLamps } from '../world/yardLamps.js';
 import { createGrass } from '../world/grass.js';
 import { createTerrain } from '../world/terrain.js';
 import { setTerrainSampler, setTerrainNormalSampler, applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
@@ -33,6 +37,7 @@ import { labPanel } from '../ui/labPanel.js';
 import { fightPanel } from '../ui/fightPanel.js';
 import { ratshotPanel } from '../ui/ratshotPanel.js';
 import { shotMarks } from './ratshotRules.js';
+import {ENCOUNTERS,recordBoss} from './ratshotBosses.js';
 import { PURSE, fightAwards } from './fightRules.js';
 import { noteFight } from './fightRecord.js';
 import { createBackyard } from './backyard.js';
@@ -129,6 +134,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
     let dropStarting = false;
     let wake=null, awake=false;
     let homeNews=()=>[], theft=null;
+    const fieldJournal=createFieldJournal(), yardWatch=createYardWatch();
     let dropTime = 0;
     let landingSmokeSpawned = false;
     let gardenTime = 0;
@@ -137,7 +143,15 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
 
     const rats = spawnRats(scene, terrain);
     const environment = loadWorld(scene, terrain);
+    const lamps = yardLamps(scene), eye = new THREE.Vector3();
     const farm = createFarm(scene, terrain);
+    let gardenProps = null;
+    // Just before every picture of the yard: the lamps that matter, and only the plants in view.
+    scene.onBeforeRender = (_, __, view) => {
+        lamps.update(eye.setFromMatrixPosition(view.matrixWorld));
+        for (const group of [environment.bushGroup, environment.flowerGroup]) for (const plants of group.children) plants.look?.(view);
+        gardenProps?.look(view);
+    };
     farm.layout(environment.puddles);
     const bushes = environment.bushes || [];
     const puddles = environment.puddles || [];
@@ -567,6 +581,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
     const settings = createSettings({
         canJournal:()=>phase==='playing' && huntSession.wallet.active && !player.underground,
         onJournal:()=>openJournal(false,true),
+        canEvolve:()=>!!backyard.ratshot,
+        onSynergies:()=>ratshotMenu.journal(backyard.ratshot.game),
         onChange(open) {
             player.setControlsBlocked(open || phase !== 'playing' || huntSession.isEnded());
             document.body.classList.toggle('settings-open', open);
@@ -600,7 +616,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='heist';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
-            await backyard.load('heist');
+            if(!await backyard.load('heist')){returnToMenu();return;}
             if(!playHeist(heistLevel)){returnToMenu();return;}
             showHeistPanel();
         },
@@ -608,34 +624,34 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='casino';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
-            await backyard.load('casino');
+            if(!await backyard.load('casino')){returnToMenu();return;}
             playCasino();
         },
         async onFight(){
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='fight';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
-            await backyard.load('fight');
+            if(!await backyard.load('fight')){returnToMenu();return;}
             if(!playFight())returnToMenu();
         },
         async onRatshot(){
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='ratshot';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
-            await backyard.load('ratshot');
+            if(!await backyard.load('ratshot')){returnToMenu();return;}
             playRatshot();
         },
         async onLab(){
             void gameMusic.unlock();void gameSfx.unlock();
             playMode='lab';
             if(!gardenPendingPlay && !await (nextGarden??prepareNextGarden())){menu.show();return;}
-            await backyard.load('lab');
+            if(!await backyard.load('lab')){returnToMenu();return;}
             if(!playPawl(pawlLevel,true)){returnToMenu();return;}
             openMinigamePanel(pawlMenu);
             pawlMenu.choose();
         },
         onTraining: options => handbook.open(options),
-        handbookOpen: () => handbook.visible,
+        handbookOpen: () => handbook.visible || fieldJournal.isOpen,
         player,
         onStart() {
             void gameMusic.unlock();
@@ -1017,6 +1033,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             rebindPouncerGuards(kind);
         }
     });
+    gardenProps = ufo.garden;
     hudStats.append(powerups.chipsEl);
 
     const catTips = createCatTips({
@@ -1181,15 +1198,15 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             } : playFight,
             leave:returnToMenu});
     }
-    const ratshotMenu=ratshotPanel();
+    const ratshotMenu=ratshotPanel({player,gameMusic});
     function playRatshot(){
         gameMusic.stopVictory();
         enterMinigame('ratshot');
         return backyard.startRatshot();
     }
-    function showRatshotOffer(game,ids,choose){
+    function showRatshotOffer(game,ids,done){
         openMinigamePanel(ratshotMenu);
-        ratshotMenu.offer(game,ids,id=>{resumeMinigame();choose(id);});
+        ratshotMenu.offer(game,ids,()=>{resumeMinigame();done();});
     }
     function showRatshotResult(result,game){
         openMinigamePanel(ratshotMenu);
@@ -1200,8 +1217,12 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         game.paid=(game.paid??0)+marks;
         if(won)gameMusic.playVictory();
         else gameMusic.playLose();
-        if(won && unlockHat('helmet',{silent:true}))titles.push(t('hat.helmet'));
-        if(won && game.elite && unlockCoat('camo',{silent:true}))titles.push(t('coat.camo'));
+        if(won){
+            const {hat}=ENCOUNTERS[game.encounter];
+            recordBoss(game.encounter,game.floor);
+            if(unlockHat(hat,{silent:true}))titles.push(t('hat.'+hat));
+        }
+        if(won && game.encounter==='tank' && game.elite && unlockCoat('camo',{silent:true}))titles.push(t('coat.camo'));
         if(marks){
             pounce.score=huntSession.addHeistMarks(marks);
             pounce.syncScoreLabel();
@@ -1269,7 +1290,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         onFightOffer:showFightOffer,onFightWin:()=>gameMusic.playVictory(),onFightEnd:showFightResult,onXenoEnd:showPawlResult,onShotOffer:showRatshotOffer,onShotEnd:showRatshotResult});
     const home=createZenHome({
         scene,player,environment,huntSession,useLabel:()=>treeClimb.promptKeyLabel(),
-        news:{...menu.news,rewards:()=>journal.rewards()},onTheft:startTheft,
+        news:{...menu.news,rewards:()=>journal.rewards()},onTheft:startTheft,openNotes:done=>fieldJournal.open(done),
         world(view,dt){
             updateGrass(view,puddles,null);
             fireflies.update(dt,{night:dayNight.nightAmount()});
@@ -1524,9 +1545,14 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
 
     function animate(time) {
         clock.update(time);
+        if (player.catModel?.userData.alchemy) animateAlchemy(player.catModel,time*.001);
         const wallDelta = clock.getDelta();
         const delta = Math.min(wallDelta, 0.05);
-        const pad = pollGamepad();
+        // The field journal lies on top of Casa Gato and keeps the controller to itself.
+        const reading=fieldJournal.isOpen, input=pollGamepad();
+        if(reading)fieldJournal.frame(input,delta);
+        const pad=reading?{...input,connected:false,just:{},held:{}}:input;
+        fieldJournal.tick(delta,phase!=='playing'||settings.isOpen);
         if(phase==='journal'){
             touchControls.sync();journal.frame(pad,delta);return;
         }
@@ -1575,7 +1601,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
                 }
             } else if (settings.isOpen) {
                 clearGamepadMove();
-                settings.applyGamepad(pad, delta);
+                if (ratshotMenu.reading) ratshotMenu.update(pad,delta);
+                else settings.applyGamepad(pad, delta);
             } else if (phase === 'playing') {
                 applyPlayGamepad(pad, delta);
             } else {
@@ -1675,6 +1702,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
                         !ufo.isActive() && !player.isStunned && !player.isRecovering && !treeClimb.isActive() &&
                         !player.leapActive && !player.isAbducted,look.yaw,delta,theft);
                     if(!paused)updateTheft(delta);
+                    if(!paused)yardWatch.update(delta,{camera,cat:player.container.position,rats,thief:theft?.rat,circle:ritual.current?.center,
+                        dog:dogIsPresent(dog)?dog:null,shadows:visitors.extras,scarecrow:farm.scarecrow,ufo:ufo.isActive()});
                     eatVfx.update(delta);
                     catVfx.update(delta);
                     puddleWaves.update(delta, player, rats);

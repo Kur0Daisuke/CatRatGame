@@ -1,3 +1,4 @@
+import { thinScene } from '../core/simplifyModel.js';
 import * as THREE from 'three';
 import { ModelLoader } from '../core/modelLoader.js';
 import { applyTerrainPose, clampPositionToArena, sampleTerrainHeight } from '../core/collision.js';
@@ -60,8 +61,8 @@ export function createDumbRatTricks({ scene, player, catVfx, trees = [], music =
     document.body.appendChild(wash);
 
     const loader = new ModelLoader();
-    loader.loadAsync('/models/pine_cone.glb').then((gltf) => {
-        pineTemplate = fitTemplate(gltf.scene, 0.26);
+    loader.loadAsync('/models/pine_cone.glb').then(async (gltf) => {
+        pineTemplate = fitTemplate(await thinScene(gltf, 'pine_cone.glb'), 0.26);
     }).catch((error) => console.error('Could not load pine cone:', error));
     loader.loadAsync('/models/flashbang.glb').then((gltf) => {
         flashTemplate = fitTemplate(gltf.scene, 0.16);

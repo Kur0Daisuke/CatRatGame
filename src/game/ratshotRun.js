@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bestiary,soldierPage} from './bestiary.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {matchesBind} from '../core/keybinds.js';
 import {aimAssistAmount} from '../core/aimAssist.js';
@@ -7,7 +8,7 @@ import {equippedHatId} from './wardrobe.js';
 import {createRatshotHud} from '../ui/ratshotHud.js';
 import {createRatshotFilm} from './ratshotFilm.js';
 import {createRatshotRoom} from './ratshotRoom.js';
-import {BOSS,Ratshot,cast,gap} from './ratshotRules.js';
+import {shotWarning,BOSS,Ratshot,cast,gap} from './ratshotRules.js';
 import '../styles/ratshot.css';
 
 const {lerp,clamp,damp} = T.MathUtils, SPEED = 3.7, DISTANCE = 2.85;
@@ -20,21 +21,28 @@ export function createRatshotRun({player,camera,look,onOffer,onEnd}) {
     let active = false, mode = '', paused = false, body = Math.PI, zoom = DISTANCE, rise = 0, fov = 60, mouse = false, padFire = false, shotTime = 9, seen = false, near = .1, speeds = null, onTarget = 0, tip = 0, posed = '';
 
     function start(withFilm = true) {
-        active = true; mouse = padFire = false; moonlight(false); game.reset(); room.scene.add(player.container); if (!speeds) { speeds = [player.walkSpeed,player.runSpeed]; fov = camera.fov; near = camera.near; }
+        active = true; mouse = padFire = false; game.reset(); room.scene.add(player.container); if (!speeds) { speeds = [player.walkSpeed,player.runSpeed]; fov = camera.fov; near = camera.near; }
         player.walkSpeed = player.runSpeed = SPEED; document.body.classList.add('in-ratshot'); camera.near = .06; player.container.visible = true; tip = 0;
         place(); hud.hide();
         const jump = import.meta.env.DEV ? new URLSearchParams(location.search).get('ratshot') : null;
-        if (jump) { game.choose(game.starter === 'launcher' ? 'shotgun' : 'launcher'); for (const id of new URLSearchParams(location.search).get('perks')?.split(',') ?? []) game.choose(id); const params = new URLSearchParams(location.search), wanted = params.get('room'); if (wanted) game.route.fill(wanted); game.enter(Math.min(BOSS,Number(jump))); place(); }
+        if (jump) { game.choose(game.starter === 'launcher' ? 'shotgun' : 'launcher'); for (const id of new URLSearchParams(location.search).get('perks')?.split(',') ?? []) game.choose(id); const params = new URLSearchParams(location.search), wanted = params.get('room'); if (wanted) game.route.fill(wanted); game.floor=Math.min(20,Math.max(1,parseInt(params.get('floor'),10)||1)); game.enter(Math.min(BOSS,Number(jump))); place(); }
         if (withFilm && !seen && !jump) { mode = 'film'; seen = true; game.rats = []; film.intro(() => { game.enter(0); begin(); }); } else begin();
     }
     /** One floor further down with everything the cat has picked up. */
     function deeper() { game.deeper(); mode = 'run'; place(); hud.hide(); offer(); }
     /** Put the cat at the entrance of the current room, looking in. */
     function place() { cat.set(game.start.x,0,game.start.z); look.yaw = 0; look.pitch = .5; body = game.yaw = player.headingYaw = Math.PI; zoom = DISTANCE; player.container.rotation.set(0,Math.PI,0,'YXZ'); player.container.visible = true; room.furnish(); }
-    function begin() { mode = 'run'; place(); hud.room(game); if (game.stage === BOSS) gameSfx.heistSound('door'); }
+    function begin() {
+        place();
+        if (game.stage === BOSS) gameSfx.heistSound('door');
+        const play=()=>{mode='run';hud.room(game);};
+        if (!game.boss) {play();return;}
+        mode='film';hud.hide();mouse=padFire=false;
+        film.challenge(()=>{place();play();});
+    }
     function stop() {
         if (!active) return;
-        active = false; mode = ''; moonlight(true); film.stop(); hud.hide(); mouse = padFire = false; [player.walkSpeed,player.runSpeed] = speeds; speeds = null; player.runLocked = false; player.applyInvulnLook?.(false,0);
+        active = false; mode = ''; film.stop(); hud.hide(); mouse = padFire = false; [player.walkSpeed,player.runSpeed] = speeds; speeds = null; player.runLocked = false; player.applyInvulnLook?.(false,0);
         camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); player.container.visible = true; player.container.rotation.set(0,player.headingYaw,0,'XYZ'); cat.y = 0; document.body.classList.remove('in-ratshot');
     }
 
@@ -53,10 +61,21 @@ export function createRatshotRun({player,camera,look,onOffer,onEnd}) {
     window.addEventListener('wheel',() => { if (playable() && game.cool <= 0) { game.swap(); } },{passive:true});
 
     // --- sound --------------------------------------------------------------------
-    function sound({type,gun,part}) {
+    function sound({type,gun,part,rat,phase}) {
+        if(type==='alert' && ['windup','slam','throw','lob','build'].includes(rat?.state)){gameSfx.heistCountdown(2);return;}
+        if(type==='vanish'){gameSfx.heistSound('teleport');return;}
+        if(type==='sigil'||type==='field'){gameSfx.heistSound('teleport');gameSfx.heistCountdown(1);return;}
+        if(type==='sealed'||type==='relay'||type==='unshielded'){gameSfx.heistSound('shatter');if(type==='unshielded')gameSfx.fightBell();return;}
+        if(type==='summoned'){gameSfx.playLaugh();return;}
+        if(type==='nodeHit'){gameSfx.playMouseHit();return;}
+        if(type==='beam'){if(phase==='sweep')gameSfx.heistSound('stun');else gameSfx.heistCountdown(phase==='lock'?3:1);return;}
+        if(type==='reflect'){gameSfx.playShield();gameSfx.xeno('toss');return;}
+        if(type==='whistle'){gameSfx.ratshotWhistle();return;}
+        if(type==='jab'||type==='aid'){gameSfx.playSkillHit(1);return;}
+        if(type==='impact'||type==='armor'){gameSfx.heistSound('groundHit');if(type==='armor')gameSfx.fightBell();return;}
         if (type === 'tired') { gameSfx.playStun(); return; } if (type === 'wake') { gameSfx.playRatSqueak(); gameSfx.heistCountdown(1); return; } if (type === 'creak') { gameSfx.woodCreak(); return; } if (type === 'crate' || type === 'smash' || type === 'roll') { gameSfx.heistSound('groundHit'); if (type !== 'roll') gameSfx.heistSound('shatter'); return; } if (type === 'rumble') { gameSfx.heistCountdown(3); return; } if (type === 'click') { gameSfx.heistCountdown(1); return; } if (type === 'snap') { gameSfx.heistSound('obstacleHit'); return; } if (type === 'slip') { gameSfx.playRatSqueak(); return; }
         if (type === 'fire') { if (gun === 'pistol' || gun === 'yarn') gameSfx.xeno('toss'); else if (gun === 'peas') { if (game.gun.mag%2 === 0) gameSfx.playBubblePop(); } else if (gun === 'ufo') gameSfx.heistSound('teleport'); else if (gun === 'shotgun') { gameSfx.heistSound('swipe'); gameSfx.playBubblePop(); } else if (gun === 'launcher') gameSfx.heistSound('groundHit'); else if (game.gun.mag%6 === 0) gameSfx.heistSound('swipe'); }
-        else if (type === 'zap') gameSfx.heistSound('stun'); else if (type === 'tangle' || type === 'bump') gameSfx.heistSound('obstacleHit'); else if (type === 'spare') gameSfx.playSkillHit(4); else if (type === 'rush') gameSfx.playSkillHit(2); else if (type === 'friend') gameSfx.playBubblePop();
+        else if (type === 'zap'||type==='discharge') gameSfx.heistSound('stun'); else if (type === 'tangle' || type === 'bump') gameSfx.heistSound('obstacleHit'); else if (type === 'spare') gameSfx.playSkillHit(4); else if (type === 'rush') gameSfx.playSkillHit(2);
         else if (type === 'ratFire') gameSfx.playBubblePop(); else if (type === 'hit') gameSfx.playMouseHit(); else if (type === 'down') { gameSfx.heistSound('stun'); gameSfx.playRatSqueak(); }
         else if (type === 'hurt') gameSfx.playStun(); else if (type === 'clang') gameSfx.playShield(); else if (type === 'dodge' || type === 'leap' || type === 'ratLeap') gameSfx.playJump(); else if (type === 'perfect') gameSfx.playSkillHit(3); else if (type === 'returned') gameSfx.playSkillHit(4);
         else if (type === 'shake') { gameSfx.heistSound('finalHit'); gameSfx.playRatSqueak(); } else if (type === 'smoke') gameSfx.heistSound('teleport'); else if (type === 'lock' || type === 'load') gameSfx.heistCountdown(1); else if (type === 'rev') gameSfx.heistCountdown(3);
@@ -83,7 +102,7 @@ export function createRatshotRun({player,camera,look,onOffer,onEnd}) {
         if (camera.fov !== 64) { camera.fov = 64; } camera.updateProjectionMatrix();
     }
     /** Rats that take aim behind the player's back, as angles on the screen. */
-    function warnings() { return game.rats.filter(r => ['aim','aimOpen'].includes(r.state)).map(r => wrap(look.yaw-Math.atan2(cat.x-r.x,cat.z-r.z))).filter(a => Math.abs(a) > .75); }
+    function warnings() { return game.rats.filter(r=>shotWarning(r)||r.state==='dash').concat(game.turrets.filter(t=>t.lock),game.nodes.filter(n=>n.live&&n.kind==='sigil')).map(r => wrap(look.yaw-Math.atan2(cat.x-r.x,cat.z-r.z))).filter(a => Math.abs(a) > .75); }
     function run(dt) {
         if (!room.library) { room.draw(dt,cat,body); follow(dt); return; }
         const slow = game.phase === 'lost' ? .5 : 1; dt *= slow; assist(dt); game.yaw = look.yaw+Math.PI; shotTime += dt;
@@ -92,18 +111,24 @@ export function createRatshotRun({player,camera,look,onOffer,onEnd}) {
         cat.y = 0;
         const target = game.target(cat,game.yaw,.03+.06*game.assist), dizzy = game.pounceTarget(cat); onTarget = target ? onTarget+dt : 0;
         const trigger = !frozen && (mouse || padFire || touch() && onTarget > .06 && game.phase === 'fight' && (!game.tank || target !== game.tank || game.exposed));
-        const shots = game.gun.mag; game.update(dt,cat,trigger); if (game.gun.mag < shots) shotTime = 0;
-        for (const e of game.drain()) { room.react(e); hud.event(e,game); sound(e); }
+        const shots = game.gun.mag; game.update(dt,cat,trigger); if (game.gun.mag < shots || (trigger && game.freeAmmo && game.hand)) shotTime = 0;
+        note(); for (const e of game.drain()) { room.react(e); hud.event(e,game); sound(e); }
         // The body looks where the paws go, unless she has just fired.
         const act = game.act, walkYaw = act?.type === 'dodge' ? Math.atan2(act.dx,act.dz) : act ? Math.atan2(act.prey.x-act.from.x,act.prey.z-act.from.z) : shotTime < .9 || !moving ? game.yaw : player.headingYaw;
         body += wrap(walkYaw-body)*(1-Math.exp(-14*dt)); player.headingYaw = body;
         const u = act ? Math.min(1,act.t/act.len) : 0; cat.y = act ? Math.sin(Math.PI*u)*(act.type === 'dodge' ? .3 : act.prey === game.tank ? 1.3 : .7) : 0;
         player.container.rotation.set(act?.type === 'dodge' ? .3*Math.cos(Math.PI*u) : act ? -.45*Math.cos(Math.PI*u) : 0,body,game.phase === 'lost' ? Math.min(1,game.phaseTime*3)*1.45 : 0,'YXZ');
-        player.container.visible = zoom > .7 && !(game.safe > .1 && game.hits && !act && game.phase === 'fight' && game.slow <= 0 && Math.floor(game.safe*13)%2);
+        player.container.visible = zoom > .7 && !(game.safe > .1 && !game.ghost && game.hits && !act && game.phase === 'fight' && game.slow <= 0 && Math.floor(game.safe*13)%2);
         room.draw(dt,cat,act?.type === 'dodge' ? body : game.yaw,game.phase !== 'lost' && zoom > 1.1 && player.container.visible); follow(dt);
         const sx = Math.sin(game.yaw), sz = Math.cos(game.yaw), hit = cast(cat,sx,sz,12,game.boxes), reach = target ? Math.min(gap(cat,target),hit?.t ?? 12) : Math.min(hit?.t ?? 12,game.weapon.reach); mark.set(cat.x+sx*reach,.42,cat.z+sz*reach); camera.updateMatrixWorld();
-        hud.update(dt,game,camera,mark,!!target,dizzy,warnings(),look.yaw);
+        hud.update(dt,game,camera,mark,target,dizzy,warnings(),look.yaw);
         advance(dt);
+    }
+    /** Everybody who has come through the door gets a page in the cat's journal. */
+    function note() {
+        for (const r of game.rats) if (r.state !== 'enter') { bestiary.see(soldierPage(r.kind)); if (r.mod) bestiary.see(r.mod); }
+        if (game.turrets.length) bestiary.see('turret');
+        if (game.tank) bestiary.see('tank-boss');
     }
     function advance(dt) {
         if (game.stage === 0 && game.phase === 'fight' && (tip += dt) > 3.3 && tip < 90) { tip = 99; hud.sign(t('ratshot.howKicker'),t('ratshot.how'),t(touch() ? 'ratshot.howTouch' : 'ratshot.howText',{fire:hud.key('fire'),dodge:hud.key('skill'),pounce:hud.key('pounce')}),5.5); }
@@ -112,13 +137,20 @@ export function createRatshotRun({player,camera,look,onOffer,onEnd}) {
         else if (game.phase === 'lost' && game.phaseTime > 1.4) { mode = 'over'; onEnd('lost',game); }
         else if (game.phase === 'won' && game.phaseTime > .9) { mode = 'film'; hud.hide(); film.ending(() => { mode = 'over'; onEnd('won',game); }); }
     }
-    function offer() { mode = 'offer'; mouse = padFire = false; onOffer(game,game.offers(),id => { game.choose(id); if (game.phase === 'open') { for (const e of game.drain()) sound(e); if (game.sinking) { game.sinking = false; game.enter(1); begin(); } else mode = 'run'; } else offer(); }); }
+    function offer() {
+        mode = 'offer'; mouse = padFire = false;
+        onOffer(game,game.offers(),() => {
+            if (game.phase !== 'open') { offer(); return; }
+            for (const e of game.drain()) sound(e);
+            if (game.sinking) { game.sinking = false; game.enter(1); begin(); }
+            else mode = 'run';
+        });
+    }
 
     /** The cardboard cats look like the player's own, in the coat and hat it wears now. */
     function pose(renderer) { const look = player.catModel && player.catModelId+' '+equippedHatId(); if (look && look !== posed) { posed = look; room.portrait(renderer,player); } }
     /** The cat carries a little night light. Down here it would come and go with the cat, and every change in the number of lights rebuilds every shader. */
-    function moonlight(on) { player.container.traverse(o => { if (o.isLight) o.visible = on; }); }
-    async function warm(renderer,...rest) { moonlight(false); room.furnish(); pose(renderer); await room.warm(renderer,...rest); moonlight(true); }
+    async function warm(renderer,...rest) { room.furnish(); pose(renderer); await room.warm(renderer,...rest); }
     function frame(dt,renderer) {
         paused = !dt;
         pose(renderer);

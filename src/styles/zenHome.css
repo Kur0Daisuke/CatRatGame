@@ -24,6 +24,7 @@ body .casa .casa-dock button:focus{outline-offset:-3px}
 .casa-sign{position:absolute;left:clamp(16px,2.6vw,40px);top:clamp(12px,2.6vh,28px);max-width:40vw;pointer-events:none;text-shadow:0 2px 0 #14090480,0 3px 14px #000a}
 .casa-sign small{display:block;color:#ffd384;font-size:14px;letter-spacing:.1em;text-transform:uppercase}
 .casa-sign h1{margin:2px 0 0;overflow:hidden;font:400 clamp(32px,5vw,70px)/1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em;text-overflow:ellipsis;white-space:nowrap}
+.casa-sign.gilded h1{color:transparent;background:linear-gradient(100deg,#d99a35,#fff0b4 45%,#dfa23c 70%,#ffe9a0);background-clip:text;-webkit-background-clip:text;text-shadow:none;filter:drop-shadow(0 2px 2px #140904cc)}
 .casa-marks{position:absolute;right:clamp(14px,2.4vw,36px);top:clamp(10px,2.4vh,26px);display:grid;grid-template-columns:40px auto;column-gap:10px;padding:9px 24px 10px 16px;background:repeating-linear-gradient(90deg,#ffdcb40a 0 1px,transparent 1px 8px),linear-gradient(180deg,var(--slab-hi),var(--slab-lo));clip-path:polygon(4% 4%,99% 0,96% 96%,0 100%)}
 .casa-marks svg{grid-row:span 2;width:40px;align-self:center}
 .casa-marks b{color:#ffd98c;font:400 27px/1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
@@ -84,7 +85,7 @@ body .casa .casa-dock button:focus{outline-offset:-3px}
 .casa .wardrobe button.costume:focus-visible{outline:0}
 .casa .wardrobe-rack{touch-action:pan-y}
 :is(html[lang=my],html[lang=ja]) .casa :is(.casa-sign small,.casa-board .wood-kicker,.casa-marks b){letter-spacing:0;text-transform:none}
-html[lang=my] :is(.casa,.jc-book,.jc-toast,.jc-banner,.zen-compass) :not(.jc-tag,.jc-collar li,.costume-art b,.wardrobe-film strong,kbd,svg,svg *){font-family:"Noto Sans Myanmar",Oswald,sans-serif!important;font-style:normal;letter-spacing:0;text-transform:none}
+html[lang=my] :is(.casa,.jc-book,.jc-toast,.jc-banner,.zen-compass) :not(.jc-tag,.jc-collar button,.costume-art b,.wardrobe-film strong,kbd,svg,svg *){font-family:"Noto Sans Myanmar",Oswald,sans-serif!important;font-style:normal;letter-spacing:0;text-transform:none}
 html[lang=my] :is(.casa,.jc-book) :is(p,q,h2,h3,button,small,dt,b,span){line-height:1.6}
 html[lang=ja] :is(.casa,.jc-book) :is(.casa-copy,.casa-note,.casa-slip,.casa-bubble,q){font-family:"Noto Sans JP",Oswald,sans-serif;font-style:normal}
 @media(max-width:900px),(max-height:520px){
@@ -95,6 +96,9 @@ html[lang=ja] :is(.casa,.jc-book) :is(.casa-copy,.casa-note,.casa-slip,.casa-bub
     .casa .casa-board,.casa .casa-trunk>.wardrobe{top:6px;right:max(8px,env(safe-area-inset-right));bottom:66px;width:54vw;padding:14px 18px 10px}
     .casa-board h2{font-size:24px;margin-bottom:4px}.casa-board .wood-kicker{display:none}
     .casa-flyers{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:9px}
+    .casa-page>.jc-rank{grid-template-columns:36px auto 1fr;gap:0 11px}.casa-page>.jc-rank>.jc-tag{width:36px;font-size:20px}.casa-page>.jc-rank strong{font-size:1.3em}.casa-page>.jc-rank>span:not(.jc-tag,.jc-meter){grid-column:3;font-size:12px;text-align:right}
+    .casa-page .jc-collar{margin:12px 0 7px;padding-top:15px;background-size:100% 10px}.casa-page .jc-collar li i{margin-top:4px}.casa-page .jc-collar svg{width:17px}
+    .casa-page .jc-next{height:98px;padding:4px 8px 4px 13px;margin-bottom:10px;font-size:13px}.casa-page .jc-next>div>b{font-size:1.45em}.casa-page .jc-peek{zoom:.83}
     .casa-note{margin-top:4px;font-size:13px}.casa-slip{font-size:14px;padding:8px 18px}.casa-bubble{font-size:13px;padding:7px 11px}
 }
 @media(max-height:520px){html[lang=ja] .casa-dock button{padding:3px 1px;font-size:11.5px}}

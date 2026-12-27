@@ -1,3 +1,6 @@
+import {insignia,devices} from './ratshotDevices.js';
+import {dress,titleBelt} from './ratshotGear.js';
+import {guarded} from './ratshotArenaRules.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {textured} from '../systems/surfaces.js';
@@ -9,15 +12,30 @@ import {GEAR,WEAPON_MODELS,ammoTin,capGeometry,corkGeometry,cover,cutout,heart,m
 import {NEIGHBOURS,flooring,gunRest,sideDoors,softSpot,wallCrack} from './ratshotSets.js';
 import {createHazards} from './ratshotHazards.js';
 import {SCENES,hangPosters} from './ratshotPosters.js';
-import {BOSS,HX,HZ,LAYOUTS,cast} from './ratshotRules.js';
+import {ringDecor,ringActions} from './ironRing.js';
+import {chamberDecor,labDecor,emitterCover,bossEffects} from './ratshotBossRooms.js';
+import {hatModels} from './hatModels.js';
+import {shotWarning,BOSS,HX,HZ,LAYOUTS,cast} from './ratshotRules.js';
 
 const TAU = Math.PI*2, GRIP = .175, {smoothstep,clamp} = T.MathUtils, HIGH = 2.75;
 /** Which arena rat plays which soldier, its size, gear and how many stand by. */
 const CAST = {
+    ninja:{name:'ninja',size:.36,gear:[],ready:1},
+    grenadier:{name:'rogue',size:.37,gear:[],ready:1},
+    engineer:{name:'rookie',size:.36,gear:['popgun'],ready:1},
+    juggernaut:{name:'tank',size:.49,gear:[],ready:1},
+    berserker:{name:'rookie',size:.36,gear:[],ready:1},
+    boxer:{name:'boxer',size:.41,gear:[],ready:1},
+    medic:{name:'rookie',size:.34,gear:[],ready:1},
+    scout:{name:'rookie',size:.32,gear:[],ready:1},
+    champion:{name:'champion',size:.78,gear:[],ready:1}, summoner:{name:'rogue',size:.6,gear:[],ready:1}, alien:{name:'rookie',size:.62,gear:[],ready:1},
     recruit:{name:'rookie',size:.32,gear:['thimble','popgun'],ready:6}, shield:{name:'tank',size:.35,gear:['thimble','lid','popgun'],ready:3}, pouncer:{name:'ninja',size:.33,gear:[],ready:4},
     sniper:{name:'rogue',size:.33,gear:['rifle'],ready:2}, officer:{name:'boxer',size:.39,gear:['peak','popgun'],ready:2}
 };
-const THEME = {range:[0xffb060,0xb9b2bd],mess:[0xffc070,0xc8bba4],corks:[0xffa048,0xbda98c],laundry:[0xa8d8ff,0xb4c4cc],maps:[0xffcf7a,0xb5b89c],bunks:[0x9fb4ff,0xa5a6c0],pantry:[0xffb84a,0xc2b592],lounge:[0xff7a5a,0xc49a94],garage:[0xffd9a0,0xb0b4ba]};
+const THEME = {ring:[0xffc480,0x999bc5],range:[0xffb060,0xb9b2bd],mess:[0xffc070,0xc8bba4],corks:[0xffa048,0xbda98c],laundry:[0xa8d8ff,0xb4c4cc],maps:[0xffcf7a,0xb5b89c],bunks:[0x9fb4ff,0xa5a6c0],pantry:[0xffb84a,0xc2b592],lounge:[0xff7a5a,0xc49a94],garage:[0xffd9a0,0xb0b4ba],chamber:[0xc58cff,0xa79cc8],lab:[0x8feaff,0xa9c4cc]};
+
+/** Both gloves up, bouncing on his hind paws. */
+const guardUp = (aim,time) => { const hop = Math.sin(time*11); aim('body',.32,.05*hop,0); aim('head',-.3,.06*hop); aim('FL',1.15+.12*hop,0,-.1); aim('FR',1.15-.12*hop,0,.1); aim('HL',-.2+.18*hop); aim('HR',-.2-.18*hop); };
 
 /** The Underground Armory: one burrow that is refurnished for every room, its rats, their shots and the Sardine Tank. */
 export function createRatshotRoom(game) {
@@ -96,8 +114,8 @@ export function createRatshotRoom(game) {
     const contact = new T.MeshBasicMaterial({map:picture(64,64,c => { c.filter = 'blur(6px)'; c.fillStyle = '#160b05'; c.fillRect(11,11,42,42); }),transparent:true,opacity:.75,depthWrite:false});
     const sets = {};
     for (const [name,list] of Object.entries(LAYOUTS)) {
-        const group = new T.Group(), pieces = list.map(([kind,,,w,d],i) => { const o = new T.Group(); o.add(cover(kind,w,d,i)); mesh(o,new T.PlaneGeometry(w*1.5+.1,d*1.5+.1),contact,0,.012,0,false).rotation.x = -Math.PI/2; group.add(o); return o; });
-        const extra = new T.Group(); group.add(extra); decorate(name,extra); hangPosters(name,extra,HX,HZ); const play = SCENES[name]?.(extra,HX,HZ); const ground = mesh(group,new T.PlaneGeometry(HX*2+.2,HZ*2+.2),flooring(name),0,.008,0,false); ground.rotation.x = -Math.PI/2; scene.add(group); sets[name] = {group,pieces,extra,play};
+        const group = new T.Group(), pieces = list.map(([kind,,,w,d],i) => { const o = new T.Group(); o.add(kind === 'emitter' ? emitterCover() : cover(kind,w,d,i)); mesh(o,new T.PlaneGeometry(w*1.5+.1,d*1.5+.1),contact,0,.012,0,false).rotation.x = -Math.PI/2; group.add(o); return o; });
+        const extra = new T.Group(); group.add(extra); const own = {ring:ringDecor,chamber:chamberDecor,lab:labDecor}[name], alive = own?.(extra); if (!own) { decorate(name,extra); hangPosters(name,extra,HX,HZ); } const play = alive ?? SCENES[name]?.(extra,HX,HZ); const ground = mesh(group,new T.PlaneGeometry(HX*2+.2,HZ*2+.2),flooring(name),0,.008,0,false); ground.rotation.x = -Math.PI/2; scene.add(group); sets[name] = {group,pieces,extra,play};
     }
     function hang(parent,map,w,h,x,y,z,yaw = 0) { const m = mesh(parent,new T.PlaneGeometry(w,h),plain(0xffffff,.9,{map}),x,y,z,false); m.rotation.y = yaw; return m; }
     function decorate(name,g) {
@@ -126,6 +144,13 @@ export function createRatshotRoom(game) {
 
     // --- soldiers ----------------------------------------------------------------------
     let filmCrew = false;
+    const drawDevices=devices(scene,game);
+    const ringside=ringActions(scene,game,sets.ring.pieces);
+    const bossplay=bossEffects(scene,game);
+    const trophy=new T.Group(),title=titleBelt();title.position.set(0,-1,.3);trophy.add(title);trophy.visible=false;scene.add(trophy);
+    const prizes={champion:title,summoner:hatModels.hood(),alien:hatModels.antenna()};for(const id of ['summoner','alien'])trophy.add(prizes[id]);
+    /** The prize that leaves the floor with the cat. */
+    const award=id=>{for(const [who,o] of Object.entries(prizes))o.visible=who===id;trophy.visible=true;};
     const actors = [], loaded = loadArenaRats().then(scene => { library = scene; for (const [kind,c] of Object.entries(CAST)) for (let i=0;i<c.ready;i++) hire(kind); driver = crewRat('champion',.36); crew = ['rookie','ninja','boxer','tank','announcer','champion'].map((name,i) => crewRat(name,.17+i*.043)); });
     let driver = null, crew = [];
     const alertMark = tag('!','#ff7651'), starGeo = new T.OctahedronGeometry(.055), starMat = new T.MeshBasicMaterial({color:0xffe14f}), footGeo = new T.RingGeometry(.3,.36,32).rotateX(-Math.PI/2), footMat = new T.MeshBasicMaterial({color:0xff5a3a,transparent:true,opacity:.6,depthWrite:false}), beamGeo = new T.BoxGeometry(1,1,1).translate(0,0,.5);
@@ -149,38 +174,64 @@ export function createRatshotRoom(game) {
         a.beam = mesh(scene,beamGeo,new T.MeshBasicMaterial({color:0xff3a2a,transparent:true,opacity:.5,depthWrite:false}),0,0,0,false); a.beam.visible = false;
         a.ring = mesh(scene,new T.RingGeometry(.62,.75,36).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xff5a34,transparent:true,opacity:.8,depthWrite:false}),0,0,0,false); a.ring.visible = false;
         a.foot = mesh(a.root,footGeo,footMat,0,.022,0,false);
+        // Remember how it stands before the first pose: elites get dressed later.
+        a.rest=new Map(Object.values(bones).map(b=>[b,b.quaternion.clone()]));
+        dress(a,name);
         actors.push(a); return a;
     }
-    let pal = null; const palMat = new T.MeshBasicMaterial({color:0x7dff72,transparent:true,opacity:.75,depthWrite:false});
     const actorOf = rat => actors.find(a => a.busy === rat) ?? (() => { const a = actors.find(o => o.kind === rat.kind && !o.busy) ?? hire(rat.kind); a.busy = rat; a.spin = 0; a.shotAt = -9; return a; })();
     function release(a) { a.busy = null; a.root.visible = a.alert.visible = a.stars.visible = a.beam.visible = a.ring.visible = false; }
     function soldiers(dt,cat) {
-        for (const a of actors) if (a.busy && a.busy !== game.friend && !game.rats.includes(a.busy)) release(a);
+        for (const a of actors) if (a.busy && !game.rats.includes(a.busy)) release(a);
         if (!library) return;
-        if (game.friend) {
-            // The deserter wears a green ring and keeps the popgun.
-            const f = game.friend, a = pal ??= hire('recruit'); a.busy = f; a.root.visible = !filmCrew; a.root.position.set(f.x,0,f.z); a.root.rotation.y = f.yaw+Math.PI; a.root.scale.setScalar(.94); a.rat.pose(f.moving ? 'walk' : 'idle',time+4,dt); a.body.position.z = .06*clamp(1-f.shotAt/.18,0,1); a.gear.popgun.rotation.x = .5*clamp(1-f.shotAt/.18,0,1); a.gear.popgun.visible = true; a.foot.visible = true; a.foot.material = palMat; a.gear.flag.visible = true; a.gear.flag.scale.setScalar(.7); a.gear.flag.getObjectByName('cloth').rotation.y = .4*Math.sin(time*5);
-        }
         for (const rat of game.rats) {
-            const a = actorOf(rat), {state} = rat, aiming = state === 'aim' || state === 'aimOpen';
-            a.root.visible = true; a.root.position.set(rat.x,rat.height,rat.z); a.root.rotation.y = rat.yaw+Math.PI;
-            const rise = state === 'enter' && game.stage !== 0 ? smoothstep(.6-rat.t,0,.45) : 1; a.root.scale.setScalar(Math.max(.05,rise));
+            const a = actorOf(rat), {state} = rat, aiming = shotWarning(rat);
+            a.root.visible = state!=='vanish'; a.root.position.set(rat.x,rat.height,rat.z); a.root.rotation.y = rat.yaw+Math.PI;
+            const rise = state === 'enter' && game.stage !== 0 ? smoothstep(.6-rat.t,0,.45) : 1; a.root.scale.setScalar(Math.max(.05,rise)*(rat.mini?.68:1));
+            insignia(a,rat,time,game);
             const mood = state === 'dizzy' || state === 'stunned' || rat.turned > 0 ? 'dizzy' : state === 'flag' ? 'speech' : state === 'leap' ? 'lunge' : aiming ? (rat.kind === 'pouncer' ? 'tense' : 'crouch') : rat.moving ? 'walk' : 'idle';
-            a.rat.pose(mood,time+rat.side*3+rat.x,dt,rat.side);
+            const pose=rat.swing>0?'jab':rat.kind==='boxer'&&guarded(rat)?guardUp:['signal','treat','build','cast','beam','field'].includes(state)?'speech':state==='lob'?'jab':state==='dash'?'charge':state==='windup'?'tense':state==='recover'?'crouch':mood;
+            a.rat.pose(pose,time+rat.side*3+rat.x,dt,rat.swing>0?(rat.combo%2?-1:1):rat.side);
+            if(a.belt || rat.kind==='boxer'){
+                a.body.position.y=state==='slam'?.48*Math.sin(Math.PI*Math.min(1,rat.t/1.05)):0;
+                a.body.rotation.z=state==='windup' && rat.feint && rat.t>.72?.2*Math.sin(rat.t*17):0;
+            }
+            if(a.belt){
+                a.belt.visible=a.crown.visible=!rat.stripped;
+                for(const plate of a.plates)plate.visible=rat.round<2;
+            }
             const recoil = clamp(1-(time-a.shotAt)/.18,0,1);
-            a.body.position.z = recoil*.06; a.body.rotation.x = rat.flash > 0 ? .28 : 0;
+            a.body.position.z = recoil*.06; a.body.rotation.x = rat.flash > 0 ? .28 : rat.swing>0 && rat.combo===0 ? .35 : 0;
             for (const id of ['popgun','rifle']) if (a.gear[id]) { a.gear[id].visible = rat.hp > 0; a.gear[id].rotation.x = recoil*.5; }
             if (a.gear.lid) { a.gear.lid.visible = rat.hp > 0; const open = state === 'aimOpen' || state === 'stunned' ? 1 : 0; a.spin = T.MathUtils.damp(a.spin,open,12,dt); a.gear.lid.position.x = -a.spin*.42; a.gear.lid.rotation.y = Math.PI-a.spin*.9; }
             a.gear.flag.visible = state === 'flag'; if (state === 'flag') { a.gear.flag.rotation.z = .35*Math.sin(time*13); a.gear.flag.getObjectByName('cloth').rotation.y = .5*Math.sin(time*17); }
-            a.alert.visible = aiming; a.alert.position.set(rat.x,1.02+.04*Math.sin(time*18),rat.z);
-            a.stars.visible = state === 'dizzy' || state === 'stunned'; a.stars.position.set(rat.x,.78,rat.z); a.stars.rotation.y = time*5;
+            a.alert.visible = aiming; a.alert.position.set(rat.x+(aiming && rat.t<.3 && !still.matches?.065*Math.sin(time*62):0), (a.belt?2.12:a.outfit?.souvenir?1.62:rat.kind==='juggernaut'?1.45:rat.mod?1.4:1.02)+.04*Math.sin(time*18),rat.z);
+            a.stars.visible = state === 'dizzy' || state === 'stunned'; a.stars.position.set(rat.x,a.outfit?.souvenir?1.35:.78,rat.z); a.stars.rotation.y = time*5;
             a.foot.visible = rat.hp > 0;
             // Dizzy rats that are about to come round blink.
             if (state === 'dizzy' && rat.t < 1) a.stars.visible = Math.sin(time*26) > 0;
             a.beam.visible = rat.kind === 'sniper' && state === 'aim';
             if (a.beam.visible) { const yaw = rat.lock ?? rat.yaw, dx = Math.sin(yaw), dz = Math.cos(yaw), hit = cast(rat,dx,dz,24,game.boxes), w = rat.lock ? .05 : .018; a.beam.position.set(rat.x+dx*.4,.36,rat.z+dz*.4); a.beam.rotation.y = yaw; a.beam.scale.set(w,w,Math.max(.1,(hit?.t ?? 24)-.4)); a.beam.material.opacity = rat.lock ? .95 : .4+.2*Math.sin(time*20); }
+            if(state==='windup'){
+                const dx=Math.sin(rat.lock),dz=Math.cos(rat.lock);
+                const wall=cast(rat,dx,dz,rat.range,game.boxes,a.belt?.63:.32);
+                a.beam.visible=true;a.beam.position.set(rat.x,.043,rat.z);a.beam.rotation.y=rat.lock;
+                a.beam.scale.set(a.belt?1.5:.92,.018,(a.belt&&rat.round>0)||rat.kind==='juggernaut'?rat.range:wall?.t??rat.range);
+                a.beam.material.opacity=rat.t<.28?.55:.26;
+            }
             const mark = rat.kind === 'pouncer' && state === 'leap' ? rat.goal : null; a.ring.visible = !!mark; if (mark) { a.ring.position.set(mark.x,.04,mark.z); a.ring.scale.setScalar(.7+.5*rat.t); }
             if (rat.kind === 'pouncer' && state === 'aim') { a.ring.visible = true; a.ring.position.set(cat.x,.04,cat.z); a.ring.scale.setScalar(1.2+rat.t); a.ring.material.opacity = .35; } else a.ring.material.opacity = .85;
+            if(['slam','punch','treat','signal'].includes(state)){
+                a.ring.visible=true;a.ring.position.set(rat.x,.05,rat.z);
+                a.ring.material.color.setHex(state==='treat'?0x68ffaa:state==='signal'?0xffce60:0xff5234);
+                a.ring.scale.setScalar(state==='slam'?2.4:state==='punch'?(a.belt?2.15:1.45):.85);
+            }
+            if(['vanish','build','lob'].includes(state)){
+                const p=state==='vanish'?rat:rat.site;
+                a.ring.visible=true;a.ring.position.set(p.x,.048,p.z);
+                a.ring.material.color.setHex(state==='vanish'?0xbba4fa:state==='build'?0xffb21a:0xff4222);
+                a.ring.scale.setScalar(state==='lob'?2.05/.75:state==='build'?.58:.6+rat.t*.65);
+            }
         }
     }
 
@@ -198,10 +249,11 @@ export function createRatshotRoom(game) {
         yarn:[join(...wool.children.map((m,i) => [m.geometry.clone().applyMatrix4(m.matrixWorld),i%2 ? 0xe85a88 : 0xc93a68]),[new T.TorusGeometry(.2,.014,6,16,2).rotateY(Math.PI/2).translate(0,-.05,-.2),0xe85a88]),painted(.95,{emissive:0x3a0c1c})],
         ufo:[join([ring(.13,.02),0x63ffe0],[ring(.085,.014).translate(0,0,-.09),0xb58cff],[ring(.05,.01).translate(0,0,-.16),0x63ffe0],[new T.SphereGeometry(.04,10,8),0xf0fffb]),lit()],
         pea:[join([new T.SphereGeometry(.1,14,10),0xff7a2a],[new T.SphereGeometry(.05,10,8).translate(.02,.055,.02),0xffe9b0],[ring(.1,.012,Math.PI/2),0xc2401a]),lit()],
+        hex:[join([new T.OctahedronGeometry(.13),0xd06bff],[new T.OctahedronGeometry(.07).rotateY(.7).translate(0,.04,0),0xffffff],[ring(.15,.014,Math.PI/2),0xff9af0]),lit()],
         nail:[join([new T.CylinderGeometry(.026,.026,.5,10).rotateX(Math.PI/2),0xffd8cc],[new T.ConeGeometry(.026,.12,10).rotateX(Math.PI/2).translate(0,0,.31),0xff6a4a],[new T.CylinderGeometry(.075,.075,.025,14).rotateX(Math.PI/2).translate(0,0,-.25),0xffb09a]),lit()]
     };
     // Tapered light behind every shot: how long, how wide and what colour.
-    const TRAIL = {pistol:[.75,.05,0xff9a5a],shotgun:[.5,.045,0xffd9a0],launcher:[.8,.12,0xff7a4a],water:[.3,.05,0x5ec8ff],peas:[.6,.045,0xa8ff5a],yarn:[.6,.12,0xff8ab4],ufo:[1.5,.1,0x63ffe0],pea:[.5,.085,0xff6a2a],nail:[2,.05,0xff4a3a],can:[.9,.3,0xff9a3a]};
+    const TRAIL = {pistol:[.75,.05,0xff9a5a],shotgun:[.5,.045,0xffd9a0],launcher:[.8,.12,0xff7a4a],water:[.3,.05,0x5ec8ff],peas:[.6,.045,0xa8ff5a],yarn:[.6,.12,0xff8ab4],ufo:[1.5,.1,0x63ffe0],pea:[.5,.085,0xff6a2a],hex:[.6,.1,0xd06bff],nail:[2,.05,0xff4a3a],can:[.9,.3,0xff9a3a]};
     const streaks = new T.InstancedMesh((() => { const g = new T.BufferGeometry(), v = [], c = []; for (const flat of [0,1]) for (const k of [1,.42]) { const e = q => flat ? [0,q*k,0] : [q*k,0,0]; v.push(...e(1),...e(-1),0,0,-1); const b = k === 1 ? .5 : 1; c.push(b,b,b,b,b,b,0,0,0); } g.setAttribute('position',new T.Float32BufferAttribute(v,3)); g.setAttribute('color',new T.Float32BufferAttribute(c,3)); return g; })(),new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.75,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide}),220); streaks.frustumCulled = false; streaks.count = 0; scene.add(streaks); for (let i=0;i<220;i++) streaks.setColorAt(i,new T.Color());
     // Flashes and puffs always face the camera.
     const starMap = picture(128,128,(c,w) => { c.fillStyle = '#000'; c.fillRect(0,0,w,w); const g = c.createRadialGradient(64,64,2,64,64,62); g.addColorStop(0,'#fff'); g.addColorStop(.3,'#bbb'); g.addColorStop(1,'#000'); c.fillStyle = g; c.beginPath(); for (let i=0;i<16;i++) { const a = i*TAU/16, l = i%2 ? 20 : i%4 ? 46 : 63; c.lineTo(64+Math.cos(a)*l,64+Math.sin(a)*l); } c.fill(); });
@@ -227,7 +279,7 @@ export function createRatshotRoom(game) {
             if (s.kind === 'can') { const g = cans[can++]; if (g) { g.visible = true; g.position.set(s.x,.45,s.z); g.rotation.set(time*7,Math.atan2(s.dx,s.dz),0,'YXZ'); } }
             else {
                 const m = batches[s.kind], n = count[s.kind] ?? 0; if (n >= 96) continue; count[s.kind] = n+1;
-                dummy.position.set(s.x,s.mine ? .38 : .4,s.z); dummy.rotation.set(0,Math.atan2(s.dx,s.dz),0); if (s.kind === 'launcher') { dummy.rotateX(.25); dummy.rotateY(time*20); } else if (s.kind === 'yarn') { dummy.position.y += .5*Math.sin(Math.PI*clamp(s.left/6.5,0,1)); dummy.rotateX(time*9); } else if (s.kind === 'pistol') dummy.rotateZ(time*16+s.x); else if (s.kind === 'shotgun') dummy.rotateX(time*14+s.dx*9); else if (s.kind === 'ufo') dummy.rotateZ(time*9); const pulse = s.kind === 'pea' ? 1+.12*Math.sin(time*24) : 1; dummy.scale.setScalar((s.mine && s.kind === 'pea' ? 1.4 : 1)*(s.lucky ? 1.7 : 1)*pulse); dummy.updateMatrix(); m.setMatrixAt(n,dummy.matrix);
+                dummy.position.set(s.x,s.mine ? .38 : .4,s.z); dummy.rotation.set(0,Math.atan2(s.dx,s.dz),0); if (s.kind === 'launcher') { dummy.rotateX(.25); dummy.rotateY(time*20); } else if (s.kind === 'yarn') { dummy.position.y += .5*Math.sin(Math.PI*clamp(s.left/6.5,0,1)); dummy.rotateX(time*9); } else if (s.kind === 'pistol') dummy.rotateZ(time*16+s.x); else if (s.kind === 'shotgun') dummy.rotateX(time*14+s.dx*9); else if (s.kind === 'ufo') dummy.rotateZ(time*9); const pulse = ['pea','hex'].includes(s.kind) ? 1+.12*Math.sin(time*24) : 1; dummy.scale.setScalar((s.mine && ['pea','hex'].includes(s.kind) ? 1.4 : 1)*(s.lucky ? 1.7 : 1)*pulse); dummy.updateMatrix(); m.setMatrixAt(n,dummy.matrix);
             }
             if (tail < 220) { const [long,wide,color] = TRAIL[s.kind]; dummy.position.set(s.x,s.kind === 'yarn' ? .42+.5*Math.sin(Math.PI*clamp(s.left/6.5,0,1)) : .42,s.z); dummy.rotation.set(0,Math.atan2(s.dx,s.dz),0); dummy.scale.set(wide*(s.lucky ? 1.8 : 1),wide,long); dummy.updateMatrix(); streaks.setMatrixAt(tail,dummy.matrix); streaks.setColorAt(tail++,hue.setHex(s.lucky ? 0xffe14f : color)); }
             if (!s.mine && halo < 96) { dummy.position.set(s.x,.035,s.z); dummy.rotation.set(0,0,0); dummy.scale.setScalar(s.kind === 'can' ? 2.6 : 1); dummy.updateMatrix(); halos.setMatrixAt(halo++,dummy.matrix); }
@@ -300,11 +352,30 @@ export function createRatshotRoom(game) {
         else if (type === 'snap') { spray(e,9,0xc79260,2.8,.2); pop(e.x,.25,e.z,0xfff0c8,.9,.1); }
         else if (type === 'slip') spray(e,12,0x9fdcf5,2.4,.1);
         else if (type === 'fire') { kick = 1; muzzle = e.gun === 'water' ? 0 : 1; flareDue = true; }
+        else if(type==='impact'||type==='armor'){
+            shake=1; spray(e,24,0xd39250,4,.65);smoke(e.x,.35,e.z,0xbaa48a,1.5,.7);
+        }
+        else if(type==='aid'){zap(e,e.to);pop(e.to.x,.7,e.to.z,0x57ffa5,1);}
+        else if (type === 'petals') pop(e.x,.5,e.z,0xf681ac,1.6,.22);
+        else if(type==='mist') smoke(e.x,.25,e.z,0x615969,.54,.46);
+        else if(type==='staticFlash') spray(e,7,0x77eaff,1.8,.5);
+        else if(type==='discharge') {
+            for(let i=0;i<6;i++) zap(e,{x:e.x+Math.sin(i*TAU/6)*e.radius,z:e.z+Math.cos(i*TAU/6)*e.radius});
+            pop(e.x,.4,e.z,0x8ffff0,1.4);
+        }
         else if (type === 'zap') { zap(e,e.to); pop(e.to.x,.5,e.to.z,0x8ffff0,.8); }
         else if (type === 'tangle') { blast = 0; blastSize = e.radius; blastRing.position.set(e.x,.05,e.z); spray(e,22,0xe85a88,3); pop(e.x,.4,e.z,0xffb3cf,1.3,.2); }
         else if (type === 'spare') { blast = 0; blastSize = 4; blastRing.position.set(e.x,.05,e.z); pop(e.x,.5,e.z,0xffe9a0,3,.4); shake = 1; }
         else if (type === 'bump') { spray(e,8,0xfff0c4,3,.5); pop(e.x,.4,e.z,0xffe9a0,.8); }
-        else if (type === 'friend') pop(e.x,.42,e.z,0xc8ff9a,.35,.07);
+        else if (type === 'sigil') { pop(e.x,.7,e.z,0x7dffa0,2.4,.3); spray(e,10,0x9dffb6,1.6,.2); }
+        else if (type === 'sealed') { spray(e,26,0xc8ffd6,3.6,.7); pop(e.x,.7,e.z,0xeafff0,2.6,.24); shake = Math.max(shake,.45); }
+        else if (type === 'summoned') { for (let i=0;i<5;i++) smoke(e.x+(Math.random()-.5)*.9,.4,e.z+(Math.random()-.5)*.9,0x6fae84,1,.9); pop(e.x,.6,e.z,0x7dffa0,3,.3); }
+        else if (type === 'nodeHit') { spray(e,4,0xeafff0,2,.7); pop(e.x,.65,e.z,0xffffff,.55,.1); }
+        else if (type === 'relay') { spray(e,30,0x6ff0ff,4,.9); for (let i=0;i<4;i++) smoke(e.x+(Math.random()-.5)*.6,.9,e.z+(Math.random()-.5)*.6,0x555b60,1,1.1); pop(e.x,1,e.z,0xffffff,2.6,.22); shake = 1; }
+        else if (type === 'unshielded') { spray(e,34,0x9ff6ff,4.4,.9); pop(e.x,.8,e.z,0x9ff6ff,4,.32); blast = 0; blastSize = 3; blastRing.position.set(e.x,.05,e.z); shake = 1; }
+        else if (type === 'beam' && e.phase === 'sweep') { pop(e.x,1.1,e.z,0x9ff6ff,3,.25); shake = Math.max(shake,.4); }
+        else if (type === 'field') pop(e.x,.55,e.z,0xb58cff,2.4,.4);
+        else if (type === 'swallow') pop(e.x,.55,e.z,0xd8b8ff,.7,.12);
         else if (type === 'ratFire') { const a = actors.find(o => o.busy === e.rat); if (a) a.shotAt = time; }
         else if (type === 'hit') { spray(e,4,0xf6e3b4); pop(e.x,.45,e.z,0xfff0c8,.5,.1); }
         else if (type === 'down') { spray(e,12,0xffe14f,2.6,.6); pop(e.x,.5,e.z,0xffd24a,1.2,.18); }
@@ -312,6 +383,7 @@ export function createRatshotRoom(game) {
         else if (type === 'smoke' || type === 'drop') fx.spawnYardSmoke({x:e.x,y:0,z:e.z});
         else if (type === 'spark') { const [,,color] = TRAIL[e.kind]; spray(e,3,e.kind === 'shotgun' ? 0xc99a63 : color,1.4); if (e.kind !== 'water') pop(e.x,.42,e.z,color,.32,.09); }
         else if (type === 'wake') { spray(e,8,0xffe14f,1.8,.7); pop(e.x,.7,e.z,0xff8a4a,.9,.16); }
+        else if (type === 'reflect') { spray(e,9,0xffc45e,3.4,.45); pop(e.x,.45,e.z,0xfff3c4,.85,.14); }
         else if (type === 'clang' || type === 'bounce') { spray(e,3,0xfff3c4,2,.45); pop(e.x,.45,e.z,0xfff3c4,.4,.08); }
         else if (type === 'blast') { blast = 0; blastSize = e.radius; blastRing.position.set(e.x,.05,e.z); spray(e,18,0xffa040,3.4); pop(e.x,.5,e.z,0xffb347,e.radius*1.7,.2); for (let i=0;i<4;i++) smoke(e.x+(Math.random()-.5)*e.radius,.4,e.z+(Math.random()-.5)*e.radius,0x8a6a50,1,.8); shake = Math.max(shake,.6); }
         else if (type === 'crash') { spray(e,26,0xd9c8a8,4,.7); fx.spawnYardSmoke({x:e.x,y:0,z:e.z}); shake = 1; }
@@ -366,11 +438,51 @@ export function createRatshotRoom(game) {
         const [id,right] = NEIGHBOURS[room] ?? []; neon = id ? 6 : 0;
         if (id) { const x = right ? 5 : -5, {group} = sides[id]; group.visible = true; group.position.set(x,0,-HZ+.05); for (const l of accents) { l.color.setHex(HUE[id]); l.position.set(x,1.3,-HZ+1.1); } }
         for (const w of loose) w.o.removeFromParent(); loose.length = 0;
-        doors.forEach((d,i) => { const at = game.doors[i]; d.group.visible = !!at; d.bars.position.y = 0; if (!at) return; d.group.position.x = at.x; const next = game.stage+1; paintSign(d.sign,at.elite ? 'ratshot.door.elite' : next === BOSS ? 'ratshot.room.garage' : 'ratshot.room.'+game.route[next-1],...(at.elite ? ['#a5281f','#ffe9b8'] : [])); });
+        doors.forEach((d,i) => { const at = game.doors[i]; d.group.visible = !!at; d.bars.position.y = 0; if (!at) return; d.group.position.x = at.x; const next = game.stage+1; paintSign(d.sign,at.elite ? 'ratshot.door.elite' : next === BOSS ? 'ratshot.room.'+game.bossRoom : 'ratshot.room.'+game.route[next-1],...(at.elite ? ['#a5281f','#ffe9b8'] : [])); });
         bits.length = 0; tank.body.position.y = 0; filmCrew = false; for (const c of crew) c.root.visible = false;
     }
     const hazards = createHazards(scene,game); let resting = false, gloom = 0, sky = null;
+    // Reuse the same floor markers for the maximum number of concurrent effects.
+    function marker(geometry,color,opacity) {
+        const mesh = new T.Mesh(geometry,new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,side:T.DoubleSide}));
+        mesh.rotation.x=-Math.PI/2; mesh.visible=false; scene.add(mesh);
+        return mesh;
+    }
+    const vortexes = Array.from({length:4},()=>({
+        core:marker(new T.CircleGeometry(.6,32),0x10071c,.95),
+        rim:marker(new T.RingGeometry(.58,.7,32),0xbf7bff,.9),
+        spiral:marker(new T.RingGeometry(1.2,1.27,32,1,0,4.7),0xe1c7ff,.85)
+    }));
+    const tracks = Array.from({length:3},()=>marker(new T.PlaneGeometry(1,1),0xffb647,.6));
+    const aura = marker(new T.RingGeometry(.53,.6,32),0xffcd55,.85);
+    function evolvedEffects(cat) {
+        vortexes.forEach(({core,rim,spiral},i)=>{
+            const w=game.wells[i];
+            core.visible=rim.visible=spiral.visible=!!w;
+            if (!w) return;
+            for (const m of [core,rim,spiral]) m.position.set(w.x,.04,w.z);
+            spiral.rotation.z=time*7;
+            spiral.scale.setScalar(.7+w.life);
+        });
+        tracks.forEach((mesh,i)=>{
+            const p=game.trails[i]; mesh.visible=!!p;
+            if (!p) return;
+            mesh.position.set(p.x+p.dx*p.length/2,.045,p.z+p.dz*p.length/2);
+            mesh.rotation.z=-Math.atan2(p.dx,p.dz);
+            mesh.scale.set(.72,p.length,1); mesh.material.opacity=p.life*.5;
+        });
+        aura.visible=!!(game.royal||game.ghost||game.freeze);
+        if (aura.visible) {
+            aura.position.set(cat.x,.055,cat.z);
+            aura.material.color.setHex(game.ghost ? 0xbca5ff : game.royal ? 0xffc343 : 0x97edff);
+            aura.scale.setScalar(1+.12*Math.sin(time*8));
+        }
+    }
     function draw(dt,cat,yaw,armed = true) {
+        evolvedEffects(cat);ringside();drawDevices();bossplay(still.matches ? 0 : time);
+        if(!game.champion) sets[game.room].pieces.forEach((piece,i)=>{
+            if(piece.visible && !game.boxes.some(b=>b.i===i)) piece.visible=false;
+        });
         time += dt; shake = Math.max(0,shake-dt*3);
         near.position.set(cat.x,1.5,cat.z); soldiers(dt,cat); missiles(dt); arm(dt,cat,yaw,armed); armour(dt); fx.update(dt);
         for (const {group,tick} of Object.values(sides)) if (group.visible) tick(still.matches ? 0 : time);
@@ -381,7 +493,7 @@ export function createRatshotRoom(game) {
         lamps.forEach((l,i) => { l.intensity = 17*lit*(still.matches ? 1 : 1+.05*Math.sin(time*8.7+i*17)); });
         doors.forEach(d => { if (!d.group.visible) return; const open = game.phase === 'open'; d.bars.position.y = T.MathUtils.damp(d.bars.position.y,open ? 1.5 : 0,4,dt); d.bars.visible = d.bars.position.y < 1.4; d.glow.material.opacity = T.MathUtils.damp(d.glow.material.opacity,open ? .22+.08*Math.sin(time*4) : 0,6,dt); });
     }
-    return {scene,ready:loaded,warm,arm:true,cap,furnish,draw,react,portrait,fx,spray,tank,actors,
+    return {scene,trophy,award,ready:loaded,warm,arm:true,cap,furnish,draw,react,portrait,fx,spray,tank,actors,
         get library() { return library; }, get time() { return time; }, get shake() { return still.matches ? 0 : shake; }, get crew() { return crew; }, get driver() { return driver; },
         set filming(on) { filmCrew = on; }, set flash(v) { muzzle = v; }, holster,pop,smoke,set grab(u) { grab = u; },set resting(on) { resting = on; },
         cutouts:() => sets.range.extra.children.filter(o => o.name === 'cutout'), actorOf, release};

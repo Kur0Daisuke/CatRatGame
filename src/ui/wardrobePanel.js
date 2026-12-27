@@ -51,7 +51,7 @@ export function bindWardrobe(root,{player,wear}) {
         const kind = kindOf(el), id = idOf(el), film = COSTUME_FILMS[id], open = RACKS[kind].open(id), on = open && worn(kind) === id;
         credit.style.cssText = paint(film);
         credit.querySelector('strong').textContent = film.title;
-        credit.querySelector('.wardrobe-film span').textContent = film.year;
+        credit.querySelector('.wardrobe-film span').textContent = id==='alchemist' ? t('evo.mythic') : film.year;
         credit.querySelector('.wardrobe-line').textContent = t('film.'+id);
         const state = credit.querySelector('.wardrobe-state');
         state.className = 'wardrobe-state'+(on ? ' is-on' : open ? '' : ' is-locked');

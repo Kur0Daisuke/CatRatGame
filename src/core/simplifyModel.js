@@ -1,4 +1,10 @@
 import { BufferAttribute } from 'three';
+import { THIN } from './thinModels.js';
+
+/** The scene of a loaded file from the list in `thinModels.js`. The build has already thinned out its own copy. */
+export async function thinScene(gltf, name) {
+    return gltf.asset?.extras?.thin ? gltf.scene : simplifyModel(gltf.scene, THIN[name]);
+}
 
 /**
  * Thin out dense meshes once after loading. Seams and silhouettes are kept as long as the

@@ -1,6 +1,7 @@
 import { CRASH_SECONDS, Harvester, visitSchedule } from './harvester.js';
 import { createHarvesterView, beamColor } from './harvesterView.js';
 import * as THREE from 'three';
+import { yardLamps } from '../world/yardLamps.js';
 import { ModelLoader } from '../core/modelLoader.js';
 import { sampleTerrainHeight } from '../core/collision.js';
 import { YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
@@ -149,11 +150,8 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
     const spin = new THREE.Group();
     holder.add(spin);
 
-    const glow = new THREE.PointLight(0xdfffe8, 0, 16, 2);
+    const glow = yardLamps(scene).add(0xdfffe8, 16, 2);
     glow.position.y = -1.4;
-    // Changing the number of visible lights recompiles materials across the
-    // yard. Keep this light in the scene at zero intensity between visits.
-    scene.add(glow);
 
     const beamGeo = new THREE.CylinderGeometry(BEAM_TIP * 2.4, BEAM_RADIUS * 1.75, 1, 48, 1, true);
     beamGeo.translate(0, -0.5, 0);

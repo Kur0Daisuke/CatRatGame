@@ -16,6 +16,7 @@ import { createMenuHighlights } from './menuHighlights.js';
 import { achievementSummary, unlockedAchievementIds, onAchievementsChange } from '../systems/achievements.js';
 import { RATS_TO_WIN } from '../systems/huntSession.js';
 import { isZenUnlocked } from '../game/zenRules.js';
+import { bestiary } from '../game/bestiary.js';
 import { minigameSheetHtml, refreshMinigames } from './minigameMenu.js';
 import { bindPlaytestForm, playtestSheetHtml } from './playtestForm.js';
 import {
@@ -162,7 +163,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
             const home = item.dataset.menu === 'home';
             const ids = home ? [...groups.achievements, ...groups.customize] : groups[item.dataset.menu];
             if (!ids) continue;
-            const fresh = highlights.pending(ids).length > 0 || (home && homeNews().length > 0);
+            const fresh = highlights.pending(ids).length > 0 || (home && (homeNews().length > 0 || bestiary.unread.length > 0));
             item.classList.toggle('has-new', fresh);
             if (fresh) item.setAttribute('aria-description', 'New unlock');
             else item.removeAttribute('aria-description');
@@ -192,6 +193,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
     }
     refreshAchievements();
     onAchievementsChange(refreshAchievements);
+    bestiary.onChange(refreshHighlights);
 
     const refreshHighScores = () => loadLeaderboard();
     void refreshHighScores();

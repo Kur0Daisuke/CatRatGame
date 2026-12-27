@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bestiary} from './bestiary.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {matchesBind} from '../core/keybinds.js';
 import {createXenoHud} from '../ui/xenoHud.js';
@@ -175,6 +176,8 @@ export function createXenoRun({player,camera,look,onEnd}) {
             moving = player.isMoving;
         }
         const result = game.update(dt,cat,{sneaking:player.isSneaking,running:player.isRunning,moving});
+        bestiary.see('pawl');
+        if (game.xeno.state !== 'vent' && game.xeno.near < 7) bestiary.see('xenorat');
         if (!game.hidden) cat.y = 0;
         if (pressed > 0) pressed -= dt;
         react(); ears(dt); pulse(dt); talk(dt);

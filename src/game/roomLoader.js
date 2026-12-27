@@ -6,7 +6,7 @@ const patience = (promise, ms) => Promise.race([Promise.resolve(promise).catch((
 /**
  * Gets a minigame's room ready behind a curtain: builds it, waits for its models, compiles its shaders and
  * uploads its textures. Without this, all of that happens inside the first frame and the game freezes.
- * `rooms` maps a name to a function that returns the room's scene, a promise for its models and, if it has one,
+ * `rooms` maps a name to a function that fetches the minigame's code and returns the room's scene, a promise for its models and, if it has one,
  * a function that draws what is hidden at first.
  */
 export function createRoomLoader({renderer,camera,player,rooms}) {
@@ -17,7 +17,7 @@ export function createRoomLoader({renderer,camera,player,rooms}) {
     let busy = 0;
 
     async function prepare(name) {
-        const {scene,ready,warm} = rooms[name]();
+        const {scene,ready,warm} = await rooms[name]();
         await frame();
         await patience(ready,15000);
         const textures = new Set();
@@ -40,15 +40,17 @@ export function createRoomLoader({renderer,camera,player,rooms}) {
     return {
         /** The yard stands still while the curtain is down. */
         get busy() { return busy > 0; },
-        /** Call before starting `name`, then start it at once: the curtain stays for its first frames. */
+        /** Call before starting `name`, then start it at once: the curtain stays for its first frames. False if its code could not be fetched. */
         async load(name, title) {
-            if (done.has(name)) return;
+            if (done.has(name)) return true;
+            let ok = true;
             busy++;
             curtain.firstChild.textContent = t(title); curtain.hidden = false; curtain.classList.remove('is-up');
             await frame(); await frame();
-            try { await prepare(name); } catch (error) { console.error('Could not prepare '+name,error); }
+            try { await prepare(name); } catch (error) { ok = !error.missing; console.error('Could not prepare '+name,error); }
             busy--;
             void (async () => { for (let i=0;i<4;i++) await frame(); if (busy) return; curtain.classList.add('is-up'); setTimeout(() => { if (!busy) curtain.hidden = true; },380); })();
+            return ok;
         }
     };
 }

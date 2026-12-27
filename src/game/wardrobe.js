@@ -1,4 +1,4 @@
-import { onAchievementsChange, unlockedAchievementCount } from '../systems/achievements.js';
+import { noteSynergies, onAchievementsChange, unlockedAchievementCount } from '../systems/achievements.js';
 import { isZenUnlocked } from './zenRules.js';
 import { t } from '../i18n/index.js';
 
@@ -37,7 +37,11 @@ export const HATS = [
     { id: 'thief', label: 'Thief hat', how: 'Escape with the golden cheese.' },
     { id: 'headband', label: 'Boxer headband', how: 'Win the Fight Club tournament.' },
     { id: 'belt', label: 'Champion belt', how: 'Defeat the Fight Club Champion.' },
+    { id: 'alchemist', label: 'The Alchemist', how: 'Discover all 13 Rat Shot synergies.', rarity:'mythic' },
+    { id: 'gloves', label: 'Golden boxing gloves', how: 'Defeat the Iron Champion in Rat Shot.' },
     { id: 'helmet', label: 'Military helmet', how: 'Beat the Sardine Tank in Ratshot.' },
+    { id: 'hood', label: 'Ritual hood', how: 'Beat the Summoner in Ratshot.' },
+    { id: 'antenna', label: 'Foil antenna', how: 'Beat the Visitor in Ratshot.' },
     { id: 'graduate', label: 'Graduation cap', how: 'Complete the Hunter’s Handbook.' },
     { id: 'tophat', label: 'Top hat', how: 'Spin the menu cat until it dances.' },
     { id: 'fisher', label: 'Fisherman hat', how: 'Find the quiet door and open Zen.' },
@@ -193,6 +197,12 @@ function syncCoats(toast) {
     if (toast) fresh.forEach((coat) => announce(t('coat.unlocked', { coat: t('coat.' + coat.id) })));
 }
 
+export function syncSynergyRewards(game) {
+    const progress = noteSynergies(game);
+    return progress.complete && unlockHat('alchemist',{silent:true});
+}
+
+syncSynergyRewards();
 syncCoats(false);
 if (isZenUnlocked()) unlockHat('fisher', { silent: true });
 onAchievementsChange(() => syncCoats(true));
