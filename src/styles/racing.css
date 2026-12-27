@@ -27,15 +27,7 @@ body.in-cellar .racing-hud .fight-prompt.is-wrong{color:#ffb086}
 .race-laps{display:grid;gap:1px;font:600 13px/1.35 Oswald,sans-serif;font-variant-numeric:tabular-nums;color:#eee0c9}
 .race-laps .is-best{color:#ffdb83}
 body.in-race .play-status:not(.fight-hud .play-status) .game-hud{display:none}
-body.heist-film.in-race .touch-controls{visibility:hidden}
 body.touch-ui .race-map{top:18%;width:78px;height:118px}
-/* Drift is held, so it gets the big button. */
-.touch-controls.is-race .touch-skill{right:104px;bottom:80px;width:64px;height:64px;font-size:10px;opacity:.6;--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linejoin='round'%3E%3Cpath d='M3 9h18v12H3zM2 5h20v4H2zM12 5v16M12 5c-6-6-8 0 0 0 8 0 6-6 0 0'/%3E%3C/svg%3E")}
-.touch-controls.is-race .touch-skill.is-ready{opacity:1}
-.touch-controls.is-race .touch-skill::before{width:24px;height:24px}
-.touch-controls.is-race [data-action="run"]{right:14px;bottom:16px;width:86px;height:86px;font-size:13px;--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20C5 11 10 7 19 7M15 3l5 4-5 5M10 21c0-4 3-7 7-8'/%3E%3C/svg%3E")}
-.touch-controls.is-race [data-action="pounce"]{right:18px;bottom:116px;--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-3 2-4 3-7 1 2 2 2 3 3 0-3-1-5 0-9z'/%3E%3C/svg%3E")}
-.touch-controls.is-race [data-action="climb"]{right:112px;bottom:14px;width:58px;height:58px;--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12a7 7 0 1 0 2-5M7 2v5h5'/%3E%3C/svg%3E")}
 @media(max-height:460px){.racing-hud .fight-banner{top:15%}.racing-hud .fight-call{top:62%}}
 
 /* Place and item */
@@ -58,7 +50,7 @@ body.touch-ui .race-map{top:18%;width:78px;height:118px}
 .race-table li:first-child b{color:#ffd34f}
 .race-table .is-cat{background:#c8452f66;box-shadow:inset 3px 0 0 #ffd34f}
 .race-table i{font-style:normal;color:#b9dc8b}.race-table em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:var(--slab-mute)}
-body.touch-ui .fight-hud .race-place{top:auto;bottom:128px;left:calc(26px + env(safe-area-inset-left));font-size:46px}
+body.touch-ui .fight-hud .race-place{top:auto;bottom:146px;left:calc(28px + env(safe-area-inset-left));font-size:46px}
 @media(max-width:560px){.race-choices,.racing-panel .heist-tiers.is-three{grid-template-columns:1fr;gap:6px}.heist-card .race-choice{min-height:0}}
 @media(max-height:510px){.heist-card .race-choice{min-height:64px;padding:7px}.race-table{font-size:13px;margin-bottom:8px}.race-table li{padding:2px 10px}.race-item{min-height:30px}.race-item i{width:30px;height:30px;font-size:19px}}
 @media(prefers-reduced-motion:reduce){.race-item.is-full i{animation:none}}

@@ -11,6 +11,8 @@ const panic = ['dlg.ritual.panic.0', 'dlg.ritual.panic.1', 'dlg.ritual.panic.2']
 
 /** Seconds an escape with Pawl adds before the rats can gather again. */
 export const RITUAL_DELAY = 120;
+/** Seconds the circle waits for somebody to take the leader's place. */
+export const SEAT_SECONDS = 6;
 
 export function ritualTactics(catches) {
     return { interval: catches >= 30 ? 60 : 90, invite: catches >= 10 ? 0.42 : 0.85,
@@ -49,6 +51,7 @@ function enlist(event, rat, role) {
 
 function release(r) {
     r.ritualRole = null;
+    if (r.ratModel?.rotation) r.ratModel.rotation.x = 0;
     r.nextChatAt = r.worldTime + 15;
     if (available(r) && !r.isEngaging && r.state !== 'SEARCHING') {
         r.state = 'IDLE';
@@ -70,7 +73,8 @@ function travel(r, target, speed, dt, center) {
 }
 
 // One invitation at a time. The UFO scheduler owns charge and boss cooldown.
-export function createRatRitual(random = Math.random) {
+// `plan` decides at the first invitation what will be called. Without it the scheduler rolls at the end.
+export function createRatRitual(random = Math.random, plan = null) {
     let event, wait, serial = 0, accelerated, earliest;
     function reset(delay = 90 + random()*60) {
         event?.members.forEach(release);
@@ -85,11 +89,15 @@ export function createRatRitual(random = Math.random) {
         const lines = {
             cat: ['dlg.ritual.cat.0', 'dlg.ritual.cat.1', 'dlg.ritual.cat.2'],
             dog: ['dlg.ritual.dog.0', 'dlg.ritual.dog.1', 'dlg.ritual.dog.2'],
-            misfire: ['dlg.ritual.misfire.0', 'dlg.ritual.misfire.1', 'dlg.ritual.misfire.2']
+            misfire: ['dlg.ritual.misfire.0', 'dlg.ritual.misfire.1', 'dlg.ritual.misfire.2'],
+            called: ['dlg.ritual.called.0', 'dlg.ritual.called.1', 'dlg.ritual.called.2'],
+            doggy: ['dlg.ritual.doggy.0', 'dlg.ritual.doggy.1', 'dlg.ritual.doggy.2']
         }[outcome] ?? panic;
         const members = event.members;
         reset(60 + random()*30);
         if (tactics.secluded) { wait *= 0.75; accelerated = true; }
+        // Nobody runs from cheese.
+        if (outcome === 'feast') return;
         let spoken = 0;
         for (const r of members) {
             if (!available(r) || r.isEngaging) continue;
@@ -99,7 +107,7 @@ export function createRatRitual(random = Math.random) {
         }
     }
 
-    function update(dt, { rats, catches, cat, visible, world, props, whistle, progress, blocked }) {
+    function update(dt, { rats, catches, cat, visible, world, props, whistle, progress, blocked, dogs = [], cheese = null }) {
         if (dt <= 0) return null;
         const tactics = ritualTactics(catches);
         earliest = Math.max(0, earliest-dt);
@@ -122,12 +130,26 @@ export function createRatRitual(random = Math.random) {
             const center = leader && pool.filter(r => r.kind !== 'pouncer').length >= 11 &&
                 clearing(leader,cat,world,props,tactics.secluded,random);
             if (!center) { wait = 4; return null; }
-            event = { id: ++serial, leader, center, members: [], elapsed: 0, next: 0, chant: 0, started: false };
+            event = { id: ++serial, leader, center, members: [], elapsed: 0, next: 0, chant: 0, started: false, vacant: 0, outcome: plan?.() ?? null };
             enlist(event,leader,'leader');
             leader.showChatBubble(dlg(invitations[0]));
         }
         const e = event, { center, leader } = e;
         e.elapsed += dt;
+        // Cheese in the circle, and nobody remembers what they came for.
+        if (plan && cheese && distance(cheese,center) < 3.4) e.outcome = 'feast';
+        if (plan && e.elapsed > 2 && dogs.some(d => distance(d,center) < 4.2)) {
+            abort(center, tactics, 'doggy');
+            return null;
+        }
+        // Caught in the middle of the song. The others look at the empty place for a while.
+        if (plan && e.started && (!available(leader) || !rats.includes(leader))) {
+            const held = leader.isPinned && rats.includes(leader);
+            if (!e.vacant || held) e.vacant = SEAT_SECONDS;
+            else if ((e.vacant -= dt) <= 0) { abort(cat, tactics); return null; }
+            return { id:e.id, count:0, x:center.x, y:center.y, z:center.z, vacant:true, outcome:e.outcome };
+        }
+        e.vacant = 0;
         if (!available(leader) || !rats.includes(leader) || (!e.started && e.elapsed > 35) ||
             (e.started && progress <= 0)) {
             abort(visible ? cat : center, tactics);
@@ -188,9 +210,9 @@ export function createRatRitual(random = Math.random) {
         if (!e.started) return null;
         if (count >= 11 && (e.chant -= dt) <= 0) {
             e.chant = 2.4;
-            circle[Math.floor(random()*circle.length)].showChatBubble(dlg('dlg.ritual.chant'));
+            circle[Math.floor(random()*circle.length)].showChatBubble(dlg('dlg.ritual.chant.'+Math.floor(random()*7)));
         }
-        return { id:e.id, count, x:center.x, y:center.y, z:center.z };
+        return { id:e.id, count, x:center.x, y:center.y, z:center.z, outcome:e.outcome };
     }
     /** Push the next gathering back, and break up one that has already begun. */
     function postpone(seconds) {
@@ -210,5 +232,7 @@ export function createRatRitual(random = Math.random) {
     function misfire(catches, outcome = 'misfire') {
         if (event) abort(event.center, ritualTactics(catches), outcome);
     }
-    return { update, reset, postpone, foretell, misfire, get wait() { return wait; }, get current() { return event; } };
+    return { update, reset, postpone, foretell, misfire, get wait() { return wait; }, get current() { return event; },
+        /** The empty place, while the circle waits. */
+        get seat() { return event?.vacant > 0 && !event.leader.isPinned ? event.center : null; } };
 }

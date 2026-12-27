@@ -10,7 +10,7 @@ export const MISSION_MARKS={rescue:1500,sabotage:1500,heist:2000,showdown:2500,r
 
 const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
 /** `chapter` is the number of chapters behind the cat. `last` keeps two visits in a row from being the same. */
-export const readSaga=saved=>({chapter:Math.min(STORY_END,count(saved?.chapter)),wins:count(saved?.wins),last:MISSIONS.includes(saved?.last)?saved.last:null,reunited:saved?.reunited===true});
+export const readSaga=saved=>({chapter:Math.min(STORY_END,count(saved?.chapter)),wins:count(saved?.wins),last:MISSIONS.includes(saved?.last)?saved.last:null,reunited:saved?.reunited===true,wait:Math.min(2,count(saved?.wait))});
 /** The ship is still looking, and somebody has got Pawl out of the laboratory since. */
 export const reunionDue=(saga,freed)=>saga.chapter>=STORY_END&&!saga.reunited&&freed;
 

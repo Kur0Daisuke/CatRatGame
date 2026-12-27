@@ -176,9 +176,26 @@ The Zen entrance in Hunt is a stone pool with a moonlit reflection. It keeps the
 
 Casual chats in both modes last 2–5 seconds, with groups of two to four and up to a quarter of the available rats chatting. Some pairs walk together. After chatting, rats head in different directions and wait 15–25 seconds before chatting again. Ordinary conversations cannot summon the UFO.
 
-A scout can start a Zen ritual after 90–150 seconds. Up to 14 rats travel to a clearing. If 11 participants arrive within 35 seconds, eleven green shafts of light rise from the sigil as it charges for 20 seconds. A completed ritual summons the boss 40% of the time, pulls your cat in 30%, brings the dark Shiba 20% and fizzles into smoke 10%. A cat summon pulls your own cat into the circle. The dark Shiba stays for 60 seconds, seeks out the resident dog for a pointing contest, then hunts independently. Both scenes pause gameplay and return the camera to your cat. After 0.75 seconds you can skip with Escape, gamepad B or a tap. Skipping still completes the teleport. Only one dog can initiate a catch at a time. Guards do not count. Pin the central scout to break the ritual immediately, or get the circle below 11 to drain progress at double speed. Scouts whistle when they spot the cat. A failed attempt delays the next invitation by 60–90 seconds.
+A scout can start a Zen ritual after 90–150 seconds. Up to 14 rats travel to a clearing. If 11 participants arrive within 35 seconds, the seal burns and charges for 20 seconds. What it calls is decided at the first invitation, see **What the rats call** below. A cat summon pulls your own cat into the circle. The dark Shiba stays for 60 seconds, seeks out the resident dog for a pointing contest, then hunts independently. Both scenes pause gameplay and return the camera to your cat. After 0.75 seconds you can skip with Escape, gamepad B or a tap. Skipping still completes the teleport. Only one dog can initiate a catch at a time. Guards do not count. Pin the central scout to break the ritual immediately, or get the circle below 11 to drain progress at double speed. Scouts whistle when they spot the cat. A failed attempt delays the next invitation by 60–90 seconds.
 
 At 10 catches, invitations come twice as fast. At 20, up to two pouncers patrol the perimeter. At 30, leaders favor remote clearings near cover, shorten the initial wait toward 90 seconds and retry failed attempts after 45–67.5 seconds. Timing and roles live in `src/game/ratRitual.js`.
+
+### What the rats call
+
+Every circle looks the same: a burning seal, candles, standing stones that rise as the chant goes on, a storm above and rats with glowing eyes. Nothing gives away what is coming. The pool grows with the chapters of the ship's story, and one big call a night is the limit. Afterwards only a cat, a dog or smoke answers until sunrise.
+
+| Call | From | What happens |
+|---|---|---|
+| Ship, cat, dog, smoke | start | As before |
+| Great Cheese Rat | start | Three grabs with the pounce key while it is out of breath. Dogs chase it too |
+| Scarecrow | chapter 1 | He leaves his post at night and scares rats as well. A cat statue sends him back |
+| Champion | chapter 2 | One bout in the Fight Club |
+| The Don | chapter 2 | One card each, the cat's on its forehead. He looks worried or pleased and lies one time in four |
+| Xenorat | chapter 3 | Hunts rats and the cat for 60 seconds. Bushes, trees, cheese and bacon help |
+| Sardine Tank | after the story | Let it miss, then jump on it while it glows. Three hits |
+| Race | after the story | Five karts drive through the garden and drop loot |
+
+The cat can meddle: cheese inside the circle turns any call into a feast, where up to 18 rats dance around the cheese for 34 seconds and do not look out for cats, a dog within 4.2 metres ends the meeting, and after catching the leader of a started circle the cat has six seconds to take his place and choose one of three calls. The rules live in `src/game/ritualRules.js`, the guests in `src/game/ritualSummons.js`, the party in `src/game/ratFeast.js` and the look of the circle in `src/game/councilBeam.js`. On the Vite server `?ritual=xenorat` (or any other name, or `seat`) answers a call at once.
 
 A ship visits the Zen yard. It is called Nana, it belongs to Pawl from the laboratory, it flies by itself and it is looking for him. The rats found out how to steer it. The story has four chapters in a fixed order, and a chapter that goes wrong comes again. Progress is saved with the Zen profile.
 
@@ -189,7 +206,7 @@ A ship visits the Zen yard. It is called Nana, it belongs to Pawl from the labor
 | Heist | Step into the light. On the deck, pull three fuses (2.8 seconds each, at random places on both sides), take the box and survive 11 seconds until the hatch is open. Four hits or 100 seconds throw the cat out, and it can go straight back in. |
 | Showdown | Break the three boxes on the ship. |
 
-- **When it comes:** at dusk with a chance of 55% while the story goes on and 25% after it, or when a ritual of eleven rats lasts 20 seconds (40% of the outcomes). There are always two nights between visits. A ritual before that ends in smoke.
+- **When it comes:** at dusk with a chance of 55% while the story goes on and 25% after it, or when a ritual that calls the ship lasts 20 seconds. There are always two nights between visits, counted across runs.
 - **The warning:** the lights flicker for 20 seconds first. Stay in the open to face it. A cat that hides in a bush for 20 seconds is left alone, and the ship may try again the next night.
 - **Aboard:** beams turn around the engine and get faster with every fuse. Jump them or stand behind a glass tube. The cleaning robot sees what is in front of it and hears running and squeaking fuses; jump on its head to stop it for six seconds. Without the box the beams turn back, a third one joins, the cleaner sees all around, and trapdoors blink red and fall open in front of the cat.
 - **The light** of the first two visits only stuns the cat and costs six seconds. Only the showdown can end a run.
@@ -357,3 +374,7 @@ Choose Minigames on the main menu, then Underground Grand Prix. It needs no Hunt
 - In development, `?race=auto` lets a robot drive, and `&event=dog` or `&event=ufo` picks the surprise.
 
 Rules without a scene are in `src/game/racingRules.js` for driving, laps and records, `racingTracks.js` for the circuits as lists of points, and `racingGrandPrix.js` for rivals, items, events and the cup. `racingWorld.js` builds a circuit and its theme, `racingRoom.js` draws the race, `racingKart.js` builds the vehicles, `racingFilm.js` the films and `racingRun.js` runs the race. The interface is `src/ui/racingHud.js` and `src/ui/racingPanel.js`.
+
+## Touch controls
+
+Every mode uses the same squared wood buttons on one grid by the right thumb, 24 to 38 pixels away from the edges plus the safe area of the phone. They are slightly transparent until they are pressed or have something to do. Only `src/styles/touch.css` knows about them: `--c` and `--r` put a button into a column and a row, and `--size`, `--side`, `--floor` and `--calm` set size, margins and transparency for all modes at once.

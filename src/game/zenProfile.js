@@ -119,6 +119,8 @@ export function createZenProfile(storage){
         begin(){active=true;score=secured=buyIn=0;profile.last={lost:false,room:null};guild.begin();},
         rename(name){profile.name=name.trim().slice(0,24);save();},
         /** A visit of the Harvester that went well. Answers whether it moved the story on. */
+        /** Nights until the ship may come again. They also count when the run is over. */
+        shipWait(nights){if(profile.saga.wait===nights)return;profile.saga.wait=nights;save();},
         visitWon(visit,freed){const told=noteVisitWon(profile.saga,visit,freed);save();return told;},
         /** Marks saved from a run that was cut off. Told once. */
         takeRecovered(){const n=recovered;recovered=0;return n;},

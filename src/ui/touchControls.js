@@ -1,3 +1,4 @@
+import '../styles/touch.css';
 import { onLanguageChange, t } from '../i18n/index.js';
 import { GOODS } from '../game/nightTrader.js';
 
@@ -319,6 +320,8 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             root.classList.toggle('is-shot', Boolean(state.shot));
             // The race holds its drift on the big button.
             root.classList.toggle('is-race', Boolean(state.race));
+            // A timing check has one wide button in the middle. Everything else is a cell of the grid.
+            root.classList.toggle('is-tap', Boolean(state.showSkill && !state.hop && !state.fight && !state.hunt && !state.race));
             const hold = t(state.race ? 'race.touch.drift' : 'touch.run');
             if (runBtn.textContent !== hold) runBtn.textContent = hold;
             sneakBtn.hidden = Boolean(state.fight);
@@ -351,6 +354,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             if (pounceBtn.textContent !== swat) pounceBtn.textContent = swat;
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
             climbBtn.classList.toggle('is-ready', state.climbReady && !state.shot);
+            climbBtn.dataset.face = state.burrow ? 'use' : '';
             climbBtn.textContent = state.race ? t('race.touch.back') : state.shot ? t('touch.swap') : state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
         }
     };

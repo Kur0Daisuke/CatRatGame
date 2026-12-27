@@ -1028,7 +1028,7 @@ export function createFarm(scene, terrain) {
         } else if (event === 'banish') {
             fall = 1e-3;
             gameSfx.caw(scarecrow.position, 3);
-            onBanish?.(scarecrow.position.clone());
+            onBanish?.(scarecrow.position.clone(), haunt.called);
         } else if (event === 'home') { warned = false; returnToPost(); }
         // It never moves while you are looking.
         else if (!seen && lunge <= 0 && fall <= 0) faceCat(cat);
@@ -1112,6 +1112,9 @@ export function createFarm(scene, terrain) {
         root, update, scarecrow,
         /** Seconds since the scarecrow jumped at the camera, or 0. */
         get scare() { return lunge; },
+        callScarecrow() { haunt.call(); },
+        /** He is out there because the rats called him. */
+        get called() { return haunt.called; },
         /** A new round has new hills and puddles. */
         layout(puddles = []) { settle(); plantMeadow(puddles); },
         /** A new round starts with everything in its place. */

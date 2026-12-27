@@ -207,6 +207,9 @@ export function createZenNight({scene,renderer,camera,player,look,getRats,getDog
         fights(){return ['milk','bacon','smoke','cheese'].includes(held);},
         /** Something on the ground that a ship would like too. */
         get bait(){return cheese??(bacon?.eater?bacon:null);},
+        /** Anything at all that is lying in the grass, and the end of it. */
+        get snack(){return cheese??bacon;},get cheese(){return cheese;},
+        eaten(){if(cheese)clearCheese();else clearBacon();},
         bonus(marks){return instincts.wears('lucky')&&Math.random()<LUCKY_CHANCE?marks:0;},
         /** Ninth Life: the last bite does not count, once a run. */
         spare(){if(saved||!instincts.wears('ninth')||huntSession.getLives()!==1)return false;saved=true;gameSfx.heartChime();say(t('instinct.ninth.used'),4);return true;},

@@ -443,10 +443,12 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
     }
 
     let riding = false;
+    const climbed = new THREE.Vector3();
     function dismount() {
         if (!riding) return;
         riding = false;
         player.isLocked = false;
+        if (player.catModel) player.catModel.rotation.x = 0;
         const p = player.container.position;
         p.x += Math.sin(lookYaw) * 2.4;
         p.z += Math.cos(lookYaw) * 2.4;
@@ -455,9 +457,20 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
     /** The cat holds on to the hull while the ring closes. */
     function ride() {
         if (boss?.state !== 'ride') return dismount();
+        if (!riding) climbed.copy(player.container.position);
         riding = player.isLocked = true;
-        player.container.position.set(spin.position.x + Math.sin(lookYaw) * 1.05, spin.position.y + 0.8, spin.position.z + Math.cos(lookYaw) * 1.05);
-        if (player.catModel) player.catModel.rotation.z = 0.12 * Math.sin(time * 27);
+        // The leap itself takes a third of a second of the time the ring needs.
+        const u = Math.min(1, boss.elapsed / 0.32), p = player.container.position;
+        p.set(spin.position.x + Math.sin(lookYaw) * 1.05, spin.position.y + 0.8, spin.position.z + Math.cos(lookYaw) * 1.05);
+        if (u < 1) {
+            const { x, y, z } = p;
+            p.set(THREE.MathUtils.lerp(climbed.x, x, u), THREE.MathUtils.lerp(climbed.y, y, u) + Math.sin(Math.PI * u) * 0.8, THREE.MathUtils.lerp(climbed.z, z, u));
+            player.container.rotation.set(0, Math.atan2(x - climbed.x, z - climbed.z), 0);
+        }
+        if (player.catModel) {
+            player.catModel.rotation.x = u < 1 ? -0.6 * Math.cos(Math.PI * u) : 0.18;
+            player.catModel.rotation.z = u < 1 ? 0 : 0.12 * Math.sin(time * 27);
+        }
     }
     /** Pounce or skill key: up onto the fallen ship, and then one swipe at its core. */
     function act(key) {
@@ -808,7 +821,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         stop();
         mode = nextMode === 'zen' ? 'zen' : 'hunt';
         view.garden.reset();
-        schedule = visitSchedule(Math.random, visits.story);
+        schedule = visitSchedule(Math.random, visits.story, visits.wait());
         sabotaged = {};
         devTimer = 2.4;
         devHandled = false;
@@ -828,7 +841,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         return dist;
     }
 
-    function update(delta, { playing, night, canEscape, council, gathering, lookYaw: yaw }) {
+    function update(delta, { playing, night, canEscape, council, gathering, busy = false, lookYaw: yaw }) {
         if (!playing || !player.isDeployed || !ready || !craft || delta <= 0) return;
         lookYaw = yaw;
         if (dogAway > 0 && dogAway <= delta) view.garden.reset();
@@ -839,9 +852,9 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         craftAudio();
         const dev = devUfoMode();
         if (!dev && !catLost) {
-            const next = schedule(delta, mode, night, council, !!pending || state !== 'idle' || dogAway > 0, gathering, canEscape && !player.leapActive);
-            if (next === 'misfire' || next === 'cat' || next === 'dog') onRitualFailure(council, next);
-            else if (next) pending = next;
+            const next = schedule(delta, mode, night, council, busy || !!pending || state !== 'idle' || dogAway > 0, gathering, canEscape && !player.leapActive);
+            if (['boss', 'fly', 'collect'].includes(next)) pending = next;
+            else if (next) onRitualFailure(council, next);
         }
         if (!canEscape && !catLost) {
             player.tractorX = player.tractorZ = 0;
@@ -850,6 +863,8 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         }
         if (state === 'boarded') return;
         if (state === 'omen') {
+            // One thing at a time.
+            if (busy) return;
             const hidden = player.bushCoverActive || player.invisible;
             hiddenFor = hidden ? hiddenFor + delta : 0;
             omen -= delta;
@@ -1082,6 +1097,9 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         },
         garden: view.garden, modelReady, warmUp, begin, stop, update, restoreLights: view.restoreLights,
         get ritualBlocked() { return !!pending || state !== 'idle' || dogAway > 0 || schedule.cooldown > 0 || !!devUfoMode(); },
+        /** Whether the ship would answer a call. */
+        get shipDue() { return !!schedule.due; },
+        invite() { pending = schedule.invite(); },
         get ritualProgress() { return schedule.progress; },
         get boss() { return boss; },
         act, stage,

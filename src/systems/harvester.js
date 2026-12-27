@@ -47,15 +47,17 @@ export function ritualOutcome(roll) {
 
 // A single clock for ordinary visits in both modes. Never queue a sighting
 // behind a fight or interrupt a council that is still gathering. `story` tells whether chapters are left, or 'sure' if the ship must not be late.
-export function visitSchedule(random = Math.random, story = () => true) {
+// `wait` is the number of nights left from an earlier run, and `onWait` hears whenever it changes.
+export function visitSchedule(random = Math.random, story = () => true, { wait = 0, onWait } = {}) {
     const gap = () => 120 + random()*60;
     let nextVisit = gap(), nights = 0, dark = false, ritual = 0, cooldown = 0;
-    let councilId, resolvedId, dueNight = 0;
+    let councilId, resolvedId, dueNight = wait;
 
     function summon() {
         ritual = schedule.progress = 0;
         cooldown = 180;
         dueNight = nights + VISIT_NIGHTS;
+        onWait?.(VISIT_NIGHTS);
         return 'boss';
     }
 
@@ -65,7 +67,7 @@ export function visitSchedule(random = Math.random, story = () => true) {
         if (!busy) cooldown = Math.max(0, cooldown - dt);
         if (night < 0.45) dark = false;
         const dusk = zen && !dark && night >= 0.85;
-        if (dusk) { dark = true; nights++; }
+        if (dusk) { dark = true; nights++; onWait?.(Math.max(0, dueNight - nights)); }
 
         if (!zen || busy || cooldown || !council || council.id === resolvedId) {
             ritual = 0;
@@ -80,7 +82,7 @@ export function visitSchedule(random = Math.random, story = () => true) {
                 resolvedId = council.id;
                 ritual = 0;
                 nextVisit = gap();
-                const outcome = ritualOutcome(random());
+                const outcome = council.outcome ?? ritualOutcome(random());
                 // It was here a moment ago. The rats only get smoke.
                 return outcome !== 'boss' ? outcome : nights >= dueNight ? summon() : 'misfire';
             }
@@ -99,7 +101,10 @@ export function visitSchedule(random = Math.random, story = () => true) {
     }
     Object.defineProperty(schedule, 'cooldown', { get: () => cooldown });
     /** The cat hid until it was gone. It may come back tomorrow. */
-    schedule.sentAway = () => { dueNight = nights + 1; };
+    schedule.sentAway = () => { dueNight = nights + 1; onWait?.(1); };
+    Object.defineProperty(schedule, 'due', { get: () => nights >= dueNight && !cooldown });
+    /** Called on purpose. */
+    schedule.invite = summon;
     schedule.progress = 0;
     return schedule;
 }

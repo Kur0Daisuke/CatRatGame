@@ -39,7 +39,6 @@ body.in-xeno:not(.touch-ui):not(:has(.xeno-check:not([hidden]))) .xeno-keys{disp
 .xeno-alert.is-safe{color:#d6f8ff}
 .xeno-alert.is-safe i{background:linear-gradient(90deg,#a1e1ff calc(var(--left)*100%),#ffffff24 0)}
 /* On a phone the button itself glows, so the words are not needed */
-body.touch-ui.xeno-sniffed .touch-skill{animation:xeno-press .5s alternate infinite}
 @keyframes xeno-press{to{box-shadow:0 0 0 3px #ffd9a0,0 0 22px #ff7a3c}}
 /* Skill check: the same bar as catching a rat, without dimming the corridor */
 .xeno-check{background:none;padding-top:30vh}
@@ -55,7 +54,6 @@ body.touch-ui.xeno-sniffed .touch-skill{animation:xeno-press .5s alternate infin
 body.heist-film .xeno-hud>:not(.xeno-check,.xeno-heart,.xeno-black){visibility:hidden}
 body.heist-film .xeno-heart{--x:50%!important;--y:68%!important;--size:2!important}
 body.heist-film .xeno-check{padding-top:22vh}
-body.heist-film.in-xeno .touch-controls{visibility:hidden}
 .xeno-black{position:absolute;inset:0;background:#000;opacity:0}
 .xeno-peek{position:absolute;inset:0;background:repeating-linear-gradient(180deg,#040605 0 3.2vh,#04060500 3.7vh 10.5vh,#040605 11vh 12vh);box-shadow:inset 0 0 30vmin 12vmin #000}
 .xeno-peek.is-box{background:radial-gradient(ellipse 46vw 15vh at 50% 50%,#0000 96%,#150d07 100%)}
@@ -79,5 +77,3 @@ body.touch-ui .xeno-alert kbd{display:none}
 .xeno-hud .xeno-say:lang(my){padding-block:12px}
 .xeno-hud .xeno-say:lang(my) p{line-height:1.6}
 .xeno-hud:lang(my) :not(kbd,.hud-heart){font-family:"Noto Sans Myanmar",sans-serif!important}
-/* The breath button joins the other thumb buttons instead of filling the middle of a phone */
-body.touch-ui.in-xeno .touch-skill{left:auto;right:calc(156px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:76px;height:58px;min-width:0;padding:0 4px;font-size:12px;transform:none}

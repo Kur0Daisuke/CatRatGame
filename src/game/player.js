@@ -553,7 +553,7 @@ export class Player {
         this.speed = pace * (this.empLeft ? 1 : this.speedBoostMul || 1) * (this.slowMul || 1);
 
         if (!this.underground && this.isRunning && !this.isStunned && !this.isRecovering && !this.leapActive) {
-            this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * (this.harvesterActive ? ALARM_DRAIN : 1) * delta);
+            this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * (this.harvesterActive || this.alarmed ? ALARM_DRAIN : 1) * delta);
         }
 
         this.isDrinking = false;
@@ -565,7 +565,7 @@ export class Player {
         }
         if (!this.underground && !this.leapActive && !this.isStunned) {
             this.stamina = recoverStamina(this.stamina, this.staminaMax, delta, {
-                moving: this.isMoving, running: this.isRunning, fast: this.isDrinking || this.atHome ? this.drinkRate : this.harvesterActive && !this.isRunning ? ALARM_RECOVERY : 0
+                moving: this.isMoving, running: this.isRunning, fast: this.isDrinking || this.atHome ? this.drinkRate : (this.harvesterActive || this.alarmed) && !this.isRunning ? ALARM_RECOVERY : 0
             });
         }
 

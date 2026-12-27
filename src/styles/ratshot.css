@@ -158,10 +158,7 @@
 .ratshot-panel .shot-card i{align-self:center;font:600 12px/1.15 Oswald,sans-serif;letter-spacing:0;color:#1d120a;background:var(--kind,#ffb545);border-radius:3px;padding:5px 9px}
 .ratshot-panel .shot-deeper{color:#ffdb83}
 .ratshot-panel .shot-marks{color:#ffdb83;font-size:19px}
-body.heist-film.in-ratshot .touch-controls{visibility:hidden}
 body.in-ratshot .play-status:not(.fight-hud .play-status) .game-hud{display:none}
-.touch-controls.is-shot [data-action="run"]{display:none}
-.touch-controls.is-shot [data-action="climb"]{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E")}
 @media(max-width:620px),(max-height:460px){
     .shot-perks{max-width:190px;max-height:92px;overflow:hidden}.shot-chip{font-size:9px;padding:2px 4px}
     .ratshot-panel .shot-cards{gap:7px}

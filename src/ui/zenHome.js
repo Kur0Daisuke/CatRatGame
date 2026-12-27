@@ -144,7 +144,7 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
             for(const {id,rank:need,art:sign} of INSTINCTS){
                 const known=instincts.known(id),on=instincts.wears(id),row=el(page,'article','casa-instinct'+(on?' is-worn':known?'':' is-far'));
                 el(row,'i','',known?sign:'？');el(row,'b','',known||need?t('instinct.'+id):t('instinct.secret'));el(row,'p','',known||need?t('instinct.'+id+'.how'):t('instinct.scroll'));
-                if(!known){el(row,'small','',need?t('guild.rank')+' '+need:'📜');continue;}
+                if(!known){el(row,'small','',need?t('guild.rank')+' '+need:'📜');row.tabIndex=-1;row.dataset.pad='';continue;}
                 const b=button(row,t(on?'instinct.off':'instinct.on'),()=>{instincts.toggle(id);gameSfx.tutorialSound('success');paint();page.querySelector(`[data-instinct="${id}"]`)?.focus({preventScroll:true});},'wood-btn'+(on?'':' is-go'));
                 b.dataset.instinct=id;b.setAttribute('aria-pressed',String(on));
             }
@@ -263,6 +263,8 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
         // The field journal is a book of its own. Closing it puts it back on its stump.
         else if(id==='notes')openNotes(()=>go('all'));
         else if(open())(page.querySelector('.jc-collar [aria-current]')??page.querySelector('[role="tab"].is-active,button:not(:disabled),input')??sheet.querySelector('[data-back]')).focus({preventScroll:true});
+        // What a controller has selected has to be on the page as well.
+        if(open()&&page.contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'});
         else dock.querySelector(`[data-place="${from}"]`)?.focus({preventScroll:true});
         paintDock();
     }

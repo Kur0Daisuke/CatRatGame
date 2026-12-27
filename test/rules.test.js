@@ -36,6 +36,10 @@ import { MISSIONS, STORY_END, TWISTS, nextVisit, noteVisitWon, pickRewards, read
 import { Invitation, Rescue, Sabotage } from '../src/systems/ufoMissions.js';
 import { DECK, DeckRun, TUBES, beamReach, covered, panelAt, spot } from '../src/systems/ufoDeckRules.js';
 import { RIDE, STUN_SECONDS } from '../src/systems/harvester.js';
+import dialogEn from '../src/i18n/dialog-en.js';
+import dialogJa from '../src/i18n/dialog-ja.js';
+import dialogMy from '../src/i18n/dialog-my.js';
+import { CALLS, DERBY, DerbyGuest, GOLDEN, GoldenGuest, SUMMONS, TANK, TankGuest, XENO, XenoGuest, createPace, danceStep, dealFaces, feastPlace, planCall, seatChoices, settleFaces } from '../src/game/ritualRules.js';
 import { describe, it } from 'node:test';
 
 it('shows actual mapped inputs for tutorial and HUD prompts', () => {
@@ -3819,7 +3823,7 @@ describe('Zen profile', () => {
         assert.deepEqual(w.finish(true),{amount:50,forfeited:51});
         assert.equal(w.finish(),null);
         assert.deepEqual(load().profile,{name:'Mochi',bank:250,lifetime:801,best:801,rats:1,runs:1,owned:['cushion'],
-            souvenirs:[],styles:['barn'],style:'barn',instincts:{scrolls:[],worn:[]},saga:{chapter:0,wins:0,last:null,reunited:false},news:[],last:{lost:true,room:null}});
+            souvenirs:[],styles:['barn'],style:'barn',instincts:{scrolls:[],worn:[]},saga:{chapter:0,wins:0,last:null,reunited:false,wait:0},news:[],last:{lost:true,room:null}});
     });
     it('banks all on exit and retains the best across runs',()=>{
         const {w}=fixture();
@@ -4586,7 +4590,7 @@ describe('The story of the Harvester', () => {
 
     it('tells four chapters in order, repeats a lost one and then plays with twists', () => {
         const saga = readSaga();
-        assert.deepEqual(readSaga({chapter:99,wins:-2,last:'what',reunited:1}),{chapter:4,wins:0,last:null,reunited:false});
+        assert.deepEqual(readSaga({chapter:99,wins:-2,last:'what',reunited:1}),{chapter:4,wins:0,last:null,reunited:false,wait:0});
         for (let i=0;i<STORY_END;i++) {
             const visit = nextVisit(saga);
             assert.deepEqual(visit,nextVisit(saga)); assert.equal(visit.kind,MISSIONS[i]); assert.equal(visit.twist,null);
@@ -4749,5 +4753,89 @@ describe('The story of the Harvester', () => {
             assert.ok(texts[key],key);
             assert.deepEqual([...new Set(texts[key].match(/\{\w+\}/g))].sort(),[...new Set(en[key].match(/\{\w+\}/g))].sort(),key);
         }
+    });
+});
+
+describe('What the rats call', () => {
+    const seeded = seed => () => { seed = seed+0x6D2B79F5|0; let n = Math.imul(seed^seed>>>15,1|seed); n = n+Math.imul(n^n>>>7,61|n)^n; return ((n^n>>>14)>>>0)/4294967296; };
+    const dt = 1/30, calls = (state,n = 4000) => { const roll = seeded(5), seen = {}; for (let i=0;i<n;i++) { const id = planCall(state,roll); seen[id] = (seen[id] ?? 0)+1; } return seen; };
+
+    it('gets bolder with every chapter and never offers a feast, a day scarecrow or an absent ship', () => {
+        const first = calls({chapter:0,shipDue:true,rested:true,night:true}), last = calls({chapter:4,shipDue:true,rested:true,night:true});
+        assert.deepEqual(Object.keys(first).sort(),['boss','cat','dog','golden','misfire']); assert.ok(first.boss > 1300);
+        for (const id of SUMMONS) assert.ok(last[id] > 100,id); assert.ok(last.boss < 700); assert.equal(last.feast,undefined);
+        const day = calls({chapter:4,shipDue:false,rested:true}); assert.equal(day.boss,undefined); assert.equal(day.scarecrow,undefined);
+        assert.deepEqual(Object.keys(calls({chapter:4,shipDue:true,rested:false,night:true})).sort(),['cat','dog','misfire']);
+        assert.equal(new Set(Object.values(CALLS).map(c => c.color)).size,Object.keys(CALLS).length);
+    });
+    it('allows one big thing a night', () => {
+        const pace = createPace(); pace.spend('dog'); assert.ok(pace.rested); pace.spend('tank'); assert.ok(!pace.rested);
+        pace.update(.1); assert.ok(!pace.rested); pace.update(1); pace.update(.1); assert.ok(pace.rested);
+    });
+    it('offers the new leader three different big ones, whatever happened before', () => {
+        for (let i=0;i<30;i++) { const list = seatChoices({chapter:2,night:true,rested:false},seeded(i)); assert.equal(new Set(list).size,3); assert.ok(list.every(id => CALLS[id].big && (CALLS[id].from ?? 0) <= 2)); }
+        assert.ok(seatChoices({chapter:0}).length >= 1);
+    });
+    it('takes the outcome from the circle and keeps the nights between two ships from run to run', () => {
+        const waits = [], visit = visitSchedule(() => 0,() => true,{wait:2,onWait:n => waits.push(n)});
+        assert.equal(visit.due,false); assert.equal(visit(20,'zen',0,{id:1,count:11,outcome:'tank'}),'tank'); assert.equal(visit(20,'zen',0,{id:2,count:11,outcome:'boss'}),'misfire');
+        visit(1,'zen',1,null,false,true); visit(1,'zen',0); assert.equal(visit(1,'zen',1),'boss'); assert.deepEqual(waits,[1,0,2]);
+    });
+    it('stops for a dog, forgets everything for cheese and waits for a new leader', () => {
+        const rat = (kind,i) => ({kind,ratModel:{},worldTime:0,state:'IDLE',kindConfig:{turnSpeed:9},ratContainer:{position:new THREE.Vector3(Math.sin(i)*3,0,20+Math.cos(i)*3),quaternion:new THREE.Quaternion()},collisionSphere:{center:new THREE.Vector3()},rotateTowards(){},showChatBubble(){},hideChat(){},beginFlee(){this.isEscaping = true;}});
+        const start = (extra = {}) => { const rats = Array.from({length:16},(_,i) => rat(i < 3 ? 'scout' : 'dumb',i)), ritual = createRatRitual(seeded(2),() => 'tank'); ritual.reset(0); const context = {rats,catches:0,cat:new THREE.Vector3(0,0,-20),visible:false,world:{trees:[],bushes:[],puddles:[]},props:[],whistle(){},progress:.5,...extra}; let circle; for (let i=0;i<1500;i++) { circle = ritual.update(.05,context); if (circle) break; } return {rats,ritual,context,circle}; };
+        const plain = start(); assert.equal(plain.circle?.outcome,'tank');
+        const {ritual,context} = plain, center = ritual.current.center;
+        assert.equal(ritual.update(.05,{...context,cheese:{x:center.x+1,z:center.z}}).outcome,'feast');
+        ritual.current.leader.isConsumed = true; assert.equal(ritual.update(.05,context).vacant,true); assert.ok(ritual.seat);
+        for (let i=0;i<200;i++) ritual.update(.05,context); assert.equal(ritual.current,null); assert.ok(!ritual.seat);
+        const barked = start(); barked.ritual.update(.05,{...barked.context,dogs:[{x:barked.ritual.current.center.x+2,z:barked.ritual.current.center.z}]}); assert.equal(barked.ritual.current,null);
+    });
+    it('puts dancing rats in two rings that never bump and keeps them on the beat', () => {
+        for (const time of [0,3.3,12]) { const at = Array.from({length:18},(_,i) => feastPlace({x:5,z:5},i,18,time)); for (const [i,a] of at.entries()) for (const b of at.slice(i+1)) assert.ok(distance(a,b) > .7,String(distance(a,b))); assert.ok(at.every(a => distance(a,{x:5,z:5}) > 1.5)); }
+        const moves = [0,1,2,3].map(i => JSON.stringify(danceStep(i,.37,true))); assert.equal(new Set(moves).size,4); assert.ok(Math.abs(danceStep(0,1,true).hop) < 1e-9 && danceStep(0,.25,true).hop > .2);
+    });
+    it('plays a fair hand against a Don who lies one time in four', () => {
+        const roll = seeded(9); let honest = 0; for (let i=0;i<4000;i++) { const h = dealFaces(roll); assert.ok(h.his >= 2 && h.his <= 14); if (h.worried === h.mine >= 9) honest++; }
+        assert.ok(Math.abs(honest/4000-.75) < .03);
+        assert.equal(settleFaces({his:5,mine:9},100,'call'),100); assert.equal(settleFaces({his:9,mine:5},100,'raise'),-200); assert.equal(settleFaces({his:9,mine:9},100,'raise'),0); assert.equal(settleFaces({his:2,mine:14},100,'fold'),-25);
+    });
+    it('sends a Xenorat that bites a careless cat, loses a hidden one and prefers cheese', () => {
+        const run = (cat,more = {}) => { const x = new XenoGuest({x:0,z:0},seeded(3)), seen = []; let result; for (let i=0;i<4000 && !result;i++) { result = x.tick(dt,{cat:typeof cat === 'function' ? cat(x) : cat,...more}); seen.push(...x.events.splice(0).map(e => e.type)); } return {x,seen,result}; };
+        const open = run({x:4,z:0}); assert.equal(open.result,'leave'); const bites = open.seen.filter(e => e === 'bite').length; assert.ok(bites >= 2 && bites <= XENO.seconds/7+1,String(bites));
+        assert.ok(!run({x:4,z:0,hidden:true}).seen.includes('bite'));
+        const rats = [{x:6,z:0},{x:-6,z:3}]; assert.ok(run({x:40,z:40,hidden:true},{rats}).seen.includes('gulp'));
+        const x = new XenoGuest({x:0,z:0},seeded(3)); for (let i=0;i<200;i++) x.tick(dt,{cat:{x:3,z:0},bait:{x:-5,z:0}}); assert.equal(x.state,'eat');
+    });
+    it('sends a tank that can be dodged and beaten in three jumps', () => {
+        const tank = new TankGuest({x:0,z:0},seeded(1)), cat = {x:0,z:8,height:0}; let result, rams = 0;
+        for (let i=0;i<4000 && !result;i++) {
+            if (tank.state === 'charge') { cat.x += Math.cos(tank.yaw)*4*dt; cat.z -= Math.sin(tank.yaw)*4*dt; }
+            if (tank.state === 'hot') { const d = distance(tank,cat) || 1; cat.x += (tank.x-cat.x)/d*4.6*dt; cat.z += (tank.z-cat.z)/d*4.6*dt; }
+            tank.strike(cat); result = tank.tick(dt,{cat}); rams += tank.events.splice(0).filter(e => e.type === 'ram').length;
+        }
+        assert.equal(result,'won'); assert.equal(tank.hp,0); assert.ok(rams <= 1);
+        const still = new TankGuest({x:0,z:0},seeded(1)); let hit = 0; for (let i=0;i<300;i++) { still.tick(dt,{cat:{x:0,z:8,height:0}}); hit += still.events.splice(0).filter(e => e.type === 'ram').length; } assert.ok(hit); assert.equal(still.strike({x:99,z:0}),false); assert.equal(TANK.hp,3);
+    });
+    it('sends a golden rat that a running cat can grab three times', () => {
+        let won = 0; for (let seed=0;seed<20;seed++) {
+            const rat = new GoldenGuest({x:0,z:0},seeded(seed)), cat = {x:0,z:6}; let result, breath = 100, tired = false;
+            const hold = p => { const r = Math.hypot(p.x,p.z); if (r > 34) { p.x *= 34/r; p.z *= 34/r; } };
+            for (let i=0;i<4000 && !result;i++) { tired = breath <= 8 || tired && breath < 20; const d = distance(rat,cat) || 1, speed = tired ? 2 : 4.85; breath = Math.min(100,breath+(tired ? 18 : -13)*dt); cat.x += (rat.x-cat.x)/d*Math.min(d,speed*dt); cat.z += (rat.z-cat.z)/d*Math.min(d,speed*dt); rat.strike(cat); result = rat.tick(dt,{cat,hold}); }
+            if (result === 'won') won++;
+        }
+        assert.ok(won >= 15,String(won)); assert.equal(GOLDEN.grabs,3);
+    });
+    it('sends a race that drops loot and bumps whoever stands on the road', () => {
+        const race = new DerbyGuest({x:0,z:0},seeded(4)), cat = {x:0,z:0,height:0}; let result, coins = 0;
+        for (let i=0;i<4000 && !result;i++) { const c = race.coins[0]; if (c) { const d = distance(c,cat) || 1; cat.x += (c.x-cat.x)/d*Math.min(d,4*dt); cat.z += (c.z-cat.z)/d*Math.min(d,4*dt); } result = race.tick(dt,{cat}); coins += race.events.splice(0).filter(e => e.type === 'coin').length; }
+        assert.equal(result,'won'); assert.ok(coins >= 12,String(coins)); assert.equal(race.karts.length,DERBY.karts);
+        const road = new DerbyGuest({x:0,z:0},seeded(4)), spot = road.path(1); let bumps = 0; for (let i=0;i<900;i++) { road.tick(dt,{cat:{...spot,height:0}}); bumps += road.events.splice(0).filter(e => e.type === 'bump').length; } assert.ok(bumps > 1);
+    });
+    it('has every line in English, Japanese and Burmese', () => {
+        const keys = Object.keys(en).filter(key => key.startsWith('ritual.')); assert.ok(keys.length > 80); assert.ok(!keys.some(key => key.startsWith('ritual.hint')));
+        for (const key of keys) for (const texts of [ja,my]) { assert.equal(typeof texts[key],'string',key); assert.deepEqual([...new Set(texts[key].match(/\{\w+\}/g))].sort(),[...new Set(en[key].match(/\{\w+\}/g))].sort(),key); }
+        for (const texts of [dialogEn,dialogJa,dialogMy]) { for (let i=0;i<7;i++) assert.ok(texts['dlg.ritual.chant.'+i]); for (let i=0;i<10;i++) assert.ok(texts['dlg.feast.'+i]); for (let i=0;i<4;i++) assert.ok(texts['dlg.feast.cat.'+i]); }
+        for (const id of Object.keys(CALLS)) { if (CALLS[id].big) assert.ok(en['ritual.name.'+id] && en['ritual.what.'+id],id); }
     });
 });

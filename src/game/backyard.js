@@ -356,7 +356,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
         pounce.hidePrompt();treeClimb.hidePrompt();
         gameSfx.stopChaseBark();gameSfx.stopAllSnores();
     }
-    function startFight(){
+    function startFight(duel=false){
         if(!rats.some(r=>r.ratModel) && !club)return false;
         theClub();
         origin=cat.clone();view={...look};
@@ -367,7 +367,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
         say('',0);
         pounce.hidePrompt();treeClimb.hidePrompt();
         gameSfx.stopChaseBark();gameSfx.stopAllSnores();
-        club.start();
+        club.start(duel);
         return true;
     }
     function startHeist(level){
@@ -431,6 +431,11 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
     function descend(name,start){
         void load(name).then(ok=>{ if(ok && safe && hole.visible && !player.underground)start(); });
         return true;
+    }
+    /** Somebody drags the cat down by the tail. The burrow opens right there, and that is also the way back. */
+    function pullDown(name,pos,start){
+        sinking=0;hole.visible=false;chosen=name;openHole(pos);chosen=null;age=riseTime+2;setRise(1);runner?.removeFromParent();
+        void load(name).then(ok=>{if(ok&&!player.underground)start();});
     }
     let safe=false;
     reset();
@@ -614,7 +619,7 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
         const offer=notes.find(n=>n.prompt);
         if(offer){marker.hidden=false;marker.textContent=(offer.key??useLabel())+'  '+offer.prompt;}
     }
-    return {reset,update,caught,summon:digBurrow,burrowNames:Object.fromEntries(BURROWS.map(id=>[id,TITLES[id]])),enter,load,get loading(){return loader.busy;},startCasino,startHeist,startFight,startXeno,startRatshot,startRace,leave,cellarFrame,renderYard,
+    return {reset,update,caught,summon:digBurrow,burrowNames:Object.fromEntries(BURROWS.map(id=>[id,TITLES[id]])),enter,load,get loading(){return loader.busy;},pullDown,startCasino,startHeist,startFight,startXeno,startRatshot,startRace,leave,cellarFrame,renderYard,
         get xeno(){return xeno?.active ? xeno : null;},
         get ratshot(){return shooter?.active ? shooter : null;},
         get race(){return racer?.active ? racer : null;},

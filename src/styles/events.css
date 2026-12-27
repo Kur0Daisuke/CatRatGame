@@ -116,3 +116,15 @@ body.in-saucer :is(.yard-marker,.yard-event:not(.ufo-sign)){display:none}
 /* A word about the full game, on the results that Zen shows in the yard */
 .heist-card .mini-more{margin:0 0 14px;padding:10px 14px;border-left:3px solid var(--slab-accent);background:#ffe0a014;color:var(--slab-ink);font-size:13px;line-height:1.5;text-align:left}
 .heist-tiers.is-single{grid-template-columns:1fr}
+
+/* A hand with the Don */
+.don-bet{display:flex;align-items:center;gap:14px;justify-content:center;margin:0 0 16px;color:var(--slab-mute);font:600 14px/1.3 Oswald,"Noto Sans Myanmar",sans-serif}
+.don-bet input{width:150px;padding:9px;border:2px solid #9b7a4a;background:#120c08;color:#ffdb83;font:600 22px Oswald,sans-serif;text-align:center}
+.don-cards{display:flex;justify-content:center;gap:26px;margin:4px 0 18px}
+.don-card{width:86px;height:118px;border-radius:8px;display:grid;place-content:center;gap:8px;background:#f7f0dd;color:#8d2431;box-shadow:0 6px 16px #0008,inset 0 0 0 3px #fff}
+.don-card b{font:700 44px/1 Georgia,serif}.don-card small{font:600 11px/1.2 Oswald,"Noto Sans Myanmar",sans-serif;letter-spacing:.05em;color:#4b3a2c}
+.don-card.is-back{background:repeating-linear-gradient(45deg,#7c2030 0 7px,#8f2b3b 7px 14px);color:#ffe2a8}.don-card.is-back small{color:#ffe2a8}
+
+/* Too close to a ritual */
+.ritual-dread{position:fixed;inset:0;z-index:12;opacity:0;pointer-events:none;background:radial-gradient(ellipse at 50% 52%,transparent 42%,#3a020066 72%,#160000e6 108%);mix-blend-mode:multiply}
+body:not([data-phase="playing"]) .ritual-dread{visibility:hidden}

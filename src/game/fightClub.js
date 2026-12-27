@@ -44,12 +44,14 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         focus.set(0,.3,.8);
         lift = 0;
     }
-    function start() {
+    /** `duel`: only the Champion, for a single bout. */
+    function start(duel = false) {
         active = true;
-        game.reset(); room.reset();
+        game.reset(); room.reset(); game.duel = duel;
         room.scene.add(player.container);
         look.yaw = 0; look.pitch = .7;
         home();
+        if (duel) { document.body.classList.add('in-fight'); game.kos = REQUIRED_ROUNDS; game.skipped = true; stride = null; filmSet = nextDuel(); roll('duel'); return; }
         mode = 'film'; time = 0; line = -1; filmSet = nextSet();
         stride = catStride(player.catModel);
         cat.set(0,TUNNEL_FLOOR,MOUTH+WALK_LENGTH);

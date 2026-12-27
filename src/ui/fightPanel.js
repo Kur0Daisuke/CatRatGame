@@ -71,9 +71,9 @@ export function fightPanel() {
                 cell.prepend(element('strong','',String(value)));
                 stats.append(cell);
             }
-            const forfeited = result === 'lost' && game.kos >= REQUIRED_ROUNDS;
+            const forfeited = result === 'lost' && game.kos >= REQUIRED_ROUNDS && !game.duel;
             const body = [
-                element('p','',t(forfeited ? 'fight.lostPurse' : 'fight.'+result+'Text')),
+                element('p','',t(game.duel ? 'ritual.duel.'+result : forfeited ? 'fight.lostPurse' : 'fight.'+result+'Text')),
                 stats
             ];
             if (titles.length) body.push(element('div','heist-awards',t('fight.unlocked',{list:titles.join('  ★  ')})));

@@ -11,13 +11,13 @@ export const NIGHT_CHANCE = 1 / 3;
  * `update` returns what should happen now: 'step', 'scare', 'banish', 'home' or null.
  */
 export function createHaunt(random = Math.random) {
-    let state, step, wait, held, restless, zen, armed, rolled;
+    let state, step, wait, held, restless, zen, armed, rolled, called = false;
 
     function home() {
         state = 'post';
         step = -1;
         held = restless = 0;
-        armed = false;
+        armed = called = false;
     }
 
     function arm(chance, soonest, spread) {
@@ -51,7 +51,7 @@ export function createHaunt(random = Math.random) {
             return 'home';
         }
         if (state === 'post') {
-            if (!armed || (zen && dark < 0.75) || !calm) return null;
+            if (!armed || (zen && dark < 0.75 && !called) || !calm) return null;
             wait -= dt;
             if (wait > 0 || seen) return null;
             state = 'stalk';
@@ -95,6 +95,9 @@ export function createHaunt(random = Math.random) {
 
     return {
         reset, update,
+        /** Somebody has asked for him. He comes at any hour. */
+        call() { if (state !== 'post') return; armed = called = true; wait = 1.5; },
+        get called() { return called; },
         /** There was no room to stand. Try again shortly. */
         retry() { wait = 0.8; if (step > 0) step--; },
         /** Three o'clock is over. On a bad night it comes down from the attic sooner, on a good one it stays there. */
