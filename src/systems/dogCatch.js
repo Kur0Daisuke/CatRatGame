@@ -37,14 +37,14 @@ export const DOG_QTE = { speed: 0.94, zoneWidth: 0.16, speedJitter: 0.08 };
  * Clearing every round frees the cat and stuns the dog for 3 seconds.
  */
 export class DogCatchSystem {
-    constructor({ camera, renderer, player, dog, isPounceActive, onQteStart, isHuntEnded, onCatFreed, tryBlockCatch }) {
+    constructor({ camera, renderer, player, dog, isPounceActive, onBitten, isHuntEnded, onCatFreed, tryBlockCatch }) {
         this.camera = camera;
         this.renderer = renderer;
         this.player = player;
         this.primaryDog = this.dog = dog;
         this.tryBlockCatch = tryBlockCatch ?? null;
         this.isPounceActive = isPounceActive ?? (() => false);
-        this.onQteStart = onQteStart ?? null;
+        this.onBitten = onBitten ?? null;
         this.isHuntEnded = isHuntEnded ?? (() => false);
         this.onCatFreed = onCatFreed ?? null;
 
@@ -187,7 +187,6 @@ export class DogCatchSystem {
     }
 
     beginQte() {
-        this.onQteStart?.();
         if (this.isHuntEnded()) {
             this.abort();
             return;
@@ -274,6 +273,9 @@ export class DogCatchSystem {
             this.catSpeech.say(pickLine(CAT_ESCAPE));
             this.showToast('Slipped free — dog stunned', 'success');
         } else {
+            this.onBitten?.();
+            // That was the last heart. The result card needs the pointer.
+            if (this.isHuntEnded()) { this.abort(); return; }
             const pos = this.player.container.position;
             this.dog.catchImmunity = 1.85;
             this.dog.forceHunt(pos);

@@ -247,6 +247,21 @@ export class Dog {
         this.speech.say(pickLine(shared ? DOG_SHIFT : DOG_NAP), 2.6);
     }
 
+    /** Zen: the dog lies in its house and only a scout's whistle gets it out. */
+    sleepIn(den) {
+        this.hideOffstage();
+        this.den = den;
+        this.container.visible = true;
+        this.deployed = true;
+        this.deepSleep = true;
+        this.state = 'sleep';
+        this.denTime = 3;
+        this.napLeft = NAP_SECONDS;
+        this.headingYaw = den.yaw;
+        this.placeAtDen(BED);
+        applyTerrainPose(this.container, den.yaw, 0);
+    }
+
     leaveNap(next) {
         this.state = 'denOut';
         this.denTime = 0;
@@ -296,19 +311,21 @@ export class Dog {
                 }
             }
         } else {
-            this.napLeft -= delta;
+            if (!this.deepSleep) this.napLeft -= delta;
             this.placeAtDen(BED);
             const lie = Math.min(1, this.denTime * 2);
             // The legs fold away under the floorboards and the ribs rise and fall.
-            this.model.scale.y = this.modelBaseScale * (1 - lie * (0.12 + 0.03 * Math.sin(this.worldTime * 2.2)));
-            this.model.position.y = this.footY * this.model.scale.y / this.modelBaseScale - lie * TARGET_HEIGHT * 0.36;
-            this.model.rotation.x = lie * 0.08;
-            this.model.rotation.z = 0;
+            if (this.model) {
+                this.model.scale.y = this.modelBaseScale * (1 - lie * (0.12 + 0.03 * Math.sin(this.worldTime * 2.2)));
+                this.model.position.y = this.footY * this.model.scale.y / this.modelBaseScale - lie * TARGET_HEIGHT * 0.36;
+                this.model.rotation.x = lie * 0.08;
+                this.model.rotation.z = 0;
+            }
             if (Math.floor(this.denTime / 9) !== Math.floor((this.denTime - delta) / 9)) this.speech.say(dlg('dlg.dog.zzz'), 4, { voice: false });
             if (this.noise?.expires < this.worldTime) this.noise = null;
             const p = player.container.position, d = this.container.position;
             const present = player.isDeployed && !player.invisible && !player.isAbducted;
-            if (this.denTime > 2 && present && (this.noise || wakesDog(player.soundDecibel, Math.hypot(p.x - d.x, p.z - d.z)))) {
+            if (!this.deepSleep && this.denTime > 2 && present && (this.noise || wakesDog(player.soundDecibel, Math.hypot(p.x - d.x, p.z - d.z)))) {
                 this.huntPoint.set(p.x, 0, p.z);
                 this.hasHuntPoint = true;
                 this.cue('growl');
@@ -322,6 +339,8 @@ export class Dog {
     }
 
     hideOffstage() {
+        this.deepSleep = false;
+        this.bait = null;
         this.homebound = false;
         this.deployed = false;
         this.dropping = false;
@@ -473,6 +492,8 @@ export class Dog {
                     this.idleLeft = 0.5;
                 }
             }
+        } else if (this.bait) {
+            moving = this.updateBait(delta);
         } else {
             const movement = pursue(this, player, rats, delta);
             if (movement !== null) moving = movement;
@@ -527,6 +548,34 @@ export class Dog {
         }
         this.tryGreet(rats);
         return true;
+    }
+
+    /** Free to leave everything for a strip of bacon. */
+    get canSnack() {
+        return this.deployed && !this.dropping && !this.napping && !this.bait && !this.homebound &&
+            ['wander', 'greet', 'search', 'suspicious', 'hunt', 'sheltering'].includes(this.state);
+    }
+
+    /** Runs to the bacon and eats. Nothing else matters until it is gone. */
+    updateBait(delta) {
+        const bait = this.bait;
+        this.seeingCat = false;
+        this.noise = null;
+        if (this.state !== 'wander') {
+            this.stopBark();
+            this.clearHunt();
+            this.feedback.hide();
+            this.state = 'wander';
+        }
+        if (!bait.eating && this.moveToward(bait.x, bait.z, 4.6, delta) > 0.7) return true;
+        bait.eating = true;
+        bait.left -= delta;
+        this.face(bait.x, bait.z, delta);
+        if (bait.left <= 0) {
+            this.bait = null;
+            this.idleLeft = 1.5;
+        }
+        return false;
     }
 
     applyPlayBounce(moving, delta) {

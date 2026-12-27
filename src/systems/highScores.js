@@ -5,6 +5,9 @@ import { t } from '../i18n/index.js';
 const LEADERBOARD_URL = '/api/leaderboard';
 const MAX_ENTRIES = 8;
 
+/** Off while the leaderboard is being reworked: nothing is fetched, saved or uploaded, and Casa Gato hides its board. */
+export const LEADERBOARD_ON = false;
+
 export { compareScores };
 
 /** @type {{ timeSeconds: number, livesLeft: number, catLabel: string, savedAt?: string, id?: number }[]} */

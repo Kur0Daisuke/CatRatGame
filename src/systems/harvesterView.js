@@ -6,7 +6,7 @@ import { distance } from './harvester.js';
 
 const green = 0x98c7ac, gold = 0xeac58a, red = 0xe78b6b, cyan = 0x92c4e2;
 export function beamColor(state) {
-    if (state === 'emp') return cyan;
+    if (state === 'emp' || state === 'stunned' || state === 'ride') return cyan;
     if (state === 'warning') return gold;
     if (state === 'beam' || state === 'lift' || state === 'collect') return red;
     return green;
@@ -15,7 +15,7 @@ const mesh = (geo, color, extra) => new T.Mesh(geo, new T.MeshBasicMaterial({ co
 const group = parent => { const g = new T.Group(); parent.add(g); return g; };
 
 // Conform the danger boundaries to the garden instead of clipping through slopes.
-function boundary(parent, width = 0.067, opacity = 0.66) {
+export function boundary(parent, width = 0.067, opacity = 0.66) {
     const band = mesh(new T.RingGeometry(0.9, 1, 72), gold, { side: T.DoubleSide, transparent: true, opacity, depthWrite: false });
     band.frustumCulled = false;
     parent.add(band);
@@ -35,7 +35,7 @@ function boundary(parent, width = 0.067, opacity = 0.66) {
 }
 
 // Horizontal cross-sections keep the footprint circular even on the angled beams.
-function column(parent) {
+export function column(parent) {
     const geometry = new T.CylinderGeometry(0.08, 1, 1, 48, 1, true);
     geometry.translate(0, -0.5, 0);
     const material = new T.ShaderMaterial({
@@ -200,16 +200,23 @@ export function createHarvesterView(scene, sky, player, catLength) {
             restore = null;
         }
     }
+    /** The lamps of the sky stutter. The session puts them right after every frame. */
+    function flicker(amount, time) {
+        const lights = [sky.sunLight, sky.skyFill, sky.fillLight];
+        restore ??= lights.map(l => l.intensity);
+        const drop = Math.sin(time * 31) * Math.sin(time * 7.3) > 0.35 ? amount * 0.75 : 0;
+        for (const l of lights) l.intensity *= 1 - drop;
+    }
     function draw(b, cat, ship) {
         const { state, time, elapsed: t, pos } = b;
         root.visible = true;
-        const arrival = state === 'arrival', crash = state === 'overload';
+        const arrival = state === 'arrival', down = state === 'stunned' || state === 'ride', crash = state === 'overload' || down;
         const warning = state === 'warning', active = state === 'beam';
         const pulse = state === 'scan' || state === 'emp';
         const color = beamColor(state);
         if (arrival) {
             const lights = [sky.sunLight, sky.skyFill, sky.fillLight];
-            restore = lights.map(l => l.intensity);
+            restore ??= lights.map(l => l.intensity);
             for (const l of lights) l.intensity *= 0.64 + 0.25 * Math.cos(t * 12);
         }
         const sx = arrival ? b.origin.x + (t - 1.5) * 10 : pos.x;
@@ -239,6 +246,7 @@ export function createHarvesterView(scene, sky, player, catLength) {
         });
         bands.forEach((band,i) => {
             const r = b.rings[i];
+            if (down) return band(i ? null : pos, state === 'ride' ? 0.7 + 2.6 * Math.max(0, 1 - t / 1.15) : 3.4, state === 'ride' ? gold : cyan);
             if (!i && pulse) band(pos, b.wave || 0.75 + t * 0.4, color);
             else if (!i && state === 'collect') band(b.rat.ratContainer.position, 1.65, cyan);
             else band(r, r?.radius, color);
@@ -246,7 +254,7 @@ export function createHarvesterView(scene, sky, player, catLength) {
         beams.forEach((drawBeam,i) => {
             const circle = b.rings[i];
             const target = i ? (active && circle) : (arrival || crash ? null : circle || pos);
-            drawBeam(ship, target, circle?.radius ?? (state === 'collect' ? 1.65 : b.cfg.radius),
+            drawBeam(ship, state === 'fooled' && i ? null : target, circle?.radius ?? (state === 'collect' ? 1.65 : b.cfg.radius),
                 color, time, active || state === 'lift' || state === 'collect' ? 1 : 0.55);
         });
         exposure(b.exposure > 0 ? cat : null, 0.35 + 0.7 * (1 - b.exposure / b.cfg.capture), 0xffedb4);
@@ -286,5 +294,5 @@ export function createHarvesterView(scene, sky, player, catLength) {
         dust.forEach(m => m.position.copy(position));
     }
     function hide() { restoreLights(); root.visible = aura.visible = false; }
-    return { garden, ready: garden.ready, draw, hide, warm, reward, restoreLights };
+    return { garden, ready: garden.ready, draw, flicker, hide, warm, reward, restoreLights };
 }

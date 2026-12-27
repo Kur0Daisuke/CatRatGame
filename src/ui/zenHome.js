@@ -6,8 +6,9 @@ import {bestiary} from '../game/bestiary.js';
 import {trophies,zenHomeModel} from '../game/zenHomeModel.js';
 import {SOUVENIRS,STYLES,UPGRADES,napThief,visitorFor} from '../game/zenProfile.js';
 import {job} from '../game/zenGuild.js';
+import {INSTINCTS,SECOND_SLOT_RANK} from '../game/instincts.js';
 import {achievementSummary,renderAchievementsHtml} from '../systems/achievements.js';
-import {loadLeaderboard,renderHighScoresHtml} from '../systems/highScores.js';
+import {LEADERBOARD_ON,loadLeaderboard,renderHighScoresHtml} from '../systems/highScores.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {START_LIVES} from '../systems/huntSession.js';
 import {bindWardrobe,wardrobeHtml} from './wardrobePanel.js';
@@ -21,6 +22,7 @@ const PLACES={
     cushion:icon('M3 13c0-3 4-4 9-4s9 1 9 4-4 5-9 5-9-2-9-5zm12-9h5v1.4L17.2 8H20v1.5h-5V8.1L17.8 5.500H15z'),
     tag:icon('M12 2a3 3 0 0 1 2.8 4.100A8 8 0 1 1 9.2 6.1 3 3 0 0 1 12 2zm0 1.800a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.400zM9 13.500a1.2 1.6 0 1 0 0-.1zm3.8-1.700a1.2 1.6 0 1 0 0-.1zm-3 6.200c0-1.8 1-2.8 2.2-2.800s2.2 1 2.2 2.800z'),
     board:icon('M3 4h18v12h-3v5h-2v-5H8v5H6v-5H3zm3 2.500v6h3.500v-6zm5 0v5h3.200v-5zm4.7 0v6.500H18v-6.500z'),
+    instincts:icon('M12 4.500C6.500 4.500 2.700 9 1.500 12c1.200 3 5 7.500 10.500 7.500S21.300 15 22.500 12C21.300 9 17.500 4.500 12 4.500zm0 3a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zm0 .8c-1 1.300-1.400 2.500-1.400 3.700s.4 2.400 1.400 3.700c1-1.300 1.400-2.500 1.400-3.700s-.4-2.400-1.400-3.700z'),
     cabinet:icon('M7 3h10v2h3v2.500c0 2.5-1.5 4-3.6 4.200A5 5 0 0 1 13 14.400V17h3v3H8v-3h3v-2.600a5 5 0 0 1-3.4-2.700C5.5 11.5 4 10 4 7.500V5h3zm0 3.600H5.600v.9c0 1.3.5 2.1 1.4 2.400zm10 0v3.300c.9-.3 1.4-1.1 1.4-2.400v-.9z'),
     fence:icon('M4 7l2-3 2 3v2h2.500V5L12 2.5 13.5 5v4H16V7l2-3 2 3v13h-4v-3h-2.500v3h-3v-3H8v3H4zm4 4.500v3h2.500v-3zm5.5 0v3H16v-3z'),
     trunk:icon('M12 3a2.6 2.6 0 0 1 1.2 4.900v1.300l8 5.800c1.5 1.1.8 3-1 3H3.800c-1.8 0-2.5-1.9-1-3l8.4-6V6.600c1.3 0 1.7-.5 1.7-1.100a.9.9 0 0 0-1.8 0H9.400A2.6 2.6 0 0 1 12 3zm0 7.800L5.5 15.600h13z'),
@@ -86,8 +88,8 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
         find('sign').classList.toggle('gilded',wallet.guild.rank()>=8||prize?.kind==='plate');
         leave.textContent=label(inYard?'yard':'back');
     }
-    function places(){return Object.keys(PLACES).filter(id=>id!=='cushion'||inYard);}
-    const fresh={notes:()=>bestiary.unread.length>0,cabinet:()=>news.pending('achievements').size>0||profile.souvenirs.some(id=>unseen.has(id)),trunk:()=>news.pending('customize').size>0,board:()=>unseen.has('rank')||wallet.guild.state.active.some(a=>a.n===job(a.id).goal)};
+    function places(){return Object.keys(PLACES).filter(id=>(id!=='cushion'||inYard)&&(id!=='fence'||LEADERBOARD_ON));}
+    const fresh={instincts:()=>wallet.instincts.idle,notes:()=>bestiary.unread.length>0,cabinet:()=>news.pending('achievements').size>0||profile.souvenirs.some(id=>unseen.has(id)),trunk:()=>news.pending('customize').size>0,board:()=>unseen.has('rank')||wallet.guild.state.active.some(a=>a.n===job(a.id).goal)};
     let unseen=new Set();
     function paintDock(){
         const focused=document.activeElement?.dataset?.place;
@@ -136,6 +138,18 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
             }
             el(page,'p','casa-copy',t('guild.rules'));
         },
+        instincts(){
+            const {instincts}=wallet,rank=wallet.guild.rank();
+            el(page,'p','casa-copy is-big',t('instinct.worn',{n:instincts.worn().length,all:instincts.slots()}));
+            for(const {id,rank:need,art:sign} of INSTINCTS){
+                const known=instincts.known(id),on=instincts.wears(id),row=el(page,'article','casa-instinct'+(on?' is-worn':known?'':' is-far'));
+                el(row,'i','',known?sign:'？');el(row,'b','',known||need?t('instinct.'+id):t('instinct.secret'));el(row,'p','',known||need?t('instinct.'+id+'.how'):t('instinct.scroll'));
+                if(!known){el(row,'small','',need?t('guild.rank')+' '+need:'📜');continue;}
+                const b=button(row,t(on?'instinct.off':'instinct.on'),()=>{instincts.toggle(id);gameSfx.tutorialSound('success');paint();page.querySelector(`[data-instinct="${id}"]`)?.focus({preventScroll:true});},'wood-btn'+(on?'':' is-go'));
+                b.dataset.instinct=id;b.setAttribute('aria-pressed',String(on));
+            }
+            el(page,'p','casa-copy',rank<SECOND_SLOT_RANK?t('instinct.second',{n:SECOND_SLOT_RANK}):t('instinct.rule'));
+        },
         cabinet(){
             const pending=news.pending('achievements'),got=trophies();
             const things=el(page,'div','casa-finds');
@@ -145,7 +159,7 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
                 row.classList.toggle('has-new',unseen.has(id));
                 el(row,'b','',has?casa('gift.'+id):'？');el(row,'span','',casa('how.'+id));
             }
-            if(profile.owned.includes('cabinet'))el(things,'small','',label('prizes')+'  '+got.filter(Boolean).length+' / 5');
+            el(things,'small','',label('prizes')+'  '+got.filter(Boolean).length+' / '+got.length);
             const list=el(page,'div','achievements-body');
             list.innerHTML=renderAchievementsHtml();
             for(const row of list.querySelectorAll('[data-achievement]'))row.classList.toggle('has-new',pending.has('award:'+row.dataset.achievement));
@@ -335,9 +349,10 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
             else player.container.visible=false;
             art.refresh(profile,wallet.guild.rank());art.lightYard(night);art.dress();art.enter();
             unseen=new Set(wallet.takeNews());
-            const rank=wallet.guild.rank(),saved=wallet.takeRecovered();
+            const rank=wallet.guild.rank(),saved=wallet.takeRecovered(),refund=wallet.takeRefund();
             slipIn([
                 saved&&casa('recovered',{n:num(saved)}),
+                refund&&casa('refund',{n:num(refund)}),
                 unseen.has('rank')&&t('guild.rank')+' '+rank+'  ·  '+t('guild.rank'+(rank-1)+'.title'),
                 ...[...unseen].filter(id=>id!=='rank').map(id=>casa('found',{item:casa('gift.'+id)}))
             ].filter(Boolean));

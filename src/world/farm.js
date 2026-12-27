@@ -1120,7 +1120,9 @@ export function createFarm(scene, terrain) {
         den: {
             ...SPOTS.doghouse,
             stir(amount, open) { for (const part of kennel.children) if (part.isMesh) part.rotation.z = Math.sin(time * 48) * .02 * amount; denEyes = open; },
-            leave() { this.stir(0, null); dogHome = false; }
+            leave() { this.stir(0, null); dogHome = false; },
+            /** The dog itself lies inside, so the painted eyes stay shut. */
+            asleep() { dogHome = false; }
         },
         /** The Harvester leaves its winner's portrait in the corn. */
         markVictory() {

@@ -1,5 +1,5 @@
 import { huntRecord } from '../game/huntRecord.js';
-import { formatHuntTime, saveRun } from './highScores.js';
+import { formatHuntTime, LEADERBOARD_ON, saveRun } from './highScores.js';
 import { CATCHES_PER_HEART, advanceZenRecovery, huntEndsOnCatchCount, zenMarkForKind } from '../game/zenRules.js';
 import { bindLabel, getBind, matchesBind, onKeybindsChange } from '../core/keybinds.js';
 import { createHoldRepeat, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
@@ -323,7 +323,7 @@ export function createHuntSession({ onEnd, getCatLabel, getCatchCount, getBestTi
             if(wallet.failed)appendDetail(t('home.error'));
         }
         onEnd?.(result);
-        if (reason !== 'win') return;
+        if (reason !== 'win' || !LEADERBOARD_ON) return;
         saveEl.textContent = t('end.saving');
         const saved = await saveRun({ timeSeconds: result.elapsed, livesLeft: result.lives, catLabel: label });
         if (generation !== current || overlayEl.hidden) return;
@@ -356,10 +356,11 @@ export function createHuntSession({ onEnd, getCatLabel, getCatchCount, getBestTi
         noteZenCatch,
         wallet,
         addHeistMarks(value) {return wallet.earn(value);},
-        noteHarvesterVictory() {return wallet.earn(2000);},
-        rest(){
+        rest(){return this.heal(1);},
+        /** False when every heart is there already. */
+        heal(n){
             if(!wallet.active||lives>=START_LIVES)return false;
-            lives++;
+            lives=Math.min(START_LIVES,lives+n);
             syncHud();
             return true;
         },

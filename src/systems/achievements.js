@@ -75,6 +75,11 @@ export const ACHIEVEMENTS = [
     {id:'ratshot-alien',name:'Close Encounter',detail:'Beat the Visitor in Ratshot.'},
     {id:'ratshot-shake',name:'Shakedown',detail:'Shake out fifteen dizzy rats in one run of Ratshot.'},
     {id:'ratshot-return',name:'Return to Sender',detail:'Shoot a soup can back at the Sardine Tank.'},
+    {id:'race-first',name:'Tin Can Champion',detail:'Win a race in the Underground Grand Prix.'},
+    {id:'race-dry',name:'Dry Paws',detail:'Win a race without falling off the jump.'},
+    {id:'race-dog',name:'Bad Dog, Good Lap',detail:'Win a race with the dog on the track.'},
+    {id:'race-ufo',name:'Road Closed',detail:'Win a race after a UFO has taken the road.'},
+    {id:'race-cup',name:'Cat Class Hero',detail:'Win a Grand Prix cup.'},
 ];
 
 const listeners = new Set();
@@ -230,7 +235,7 @@ function statCell(label, value) {
 }
 
 /** Current adaptive skill-check level, shown above the stats. */
-export function skillRankHtml(level) {
+export function skillRankHtml(level, fixed = false) {
     const info = qteRankInfo(level);
     const pips = Array.from({ length: info.total }, (_, i) =>
         `<span class="ach-skill-pip${i < info.rank ? ' is-on' : ''}"></span>`).join('');
@@ -239,7 +244,7 @@ export function skillRankHtml(level) {
         <p class="ach-skill-name">${escapeHtml(t('ach.rank.' + info.name.toLowerCase()) || info.name)}
             <span class="ach-skill-pips" role="img" aria-label="${escapeHtml(t('ach.rankOf', { rank: info.rank, total: info.total }))}">${pips}</span>
         </p>
-        <p class="ach-skill-hint">${escapeHtml(info.top ? t('ach.rankTop') : t('ach.rankEase', { n: 4 }))}</p>
+        <p class="ach-skill-hint">${escapeHtml(fixed ? t('settings.skillFixedHint') : info.top ? t('ach.rankTop') : t('ach.rankEase', { n: 4 }))}</p>
     </div>`;
 }
 
@@ -270,7 +275,7 @@ export function renderAchievementsHtml() {
             </div>
         </li>`;
     }).join('');
-    return `<p class="ach-summary">${t('ach.summary', { done, total: ACHIEVEMENTS.length })}</p>${skillRankHtml(qteSkill.level)}${stats}<ul class="ach-list">${rows}</ul>`;
+    return `<p class="ach-summary">${t('ach.summary', { done, total: ACHIEVEMENTS.length })}</p>${skillRankHtml(qteSkill.level, qteSkill.fixed !== null)}${stats}<ul class="ach-list">${rows}</ul>`;
 }
 
 export function beginHunt() {
@@ -422,6 +427,13 @@ export function noteHunt(result,game){
 export function noteRatshot(result,game){
     const titles=[];
     for(const id of [...shotFeats(result,game),...synergyFeats(synergyProgress(game.evolutions),game.evolutions?.size,result==='won' && game.encounter==='tank')])grant(titles,id);
+    return titles;
+}
+
+/** Returns the names of achievements a race or a cup unlocked. See raceFeats. */
+export function noteRace(feats) {
+    const titles = [];
+    for (const id of feats) grant(titles,id);
     return titles;
 }
 

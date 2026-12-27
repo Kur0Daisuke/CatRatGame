@@ -53,6 +53,7 @@ export function createFilm({films,cues = {},during = {},wait = () => true,text})
     function finish() { const last = name; if (clear()) done(last); }
     return {
         get active() { return !!name; },
+        get shot() { return name ? films[name][shot]?.[0] : ''; },
         start(which, onDone) { clear(); name = which; shot = -1; done = onDone; document.body.classList.add('heist-film'); skip.textContent = t('heist.skip'); skip.hidden = false; next(); },
         stop:clear,skip:finish,
         /** Moves the camera. True on the first frame of a shot, which has to cut and not glide. */

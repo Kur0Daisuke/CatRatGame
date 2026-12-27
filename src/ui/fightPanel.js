@@ -61,7 +61,7 @@ export function fightPanel() {
             ]);
             confetti.start();
         },
-        show(result, game, {titles,zen,again,leave}) {
+        show(result, game, {titles,zen,again,leave,more = ''}) {
             panel.classList.toggle('heist-gold',result === 'champion');
             const stats = element('div','heist-stats','');
             const seconds = Math.round(game.elapsed);
@@ -77,10 +77,12 @@ export function fightPanel() {
                 stats
             ];
             if (titles.length) body.push(element('div','heist-awards',t('fight.unlocked',{list:titles.join('  ★  ')})));
+            if (more) body.push(element('p','mini-more',more));
             open(t('fight.kicker'),t('fight.'+result),body,[
                 button('is-go',t(zen ? 'heist.continue' : 'heist.replay'),'',again),
-                button('is-quit',t(zen ? 'zen.saveAndLeave' : 'menu.mainMenu'),'',leave)
+                ...(zen ? [] : [button('is-quit',t('menu.mainMenu'),'',leave)])
             ]);
+            card.querySelector('.heist-tiers')?.classList.toggle('is-single',zen);
             if (result !== 'lost') confetti.start();
         },
         update(pad, dt) {

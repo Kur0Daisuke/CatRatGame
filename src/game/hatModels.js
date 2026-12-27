@@ -287,4 +287,19 @@ function antenna() {
     const dial = put(new T.CylinderGeometry(.068,.072,.03,21),red,0,.165,.372); dial.rotation.x = Math.PI/2-.42; const needle = put(new T.BoxGeometry(.012,.062,.012),new T.MeshStandardMaterial({color:0xfff3d0}),0,.178,.395); needle.rotation.set(-.42,0,-.5);
     hat.userData.brim = .03; return hat;
 }
-export const hatModels = {royal,fedora,don,propeller,crown,visor,aces,graduate,helmet,hood,antenna};
+/** Half a ping-pong ball, a stripe of checks and goggles made from two bottle bottoms. */
+function racer() {
+    const {hat,put} = sew(), shell = new T.MeshPhysicalMaterial({color:0xc8322a,roughness:.28,clearcoat:.9,clearcoatRoughness:.15,envMap:ringLight(),envMapIntensity:.7,side:T.DoubleSide}), strap = cloth(0x2a1c14,twill(),.7,.3), steel = gleam(0xc8ced1,.2);
+    const dome = k => (u,v) => { const a = u*TAU, q = v*Math.PI/2; return [Math.cos(a)*.385*k*Math.cos(q)**.8,.03+.33*k*Math.sin(q),Math.sin(a)*.41*k*Math.cos(q)**.8]; };
+    put(sheet(72,22,dome(1)),shell);
+    // The stripe runs from the brow to the neck.
+    const flagged = drawn('racer',64,512,(ctx,w,h) => { for (let x=0;x<4;x++) for (let y=0;y<32;y++) { ctx.fillStyle = (x+y)%2 ? '#f6ecd4' : '#1b1714'; ctx.fillRect(x*w/4,y*h/32,w/4,h/32); } });
+    put(sheet(8,48,(u,v) => { const s = (v-.5)*Math.PI*.98, x = (u-.5)*.2; return [x,.034+.334*Math.cos(s)**.9*(1-x*x*2),Math.sin(s)*.415*Math.max(.02,Math.abs(Math.sin(s)))**0]; },false),new T.MeshPhysicalMaterial({map:flagged,roughness:.35,clearcoat:.8,side:T.DoubleSide}));
+    put(new T.TorusGeometry(.392,.018,10,72).rotateX(Math.PI/2),cloth(0x1d1613,twill(),.6,.3),0,.03,0).scale.z = 1.06;
+    put(sheet(72,3,(u,v) => { const a = u*TAU, r = 1.012; return [Math.cos(a)*.385*r,.09+.05*v,Math.sin(a)*.41*r]; }),strap);
+    const glass = new T.MeshPhysicalMaterial({color:0x7fd0e8,transparent:true,opacity:.6,roughness:.06,clearcoat:1,envMap:ringLight(),envMapIntensity:1.6});
+    for (const s of [-1,1]) { const x = s*.125, ring = put(new T.TorusGeometry(.092,.02,10,30),steel,x,.15,.39); ring.rotation.set(-.35,s*.28,0); const lens = put(new T.SphereGeometry(.09,20,10,0,TAU,0,Math.PI/2).rotateX(Math.PI/2).scale(1,1,.35),glass,x,.15,.392); lens.rotation.set(-.35,s*.28,0); }
+    put(new T.CylinderGeometry(.012,.012,.07,8).rotateZ(Math.PI/2),steel,0,.15,.415);
+    hat.userData.brim = .03; return hat;
+}
+export const hatModels = {royal,fedora,don,propeller,crown,visor,aces,graduate,helmet,hood,antenna,racer};

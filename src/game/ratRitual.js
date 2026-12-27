@@ -200,8 +200,15 @@ export function createRatRitual(random = Math.random) {
         accelerated = true;
         earliest = wait;
     }
+    /** Somebody talked: the next gathering is close, and `wait` tells how close. */
+    function foretell(seconds) {
+        if (event) return;
+        wait = Math.min(wait, seconds);
+        earliest = Math.min(earliest, seconds);
+        accelerated = true;
+    }
     function misfire(catches, outcome = 'misfire') {
         if (event) abort(event.center, ritualTactics(catches), outcome);
     }
-    return { update, reset, postpone, misfire, get current() { return event; } };
+    return { update, reset, postpone, foretell, misfire, get wait() { return wait; }, get current() { return event; } };
 }

@@ -238,7 +238,7 @@ export function ratshotPanel({player,gameMusic}={}) {
             const visit = game.floor+'-'+game.stage;
             draw(ids,opened !== visit); opened = visit;
         },
-        show(result,game,{titles,zen,marks,again,leave,deeper}) {
+        show(result,game,{titles,zen,marks,again,leave,deeper,more = ''}) {
             panel.classList.toggle('heist-gold',result === 'won' && game.elite);
             const stats = element('div','heist-stats'), seconds = Math.round(game.elapsed);
             for (const [label,value] of [['ratshot.statRats',game.downed],['fight.statPerfect',game.perfects],['fight.statHits',game.hits],['fight.statTime',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')]]) { const cell = element('div','',t(label)); cell.prepend(element('strong','',String(value))); stats.append(cell); }
@@ -248,7 +248,9 @@ export function ratshotPanel({player,gameMusic}={}) {
             if (record.floor) body.push(element('p','shot-record',t('ratshot.record',{floor:record.floor,n:record.beaten.length,total:BOSSES.length})));
             if (titles.length) body.push(element('div','heist-awards',t('fight.unlocked',{list:titles.join('  ★  ')})));
             if (deeper) body.push(element('p','shot-deeper',t('ratshot.deeperText')));
-            open(t('ratshot.title'),t(result === 'won' ? words ? words+'.win' : 'ratshot.won' : 'ratshot.lost'),body,[...(deeper ? [button('is-go',t('ratshot.deeper'),'',deeper)] : []),button(deeper ? 'is-plain' : 'is-go',t(zen ? 'heist.continue' : 'heist.replay'),'',again),button('is-quit',t(zen ? 'zen.saveAndLeave' : 'menu.mainMenu'),'',leave)]);
+            if (more) body.push(element('p','mini-more',more));
+            open(t('ratshot.title'),t(result === 'won' ? words ? words+'.win' : 'ratshot.won' : 'ratshot.lost'),body,[...(deeper ? [button('is-go',t('ratshot.deeper'),'',deeper)] : []),button(deeper ? 'is-plain' : 'is-go',t(zen ? 'heist.continue' : 'heist.replay'),'',again),...(zen ? [] : [button('is-quit',t('menu.mainMenu'),'',leave)])]);
+            card.querySelector('.heist-tiers')?.classList.toggle('is-single',zen);
             if (result === 'won') confetti.start();
         },
         update(pad,dt) {

@@ -7,6 +7,7 @@ import { clampPositionToArena, resolveSphereOverlapXZ, applyTerrainPose, nudgePo
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { moveRatOnGround, steerEscape } from './ratMovement.js';
 import { claimSleepBush, ratNight, releaseSleepBush } from './ratNight.js';
+import { ratLure } from './ratLure.js';
 import { syncPouncerGuardAnchor } from './ratSpawn.js';
 import { createAvoidDebugGroup, syncAvoidSpotDebug, disposeAvoidDebug } from './ratAvoidDebug.js';
 import {
@@ -601,6 +602,13 @@ export class Rat {
     }
 
     pickRandomDestination(now) {
+        const cheese = this.golden ? null : ratLure(this.ratContainer.position);
+        if (cheese) {
+            const angle = Math.random() * Math.PI * 2, near = 0.55 + Math.random() * 0.9;
+            this.targetDestination.set(cheese.x + Math.cos(angle) * near, this.ratContainer.position.y, cheese.z + Math.sin(angle) * near);
+            clampPositionToArena(this.targetDestination);
+            return;
+        }
         if (this.kind === 'pouncer' && this.guardDumbRat) {
             syncPouncerGuardAnchor(this);
         }
@@ -746,6 +754,10 @@ export class Rat {
 
     updateNightSleep(delta, senses, catCenter, directCollision) {
         if (this.golden || !this.sleepsAtNight) return false;
+        if (ratLure(this.ratContainer.position)) {
+            if (this.isSleeping || this.sleepBush) this.wakeFromSleep();
+            return false;
+        }
         const night = ratNight();
         if (night < 0.35) {
             if (this.isSleeping || this.sleepBush) this.wakeFromSleep();
@@ -931,7 +943,9 @@ export class Rat {
                     this.kind === 'dumb' ? 2 + Math.random() * 3 : 1 + Math.random() * 2;
             } else {
                 dirToDest.normalize();
-                const walkRate = this.kind === 'scout' ? this.ratSpeed * 0.82 : this.ratSpeed;
+                // Nobody strolls toward a whole wheel of cheese.
+                const hurry = ratLure(ratPos) && dirToDest.length() > 0 && Math.hypot(this.targetDestination.x - ratPos.x, this.targetDestination.z - ratPos.z) > 2 ? 2 : 1;
+                const walkRate = (this.kind === 'scout' ? this.ratSpeed * 0.82 : this.ratSpeed) * hurry;
                 moveRatOnGround(this, dirToDest.x, dirToDest.z, walkRate, delta);
                 this.rotateTowards(this.targetDestination.clone());
             }
@@ -1150,7 +1164,7 @@ export class Rat {
             if (this.ratModel) this.ratModel.position.y = 0.1;
         } else if (this.state === 'WHISTLING') {
             if (!playerEntity.isDeployed || playerEntity.isAbducted) cancelWhistle(this);
-            else if (updateWhistle(this, deltaTime, senses, catCenter)) {
+            else if (updateWhistle(this, deltaTime * (playerEntity.quietPaws ?? 1), senses, catCenter)) {
                 gameSfx.playScoutWhistle(this);
             }
         } else if (this.isWarning) {

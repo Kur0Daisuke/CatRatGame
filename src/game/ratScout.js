@@ -91,7 +91,8 @@ export function startScoutWarning(scout, catCenter, allRats, now) {
     scout.isWarning = true;
     scout.warningTimer = 0;
     scout.warningBroadcastTimer = 0;
-    scout.warnsDog = dogIsPresent(dog);
+    // A dog fast asleep in Zen has to be whistled for. Nobody runs over to shake it.
+    scout.warnsDog = dogIsPresent(dog) && !(dog.deepSleep && dog.napping);
     scout.warnTargetRat = scout.warnsDog ? dog : findScoutWarnTarget(scout, allRats);
     scout.dogReport = { x: catCenter.x, z: catCenter.z };
     scout.state = 'WARNING';

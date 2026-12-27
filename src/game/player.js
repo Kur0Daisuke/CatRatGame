@@ -8,6 +8,7 @@ import { resolveTreeTrunkOverlapXZ } from '../world/trees.js';
 import { computeCatSourceDecibels } from '../systems/catSound.js';
 import { findPuddleAtPosition } from '../world/puddles.js';
 import { applyWalkBob, createWalkBob } from '../systems/walkBob.js';
+import { ALARM_DRAIN, ALARM_RECOVERY, isWinded, recoverStamina } from './stamina.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { codeMatchesBind, getBind, onKeybindsChange } from '../core/keybinds.js';
 import { applyEquippedHat } from './catHats.js';
@@ -29,6 +30,7 @@ export const CAT_MODELS = [
     { id: 'tuxedo', label: 'Tuxedo', url: '/models/cat-original.glb', finery: true },
     { id: 'tiger', label: 'Tiger', url: '/models/cat-original.glb', finery: true },
     { id: 'camo', label: 'Camouflage', url: '/models/cat-original.glb', finery: true },
+    { id: 'checkered', label: 'Checkered', url: '/models/cat-original.glb', finery: true },
     { id: 'gold', label: 'Solid Gold', url: '/models/cat-original.glb', finery: true }
 ];
 
@@ -112,7 +114,9 @@ export class Player {
         this.invisible = false;
         this._invulnLookActive = false;
         this.runStaminaDrain = 26;
-        this.runMinStamina = 8;
+        this.winded = false;
+        /** Next to Casa Gato the cat gets its breath back as fast as in a pond. */
+        this.atHome = false;
         this.drinkRate = 38;
         this.isDrinking = false;
 
@@ -390,6 +394,7 @@ export class Player {
         this.confuseStrength = 0;
         this.confuseLookDrift = 0;
         this.stamina = this.staminaMax;
+        this.winded = this.atHome = false;
         this.speedBoostMul = 1;
         this.slowMul = 1;
         this.invisible = false;
@@ -536,7 +541,8 @@ export class Player {
         const sneakHeld = this.sneakHeld || this.touchSneak || this.padSneak;
         const wantsRun = this.isMoving && runHeld && !sneakHeld;
         this.empLeft = Math.max(0, this.empLeft - delta);
-        const canRun = !this.empLeft && !this.runLocked && (this.underground || this.stamina > this.runMinStamina);
+        this.winded = isWinded(this.stamina, this.winded);
+        const canRun = !this.empLeft && !this.runLocked && (this.underground || !this.winded);
         this.isRunning = wantsRun && canRun;
         this.isSneaking = this.isMoving && sneakHeld && !runHeld;
         const pace = this.isRunning
@@ -547,16 +553,20 @@ export class Player {
         this.speed = pace * (this.empLeft ? 1 : this.speedBoostMul || 1) * (this.slowMul || 1);
 
         if (!this.underground && this.isRunning && !this.isStunned && !this.isRecovering && !this.leapActive) {
-            this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * delta);
+            this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * (this.harvesterActive ? ALARM_DRAIN : 1) * delta);
         }
 
         this.isDrinking = false;
         if (!this.leapActive && !this.isStunned && puddles.length > 0) {
             const puddle = findPuddleAtPosition(puddles, bodyCenter.x, bodyCenter.z);
             if (puddle) {
-                this.stamina = Math.min(this.staminaMax, this.stamina + this.drinkRate * delta);
                 this.isDrinking = true;
             }
+        }
+        if (!this.underground && !this.leapActive && !this.isStunned) {
+            this.stamina = recoverStamina(this.stamina, this.staminaMax, delta, {
+                moving: this.isMoving, running: this.isRunning, fast: this.isDrinking || this.atHome ? this.drinkRate : this.harvesterActive && !this.isRunning ? ALARM_RECOVERY : 0
+            });
         }
 
         this.soundTime += delta;

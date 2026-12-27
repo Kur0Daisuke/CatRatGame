@@ -100,7 +100,7 @@ function pickRefuge(dog, cat) {
 
 export function fleeUfo(dog, cat, elapsed, dt) {
     // A dog in its house pulls the blanket over its head and stays there.
-    if (!dog?.container || dog.napping) return;
+    if (!dog?.container || dog.napping || dog.bait) return;
     dog.container.visible = true;
     dog.container.scale.setScalar(1);
     if (dog.state !== 'sheltering') {

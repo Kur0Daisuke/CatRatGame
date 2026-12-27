@@ -21,7 +21,7 @@ export function setupScene() {
     const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 3.4, 5.6);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: mobile ? 'low-power' : 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ antialias: !mobile, stencil: true, powerPreference: mobile ? 'low-power' : 'high-performance' });
     const pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
     renderer.setPixelRatio(pixelRatio);
     // Slower devices settle on a slightly softer picture instead of a stutter.

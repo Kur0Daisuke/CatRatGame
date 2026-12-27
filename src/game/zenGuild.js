@@ -12,7 +12,9 @@ export const REWARDS=[
     {kind:'lights'},
     {kind:'hat',id:'royal'}
 ];
-export const ROOMS=['heist','casino','fight','lab','ratshot'];
+export const ROOMS=['heist','casino','fight','lab','ratshot','race'];
+/** Every adventure leaves something in the yard. The race asks for a whole cup. */
+const keepsake=data=>data.room!=='race'||data.cup===true;
 export const ROTATION=900;
 export const JOBS=[
     ['catch',10,300,50,'farmer',0],
@@ -25,7 +27,7 @@ export const JOBS=[
     ['dodge',5,600,90,'elder',1],
     ['sneak',5,500,75,'elder',1],
     ['safe',15,700,100,'portal',1],
-    ['nap',5,650,90,'rat',1],
+    ['nap',8,650,90,'rat',1],
     ['perfect',5,750,100,'elder',1],
     ['ritual',1,800,100,'portal',1],
     ['burrow',1,850,110,'anon',1],
@@ -141,7 +143,7 @@ export function createGuild(saved,save,{award,gift,news},random=Math.random){
             case 'ufo':gain(100);advance(type);break;
             case 'win':
                 if(!ROOMS.includes(data.room)||(data.room==='casino'&&!(data.profit>0)))return;
-                gain(30);gift(data.room);advance('burrow');advance('rooms',1,data.room);
+                gain(30);if(keepsake(data))gift(data.room);advance('burrow');advance('rooms',1,data.room);
                 if(data.room==='heist'){
                     if(data.bank===4)advance('wheel');
                     if(data.alarm===0)advance('ghost');
@@ -157,7 +159,7 @@ export function createGuild(saved,save,{award,gift,news},random=Math.random){
         if(running)return;
         if(type==='catch')gain(catchRep(data));
         else if(type==='clear')gain(20);
-        else if(type==='win'&&ROOMS.includes(data.room)&&(data.room!=='casino'||data.profit>0)){gain(30);gift(data.room);}
+        else if(type==='win'&&ROOMS.includes(data.room)&&(data.room!=='casino'||data.profit>0)){gain(30);if(keepsake(data))gift(data.room);}
         commit();
     }
     return {

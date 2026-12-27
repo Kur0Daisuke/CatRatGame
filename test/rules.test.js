@@ -1,3 +1,8 @@
+import { INSTINCTS, SOFT_PAWS } from '../src/game/instincts.js';
+import { GOODS as TRADE_GOODS, STAKE_CATCHES, STAY_SECONDS, createNightVisits, createStake, openTin, pickStock } from '../src/game/nightTrader.js';
+import { createPatrol } from '../src/game/zenPatrol.js';
+import { FRESH, isWinded, recoverStamina } from '../src/game/stamina.js';
+import { ratLure, setRatLure } from '../src/game/ratLure.js';
 import { PuddleWaveSystem } from '../src/systems/puddleWaves.js';
 import { Vector4 } from 'three';
 import { detectIcons, controllerLabels, readDpad, createPadSelector } from '../src/core/controllerInput.js';
@@ -10,7 +15,7 @@ import { createGardenRemarks, resolveGardenContact, setPropBounds } from '../src
 import { aggression, canGrab, hear, pursue, resetPursuit, ScentTrail, territorialBark } from '../src/game/dogPursuit.js';
 import assert from 'node:assert/strict';
 import { createDogNaps } from '../src/game/dogNaps.js';
-import { createHaunt, HAUNT_STEPS } from '../src/game/scarecrowHaunt.js';
+import { createHaunt, HAUNT_STEPS, NIGHT_CHANCE } from '../src/game/scarecrowHaunt.js';
 import { moonPath, sunHeight } from '../src/systems/dayNight.js';
 import { DOG_ENTRANCE, entranceLine } from '../src/game/dogLines.js';
 import { adaptiveResolution } from '../src/core/adaptiveResolution.js';
@@ -25,6 +30,12 @@ import { Harvester, scatterProps, clearGardenSpot, visitSchedule, distance, SEAR
 import { Fight, fightAwards, fightFeats, HAZARDS, MAX_HEARTS, PURSE } from '../src/game/fightRules.js';
 import { DUEL_SETS, FILM_SETS, HURT_TAUNTS, TAUNTS, fightChatter, shuffled } from '../src/game/fightChatter.js';
 import { BREATH_SECONDS, COLS, HEARTBEAT_RANGE, Hunt, LIFT_SECONDS, PAWL_PRIZES, ROWS, TILE, huntFeats, huntTiers } from '../src/game/xenoRules.js';
+import { CIRCUITS, CIRCUIT_IDS, DRIFT_TIERS, GATES, LAPS, MAX_CANS, Racer, SEWER, VEHICLES, autopilot, buildTrack, hasGolden, noteCup, noteRaceWin, pickRace, raceCareer, raceClock, raceRecord, raceTrophy, recordRace, wrapAngle } from '../src/game/racingRules.js';
+import { CUP_POINTS, CUP_RACES, Cup, GrandPrix, ITEMS, RIVAL_IDS, pickEvent, pickItem, raceFeats, raceMarks } from '../src/game/racingGrandPrix.js';
+import { MISSIONS, STORY_END, TWISTS, nextVisit, noteVisitWon, pickRewards, readSaga, reunionDue, visitMarks } from '../src/game/ufoStory.js';
+import { Invitation, Rescue, Sabotage } from '../src/systems/ufoMissions.js';
+import { DECK, DeckRun, TUBES, beamReach, covered, panelAt, spot } from '../src/systems/ufoDeckRules.js';
+import { RIDE, STUN_SECONDS } from '../src/systems/harvester.js';
 import { describe, it } from 'node:test';
 
 it('shows actual mapped inputs for tutorial and HUD prompts', () => {
@@ -1061,17 +1072,17 @@ describe('The Harvester', () => {
         const zen = visitSchedule(() => 0);
         assert.equal(zen(120,'zen',1,null,false,true),undefined);
         assert.equal(zen(120,'zen',1),'collect');
-        const quiet = visitSchedule(() => 0.1);
+        const quiet = visitSchedule(() => 0.6);
         for (let i=0;i<8;i++) {
             quiet(1,'zen',0);
             assert.equal(quiet(180,'zen',1),undefined);
         }
     });
 
-    it('shares boss cooldown between rare night encounters and rituals', () => {
+    it('never brings the Harvester two nights in a row, not even for a ritual', () => {
         const visit = visitSchedule(() => 0);
-        for (const expected of [undefined, undefined, 'boss', undefined]) {
-            visit(1,'zen',0);
+        for (const expected of ['boss', undefined, 'boss']) {
+            visit(200,'zen',0,null,false,true);
             assert.equal(visit(1,'zen',1),expected);
         }
         assert.equal(visit(20,'zen',0,{ id:1, count:11 }),undefined);
@@ -1080,12 +1091,15 @@ describe('The Harvester', () => {
         visit(200,'zen',0,null,true);
         assert.equal(visit.cooldown,remaining);
 
-        let roll = 0.495;
-        const ritual = visitSchedule(() => roll);
-        for (let i=0;i<2;i++) { ritual(1,'zen',1); ritual(1,'zen',0); }
+        const ritual = visitSchedule(() => 0.6);
+        ritual(1,'zen',1); ritual(1,'zen',0);
         assert.equal(ritual(20,'zen',0,{id:2,count:11}),'boss');
-        roll = 0;
-        assert.equal(ritual(1,'zen',1),undefined);
+        ritual(200,'zen',0,null,false,true);
+        // The same roll, but it was here a moment ago.
+        assert.equal(ritual(20,'zen',0,{id:3,count:11}),'misfire');
+        const after = visitSchedule(() => 0.4,() => false), story = visitSchedule(() => 0.4,() => true);
+        after(1,'zen',0); story(1,'zen',0);
+        assert.equal(after(1,'zen',1),undefined);assert.equal(story(1,'zen',1),'boss');
     });
 
     it('rolls once at twenty seconds with a 40% boss chance', () => {
@@ -1246,11 +1260,11 @@ describe('The Harvester', () => {
         }
     });
 
-    it('gives up and leaves if the cat stays hidden for three minutes', () => {
+    it('gives up and leaves if the cat stays hidden for twenty seconds', () => {
         const { player, step } = setup();
         player.bushCoverActive = true;
         player.isMoving = false;
-        assert.equal(SEARCH_GIVE_UP, 180);
+        assert.equal(SEARCH_GIVE_UP, 20);
         assert.equal(step(SEARCH_GIVE_UP - 1), undefined);
         assert.equal(step(2), 'giveup');
     });
@@ -1978,7 +1992,7 @@ it('burrows are random, but never the same one twice in a row',()=>{
     const orders=new Set();
     for(let run=0;run<40;run++){
         let last=-1;const seen=[];
-        for(let i=0;i<8;i++){const next=pickBurrow(last);assert.ok([0,1,2,3].includes(next)&&next!==last);seen.push(last=next);}
+        for(let i=0;i<8;i++){const next=pickBurrow(last);assert.ok([0,1,2,3,4].includes(next)&&next!==last);seen.push(last=next);}
         orders.add(seen.join(''));
     }
     assert.ok(orders.size>20);
@@ -3805,7 +3819,7 @@ describe('Zen profile', () => {
         assert.deepEqual(w.finish(true),{amount:50,forfeited:51});
         assert.equal(w.finish(),null);
         assert.deepEqual(load().profile,{name:'Mochi',bank:250,lifetime:801,best:801,rats:1,runs:1,owned:['cushion'],
-            souvenirs:[],styles:['barn'],style:'barn',news:[],last:{lost:true,room:null}});
+            souvenirs:[],styles:['barn'],style:'barn',instincts:{scrolls:[],worn:[]},saga:{chapter:0,wins:0,last:null,reunited:false},news:[],last:{lost:true,room:null}});
     });
     it('banks all on exit and retains the best across runs',()=>{
         const {w}=fixture();
@@ -3818,9 +3832,18 @@ describe('Zen profile', () => {
         assert.equal(w.buy('missing'),false);
         assert.equal(w.buy('mansion'),false);
         for(const u of HOME_UPGRADES)assert.equal(w.buy(u.id),true);
-        assert.equal(w.profile.bank,14600);
+        assert.equal(w.profile.bank,29600);
         assert.equal(w.profile.best,100000);
         assert.equal(w.profile.runs,2);
+    });
+    it('gives back what the cabinet cost, once',()=>{
+        const {data,load}=fixture();
+        data.set(PROFILE_KEY,'{"bank":100,"owned":["post","cabinet"]}');
+        const w=load();
+        assert.equal(w.profile.bank,15100);assert.deepEqual(w.profile.owned,['post']);
+        assert.equal(w.takeRefund(),15000);assert.equal(w.takeRefund(),0);
+        const again=load();
+        assert.equal(again.profile.bank,15100);assert.equal(again.takeRefund(),0);
     });
     it('keeps the bank out of casino stakes and counts only profit as new earnings',()=>{
         const {w}=fixture();
@@ -4192,5 +4215,539 @@ describe('The cat’s journal',()=>{
             }
         }
         for(const id of PAGES)assert.ok(existsSync(new URL(`../public/journal/${id}.webp`,import.meta.url)),id);
+    });
+});
+
+describe('The Underground Grand Prix',()=>{
+    const track=buildTrack(SEWER);
+    /** Drives until the flag. `driver` gets the race and answers with the input. */
+    function drive(driver,race=new Racer(track),seconds=240){
+        const events=[];
+        for(let i=0;i<seconds*60&&race.phase!=='done';i++){race.update(1/60,driver(race));events.push(...race.drain());}
+        return {race,events,count:type=>events.filter(e=>e.type===type).length};
+    }
+    const until=(race,done)=>{for(let i=0;i<60*200&&!done(race);i++)race.update(1/60,autopilot(race));assert.ok(done(race));};
+    it('has six closed circuits without folds, crossings or a gate over the gap',()=>{
+        assert.equal(CIRCUIT_IDS.length,6);
+        for(const id of CIRCUIT_IDS){
+            const road=buildTrack(CIRCUITS[id]),{samples,count,step,ramp,length,fork}=road;
+            for(let i=0;i<count;i++){
+                const a=samples[i],b=samples[(i+1)%count];
+                assert.ok(Math.abs(Math.hypot(a.x-b.x,a.z-b.z)-step)<.05);
+                assert.ok(1/Math.abs(a.bend)>a.width/2,id+' bend at '+i);
+                for(let j=i+24;j<count;j++)if(count-j+i>24)assert.ok(Math.hypot(a.x-samples[j].x,a.z-samples[j].z)>(a.width+samples[j].width)/2+1,id+' '+i+' '+j);
+            }
+            for(let g=0;g<GATES;g++){const s=g*length/GATES;assert.ok(s<ramp.lip-1||s>ramp.far+1,id);}
+            // Everybody starts on the same straight, and the second road begins and ends on the first.
+            assert.ok(Math.hypot(road.point(0).x,road.point(0).z-30)<.2,id);
+            for(const [d,s] of [[0,fork.a],[fork.length,fork.b]]){const p=fork.point(d),q=road.point(s);assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<.5,id);assert.ok(Math.abs(fork.toS(d)-s)<1e-6);}
+            assert.ok(ramp.far<fork.a||ramp.from>fork.b,id);
+            // Both edges of the gap are road.
+            for(const s of [ramp.lip,ramp.far])assert.ok(Number.isFinite(road.ground(s)),id);
+        }
+    });
+    it('lets a careful driver finish three laps without a fall, and drifting and boosting beat that',()=>{
+        const slow=drive(r=>autopilot(r,false)),fast=drive(r=>autopilot(r));
+        for(const {race,count} of [slow,fast]){
+            assert.equal(race.phase,'done');assert.equal(race.laps.length,LAPS);assert.equal(race.falls,0);assert.equal(count('lap'),LAPS);
+            assert.ok(Math.abs(race.laps.reduce((a,b)=>a+b)-race.time)<1e-6);
+        }
+        assert.ok(fast.race.time<slow.race.time-6);
+        // Gold asks for more than careful driving and stays within reach on every circuit.
+        for(const id of CIRCUIT_IDS){const road=buildTrack(CIRCUITS[id]),{gold}=CIRCUITS[id];for(const skill of [false,true]){const {race}=drive(r=>autopilot(r,skill),new Racer(road));assert.equal(race.falls,0);assert.ok(skill?race.time<gold-3:race.time>gold,id+' '+race.time);}}
+    });
+    it('gives the same time for the same driving at every frame rate',()=>{
+        const at=fps=>{const race=new Racer(track);for(let i=0;i<fps*20;i++)race.update(1/fps,{throttle:1});return race.total;};
+        assert.ok(Math.abs(at(30)-at(120))<.2);
+    });
+    it('never awards a lap for going back and forth over the line',()=>{
+        const race=new Racer(track);
+        for(let turn=0;turn<6;turn++)for(const throttle of [1,-1])for(let i=0;i<150;i++)race.update(1/60,{throttle});
+        assert.equal(race.laps.length,0);
+        until(race,r=>r.laps.length===1);
+        const {next,total}=race;
+        for(let i=0;i<60*6;i++)race.update(1/60,{throttle:-1});
+        assert.ok(race.kart.speed<0);
+        while(race.total<total)race.update(1/60,autopilot(race,false));
+        assert.equal(race.laps.length,1);assert.equal(race.next,next);
+    });
+    it('fills one can on blue sparks and two on gold, and none after a crash',()=>{
+        for(const [charge,cans] of [[.3,0],[DRIFT_TIERS[0]+.05,1],[DRIFT_TIERS[1]+.05,2]]){
+            const race=new Racer(track);until(race,r=>r.phase==='race'&&r.kart.speed>8);
+            race.cans=0;race.drift=1;race.charge=charge;race.update(1/120,{throttle:1});assert.equal(race.cans,cans);
+            race.cans=0;race.drift=1;race.charge=charge;race.release(false);assert.equal(race.cans,0);
+        }
+        const full=new Racer(track);full.cans=MAX_CANS;full.charge=2;full.release(true);assert.equal(full.cans,MAX_CANS);
+    });
+    it('spends a can only when there is one and only while racing',()=>{
+        const race=new Racer(track);
+        assert.equal(race.useCan(),false);
+        until(race,r=>r.phase==='race');race.cans=1;race.boost=0;
+        assert.equal(race.useCan(),true);assert.equal(race.cans,0);race.boost=0;assert.equal(race.useCan(),false);
+    });
+    it('fishes a slow jumper out on the far side and goes on',()=>{
+        const race=new Racer(track);until(race,r=>r.phase==='race');
+        race.put(track.ramp.lip-.4,0);race.next=Math.floor(race.total/(track.length/GATES))+1;race.kart.speed=4;
+        const {events}=drive(()=>({throttle:0}),race,4);
+        assert.ok(events.some(e=>e.type==='splash'));assert.equal(race.falls,1);assert.ok(race.s>track.ramp.far);assert.equal(race.kart.air,false);
+        assert.equal(drive(r=>autopilot(r),race).race.phase,'done');
+    });
+    it('puts a stuck kart back on the road without a step forward',()=>{
+        const race=new Racer(track);until(race,r=>r.total>60);
+        const before=race.total;race.side=2;
+        assert.equal(race.recover(),true);assert.equal(race.total,before);assert.equal(race.side,0);assert.equal(race.kart.speed,0);assert.equal(race.recover(),false);
+        // On the ramp there is no run-up left, so it starts further back.
+        race.held=0;race.put(track.ramp.lip-.2,0);race.recover();assert.ok(race.s<track.ramp.from);
+    });
+    it('survives a driver who only holds the pedal down, or steers one way for ever',()=>{
+        for(const input of [{throttle:1},{throttle:1,steer:1},{throttle:1,steer:-1,drift:true},{throttle:-1,steer:.4}]){
+            const {race}=drive(()=>input,undefined,40);
+            for(const v of [race.kart.x,race.kart.y,race.kart.z,race.kart.speed,race.total])assert.ok(Number.isFinite(v));
+            assert.ok(Math.abs(race.side)<=track.point(race.s).width/2);
+        }
+    });
+    it('notices the wrong way and a kart that cannot move',()=>{
+        const race=new Racer(track);until(race,r=>r.total>20);
+        race.kart.yaw=race.kart.way=wrapAngle(race.kart.yaw+Math.PI);
+        for(let i=0;i<90;i++)race.update(1/60,{throttle:1});
+        assert.ok(race.isWrong);
+    });
+    it('keeps the best lap and race, and survives a damaged or blocked save',()=>{
+        const box={},storage={getItem:k=>box[k]??null,setItem:(k,v)=>{box[k]=v;}};
+        assert.equal(raceTrophy(storage),0);
+        const first=recordRace('sewer',[30,29,31],storage);assert.ok(first.first&&first.news.lap&&first.news.race);assert.equal(raceTrophy(storage),1);
+        const worse=recordRace('sewer',[28,35,35],storage);assert.deepEqual(worse.news,{lap:true,race:false});assert.deepEqual(raceRecord('sewer',storage),{lap:28,race:90});
+        recordRace('sewer',[26,26,26],storage);assert.equal(raceTrophy(storage),1);noteCup(1,storage);assert.equal(raceTrophy(storage),2);assert.equal(raceRecord('sewer',storage).race,78);
+        assert.deepEqual(raceRecord('sewer',{getItem:()=>'{"sewer":{"lap":"x","race":-4}}'}),{lap:null,race:null});
+        assert.ok(recordRace('sewer',[30,30,30],{getItem(){throw new Error();},setItem(){throw new Error();}}).first);
+    });
+    it('writes times with hundredths',()=>{
+        assert.equal(raceClock(0),'0:00.00');assert.equal(raceClock(65.439),'1:05.43');assert.equal(raceClock(119.999),'1:59.99');
+    });
+    it('drives every vehicle round, and none of them is best at everything',()=>{
+        for(const id of Object.keys(VEHICLES))assert.equal(drive(r=>autopilot(r),new Racer(track,{vehicle:id})).race.phase,'done',id);
+        for(const [id,v] of Object.entries(VEHICLES))if(!['sardine','cheese'].includes(id)){const all=['top','accel','turn','slide','charge','weight'].map(k=>v[k]);assert.ok(Math.max(...all)>1&&Math.min(...all)<1,id);}
+        assert.equal(new Racer(track,{vehicle:'nothing'}).vehicle,'sardine');
+    });
+    const dicey=seed=>()=>(seed=seed*16807%2147483647)/2147483647;
+    function grandPrix(road,options={},skill=true){
+        const race=new GrandPrix(road,{random:dicey(options.seed??7),...options}),events=[];
+        for(let i=0;i<60*240&&race.phase!=='done';i++){race.update(1/60,autopilot(race.me,skill));if(race.me.item&&i%90===0)race.useItem();options.watch?.(race);events.push(...race.drain());}
+        return {race,events,result:race.finishAll()};
+    }
+    it('brings all six to the flag on every circuit, with the dog, with the UFO and without',()=>{
+        for(const id of CIRCUIT_IDS){
+            const road=buildTrack(CIRCUITS[id]);
+            for(const event of [null,'dog','ufo']){
+                const {race,events,result}=grandPrix(road,{event,level:1,seed:id.length+3});
+                assert.deepEqual(result.map(r=>r.place),[1,2,3,4,5,6]);assert.equal(new Set(result.map(r=>r.id)).size,6);
+                for(let i=0;i<6;i++)assert.ok(result[i].time&&(!i||result[i].time>=result[i-1].time),id+' '+event);
+                for(const r of race.racers)assert.equal(r.laps.length,LAPS);
+                if(event==='dog')assert.ok(events.findIndex(e=>e.type==='dog')>=0);
+                if(event==='ufo'){assert.ok(events.some(e=>e.type==='ufo'));assert.equal(race.course.fork,'branch');assert.ok(race.saucer.taken);}
+            }
+        }
+    });
+    it('opens the detour before the road goes, and never lifts it from under a kart',()=>{
+        let opened=0,closed=0;
+        grandPrix(track,{event:'ufo',watch(race){
+            if(race.saucer&&race.course.fork==='both')opened++;
+            if(race.course.fork==='branch')closed++;
+            if(race.saucer?.taken)assert.ok(!race.racers.some(r=>r.path===track&&track.inFork(r.s)&&r.s>track.fork.a+4&&r.s<track.fork.b-4));
+        }});
+        assert.ok(opened>60*3&&closed>0);
+    });
+    it('counts a lap the same way on the shortcut, and lets the player choose it by steering',()=>{
+        const short=new Racer(track,{course:{fork:'both'}});short.route=true;
+        const {race}=drive(r=>autopilot(r),short);assert.equal(race.laps.length,LAPS);assert.ok(race.laps.every(v=>v>18));
+        const free=new Racer(track,{course:{fork:'both'}}),{fork}=track;free.phase='race';free.put(fork.a+9,0);
+        // Pushed sideways off the old road where the new one lies beside it.
+        const p=fork.point(9.5);Object.assign(free.kart,{x:p.x,z:p.z,yaw:p.yaw,way:p.yaw,speed:5});for(let i=0;i<20;i++)free.update(1/60,{throttle:1});
+        assert.equal(free.path,fork);
+        const shut=new Racer(track);shut.phase='race';shut.put(fork.a+9,0);Object.assign(shut.kart,{x:p.x,z:p.z,yaw:p.yaw,way:p.yaw,speed:5});for(let i=0;i<20;i++)shut.update(1/60,{throttle:1});
+        assert.equal(shut.path,track);
+    });
+    const started=(options={})=>{const race=new GrandPrix(track,{event:null,random:dicey(5),...options});while(race.phase!=='race')race.update(1/60,{});race.drain();return race;};
+    it('protects with a bubble once, and after a hit for a while',()=>{
+        const race=started(),{me}=race,other=race.racers[1];
+        me.shield=5;assert.equal(race.strike(me,'banana',other),false);assert.equal(me.shield,0);assert.equal(me.spin,0);
+        me.safe=0;assert.equal(race.strike(me,'banana',other),true);assert.ok(me.spin>0);
+        // Nothing else gets through until the kart has had time to drive off again.
+        for(const kind of ['yarn','ufo','rats','dog','banana'])assert.equal(race.strike(me,kind,other),false);
+        assert.ok(me.safe>me.spin+2);
+        while(me.safe>0)race.update(1/60,{throttle:1});
+        assert.ok(me.kart.speed>5);assert.equal(race.strike(me,'ufo',other),true);
+    });
+    it('lets every item do its work',()=>{
+        for(const item of ITEMS){
+            const race=started(),{me}=race;for(let i=0;i<60;i++)race.update(1/60,autopilot(me,false));race.rank();race.drain();
+            for(const r of race.racers){r.safe=0;r.shield=0;}
+            me.item=item;const boost=me.boost;assert.equal(race.useItem(),true);assert.equal(me.item,null);assert.equal(race.useItem(),false);
+            const hit=race.racers.filter(r=>r!==me&&r.safe>0);
+            if(item==='fish')assert.ok(me.boost>boost);if(item==='soap')assert.ok(me.shield>0);if(item==='banana')assert.equal(race.traps.length,1);
+            if(item==='whistle')assert.equal(race.blockers.length,3);if(item==='ufo'){assert.equal(hit.length,1);assert.ok(hit[0].lifted>0);}if(item==='yarn')assert.ok(hit.every(r=>r.slow>0));
+        }
+        assert.equal(started().useItem(),false);
+    });
+    it('gives the leader small things and the last kart strong ones',()=>{
+        const tally=place=>{const random=dicey(11),n={};for(let i=0;i<4000;i++){const id=pickItem(place,random);n[id]=(n[id]??0)+1;}return n;};
+        const first=tally(1),last=tally(6);
+        assert.ok(!first.ufo&&!first.whistle&&first.banana>1000);assert.ok(last.fish>1000&&last.ufo>700&&!last.banana);
+    });
+    it('sends the dog in after half the race, tells it before the first bite and gives everybody a rest',()=>{
+        for(const seed of [3,8,21]){
+            const {events}=grandPrix(track,{event:'dog',level:1,seed,watch(race){if(!race.dog)assert.ok(race.leader.total<track.length*LAPS/2+1);}},false);
+            const call=events.findIndex(e=>e.type==='dog'),bite=events.findIndex(e=>e.type==='hit'&&e.kind==='dog');
+            assert.ok(call>=0&&(bite<0||bite>call));
+        }
+    });
+    it('never sends the dog and the UFO to the same race',()=>{
+        const random=dicey(3),n={};for(let i=0;i<3000;i++){const id=pickEvent(random)??'none';n[id]=(n[id]??0)+1;}
+        assert.ok(n.ufo>200&&n.ufo<400&&n.dog>800&&n.dog<1200&&n.none>1300);
+    });
+    it('keeps a time trial free of rivals, items and surprises',()=>{
+        const race=new GrandPrix(track,{trial:true,event:'ufo'});
+        assert.equal(race.racers.length,1);assert.equal(race.event,null);assert.equal(race.course.fork,'main');assert.equal(race.boxes.length+race.crates.length+race.slicks.length,0);
+        const alone=drive(r=>autopilot(r)).race.time;for(let i=0;i<60*200&&race.phase!=='done';i++)race.update(1/60,autopilot(race.me));
+        assert.ok(Math.abs(race.me.time-alone)<1e-6);
+    });
+    it('leaves a careful driver a chance on Easy and asks for more on Normal',()=>{
+        const mean=(level,skill)=>{let sum=0;for(const seed of [2,5,9,14])sum+=grandPrix(track,{level,event:null,seed},skill).race.me.place;return sum/4;};
+        assert.ok(mean(0,false)<=2.5);assert.ok(mean(1,false)>=3);assert.ok(mean(1,true)<=2.5);
+    });
+    it('plays a cup over four different circuits and settles a tie',()=>{
+        const cup=new Cup(dicey(4));assert.equal(new Set(cup.circuits).size,CUP_RACES);
+        const order=ids=>ids.map((id,i)=>({id,place:i+1}));
+        cup.note(order(['cat','pip','vex','bruno','miso','gouda']));cup.note(order(['pip','cat','vex','bruno','miso','gouda']));
+        assert.equal(cup.over,false);assert.equal(cup.standings[0].points,CUP_POINTS[0]+CUP_POINTS[1]);assert.equal(cup.standings[0].id,'pip');
+        cup.note(order(['vex','cat','pip','bruno','miso','gouda']));cup.note(order(['vex','cat','pip','bruno','miso','gouda']));
+        assert.equal(cup.over,true);
+        // Vex has as many points as nobody else, the cat more than Pip.
+        assert.deepEqual(cup.standings.slice(0,3).map(r=>r.id),['cat','vex','pip']);assert.equal(cup.standings[0].points,31);assert.equal(cup.standings[1].points,30);
+    });
+    it('pays once a race and unlocks each prize for what was asked',()=>{
+        assert.deepEqual([1,2,3,4,5,6].map(raceMarks),[1500,750,750,0,0,0]);
+        assert.deepEqual(raceFeats({place:1,event:'dog',falls:0}),['race-first','race-dog','race-dry']);assert.deepEqual(raceFeats({place:2,event:'ufo',falls:0}),[]);assert.deepEqual(raceFeats({place:1,trial:true}),[]);assert.deepEqual(raceFeats({cup:true}),['race-cup']);
+        const box={},storage={getItem:k=>box[k]??null,setItem:(k,v)=>{box[k]=v;}};
+        for(const id of CIRCUIT_IDS){noteRaceWin(id,0,storage);noteRaceWin(id,0,storage);}
+        assert.equal(hasGolden(raceCareer(storage)),false);assert.equal(raceCareer(storage).wins[0].length,6);
+        for(const id of CIRCUIT_IDS){assert.equal(hasGolden(raceCareer(storage)),false);noteRaceWin(id,1,storage);}
+        assert.equal(hasGolden(raceCareer(storage)),true);
+        pickRace({vehicle:'roomba',level:1},storage);recordRace('rail',[20,20,20],storage);
+        assert.deepEqual([raceCareer(storage).vehicle,raceCareer(storage).level,raceCareer(storage).wins[1].length],['roomba',1,6]);
+        for(const bad of ['{','null','[1]','{"career":5}','{"career":{"wins":"x","cups":[-1,"2"],"vehicle":"tank","level":9}}'])assert.deepEqual(raceCareer({getItem:()=>bad}),{wins:[[],[]],cups:[0,0],vehicle:'sardine',level:0});
+    });
+    it('puts the cup in the yard only for a whole cup',()=>{
+        const shelf={};const wallet=createZenProfile({getItem:k=>shelf[k]??null,setItem:(k,v)=>{shelf[k]=v;}});
+        wallet.guild.outside('win',{room:'race'});assert.ok(!wallet.profile.souvenirs.includes('race'));
+        wallet.guild.outside('win',{room:'race',cup:true});assert.ok(wallet.profile.souvenirs.includes('race'));
+    });
+    it('has a name and a line for everything in every language',async()=>{
+        for(const lang of ['en','ja','my']){
+            const text=(await import('../src/i18n/'+lang+'.js')).default,need=[...['random',...CIRCUIT_IDS].flatMap(id=>['race.c.'+id,'race.cd.'+id]),...Object.keys(VEHICLES).flatMap(id=>['race.v.'+id,'race.vd.'+id]),...['cat',...RIVAL_IDS].map(id=>'race.n.'+id),...ITEMS.map(id=>'race.i.'+id),
+                ...['banana','yarn','rats','ufo','dog'].map(id=>'race.hit.'+id),...[1,2,3,4,5,6].map(n=>'race.place'+n),...['first','dry','dog','ufo','cup'].flatMap(id=>['ach.race-'+id+'.name','ach.race-'+id+'.detail'])];
+            for(const key of need)assert.ok(text[key],lang+' '+key);
+        }
+    });
+});
+
+describe('Zen nights',()=>{
+    const REP={1:0,2:250,3:750,5:3000,6:5000,7:8000};
+    function profile(rank,extra={}){
+        const data=new Map([[PROFILE_KEY,JSON.stringify({guild:{rep:REP[rank]},...extra})]]);
+        const load=()=>createZenProfile({getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)});
+        return {w:load(),load};
+    }
+    it('teaches instincts by rank, wears one, and two from rank six',()=>{
+        assert.equal(profile(1).w.instincts.toggle('eyes'),false);
+        const {w,load}=profile(3);
+        assert.equal(w.instincts.idle,true);
+        assert.ok(w.instincts.toggle('eyes'));assert.equal(w.instincts.idle,false);
+        assert.ok(w.instincts.toggle('paws'));
+        assert.deepEqual(w.instincts.worn(),['paws']);assert.equal(w.instincts.wears('eyes'),false);
+        assert.deepEqual(load().instincts.worn(),['paws']);
+        w.instincts.toggle('paws');assert.deepEqual(w.instincts.worn(),[]);
+        const six=profile(6).w.instincts;
+        for(const id of ['eyes','paws','whisper'])six.toggle(id);
+        assert.deepEqual(six.worn(),['paws','whisper']);assert.equal(six.toggle('ninth'),false);
+    });
+    it('learns the rare ones from scrolls only, once each, and survives a damaged save',()=>{
+        const {w,load}=profile(7),rare=INSTINCTS.filter(i=>!i.rank).map(i=>i.id);
+        assert.deepEqual(w.instincts.unread(),rare);assert.equal(w.instincts.known(rare[0]),false);assert.equal(w.instincts.learn('eyes'),false);
+        for(const id of rare){assert.ok(w.instincts.learn(id));assert.equal(w.instincts.learn(id),false);}
+        assert.deepEqual(load().instincts.unread(),[]);assert.ok(load().instincts.known(rare[1]));
+        for(const instincts of [5,'x',{scrolls:'moon',worn:9},{scrolls:['eyes','what'],worn:['what','moon']}]){const {w:odd}=profile(1,{instincts});assert.deepEqual(odd.instincts.worn(),[]);assert.deepEqual(odd.profile.instincts.scrolls,[]);}
+    });
+    it('sells three different things and a scroll only while there is one to read',()=>{
+        let rare=0;
+        for(let i=0;i<600;i++){
+            const stock=pickStock(Math.random,{scrolls:1});
+            assert.equal(new Set(stock).size,3);assert.ok(stock.every(id=>TRADE_GOODS[id]));rare+=stock.includes('scroll');
+            assert.ok(!pickStock(Math.random,{scrolls:0}).includes('scroll'));
+        }
+        assert.ok(rare>40&&rare<160);
+        const kinds=new Set(Array.from({length:200},()=>openTin().kind));assert.deepEqual([...kinds].sort(),['angry','buff','marks']);
+    });
+    it('comes once a night, waits for a quiet moment and packs up after a sale',()=>{
+        const visits=createNightVisits(()=>0),run=(seconds,options)=>{const seen=[];for(let i=0;i<seconds*10;i++){const e=visits.update(.1,{night:1,ready:true,spawn:()=>true,...options});if(e)seen.push(e);}return seen;};
+        assert.deepEqual(run(60,{night:0}),[]);
+        assert.deepEqual(run(30,{ready:false}),[]);assert.deepEqual(run(10,{spawn:()=>false}),[]);
+        assert.deepEqual(run(20),['arrive']);assert.ok(visits.here);
+        assert.deepEqual(run(STAY_SECONDS),['leave']);
+        assert.deepEqual(run(300),[]);
+        run(5,{night:0});assert.deepEqual(run(15),['arrive']);
+        visits.sold();assert.deepEqual(run(8),['leave']);
+    });
+    it('sells the spell against dogs only while more than one is about',()=>{
+        const share=dogs=>Array.from({length:400},()=>pickStock(Math.random,{dogs}).includes('repel')).filter(Boolean).length/400;
+        assert.equal(share(0),0);assert.equal(share(1),0);assert.ok(share(2)>.55&&share(2)<.85);
+        for(let i=0;i<200;i++)assert.equal(new Set(pickStock(Math.random,{dogs:3,scrolls:1})).size,3);
+    });
+    it('keeps a rank picked by hand and goes on adapting from where it was',()=>{
+        const box={},storage={getItem:k=>box[k]??null,setItem:(k,v)=>{box[k]=v;},removeItem:k=>{delete box[k];}},skill=createQteSkill(storage);
+        for(let i=0;i<4;i++)skill.record(true);
+        assert.equal(skill.level,1);assert.equal(skill.fixed,null);
+        skill.fix(3);assert.equal(skill.level,3);assert.equal(createQteSkill(storage).fixed,3);
+        for(let i=0;i<9;i++)assert.equal(skill.record(false),0);
+        assert.equal(skill.level,3);assert.deepEqual(skill.scale({speed:1,zoneWidth:1}),{speed:1,zoneWidth:1});
+        skill.fix(null);assert.equal(skill.level,1);assert.equal(createQteSkill(storage).level,1);
+        box['catrat-qte-fixed']='nine';assert.equal(createQteSkill(storage).fixed,null);
+    });
+    it('haunts one Zen night in three, also after three o’clock',()=>{
+        let bad=0;const nights=900;
+        for(let i=0;i<nights;i++){
+            const haunt=createHaunt();haunt.reset('zen');haunt.hurry();
+            for(let s=0;s<80&&haunt.state==='post';s++)haunt.update(1,{calm:true,seen:false,dark:1,gap:9});
+            bad+=haunt.state!=='post';
+        }
+        assert.ok(Math.abs(bad/nights-NIGHT_CHANCE)<.07,String(bad/nights));
+    });
+    it('has the dog up most of the time, and out at once when somebody whistles',()=>{
+        const patrol=createPatrol(()=>.5),dog={state:'sleep',tier:0,get napping(){return this.state==='sleep';},leaveNap(){this.state='wander';}},events=[];
+        const run=(seconds,options={})=>{let up=0;for(let i=0;i<seconds;i++){const e=patrol.update(1,dog,{goToBed(){dog.state='sleep';},...options});if(e)events.push(e);up+=dog.state!=='sleep';}return up/seconds;};
+        assert.equal(run(40),0);
+        const share=run(1200);assert.ok(share>.6&&share<.8,String(share));
+        assert.deepEqual(new Set(events),new Set(['up','asleep']));
+        patrol.reset();dog.state='sleep';run(5);dog.state='hunt';run(200);assert.equal(dog.state,'hunt','a chase is never cut short');
+        dog.state='wander';run(1);assert.equal(dog.state,'sleep');
+        // Furious dogs do not lie down any more.
+        dog.tier=4;dog.state='wander';run(600);assert.equal(dog.state,'wander');
+    });
+    it('gives stamina back slowly on the walk, faster at rest and at once at home',()=>{
+        const after=options=>recoverStamina(50,100,1,options)-50;
+        assert.equal(after({moving:true,running:true}),0);assert.ok(after({moving:true})>0&&after({moving:true})<after({}));assert.ok(after({})<5);
+        assert.equal(after({moving:true,running:true,fast:38}),38);assert.equal(recoverStamina(99,100,1,{fast:38}),100);
+        // No stutter: out of breath stays out of breath until there is enough for a real sprint.
+        assert.equal(isWinded(7,false),true);assert.equal(isWinded(12,true),true);assert.equal(isWinded(12,false),false);assert.equal(isWinded(FRESH,true),false);
+    });
+    it('takes loose marks only and doubles a bet for five rats before dawn',()=>{
+        const {w}=profile(1);assert.equal(w.spend(100),0);
+        w.begin();w.earn(1000);w.deposit();assert.equal(w.spend(100),0);
+        w.earn(800);assert.equal(w.spend(900),0);assert.equal(w.spend(500),500);assert.equal(w.pocket,300);assert.equal(w.score,1800);
+        const bet=createStake();bet.place(500);
+        for(let i=1;i<STAKE_CATCHES;i++)assert.equal(bet.caught(),0);
+        assert.equal(bet.dawn(1),0);const won=bet.caught();assert.equal(won,500);
+        w.giveBack(won);w.earn(won);assert.equal(w.pocket,1300);
+        bet.place(200);assert.equal(bet.dawn(.2),200);assert.equal(bet.now,null);assert.equal(bet.caught(),0);
+    });
+    it('lets rats smell the cheese within its range, and soft paws fool a dog',()=>{
+        setRatLure({x:0,z:0,range:10});assert.ok(ratLure({x:6,z:6}));assert.equal(ratLure({x:9,z:9}),null);setRatLure(null);assert.equal(ratLure({x:0,z:0}),null);
+        const at=x=>({container:{position:{x,z:0}},isDeployed:true}),dog={container:{position:{x:0,z:0}},worldTime:0,noise:null};
+        hear(dog,at(4),'walk');assert.ok(dog.noise);
+        dog.noise=null;hear(dog,{...at(4),quietPaws:SOFT_PAWS},'walk');assert.equal(dog.noise,null);
+    });
+    it('brings a foretold ritual forward',()=>{
+        const ritual=createRatRitual(()=>.5);assert.ok(ritual.wait>=90);ritual.foretell(25);assert.equal(ritual.wait,25);
+    });
+    it('names every good and every instinct in every language',async()=>{
+        for(const lang of ['en','ja','my']){
+            const text=(await import('../src/i18n/'+lang+'.js')).default;
+            for(const id of Object.keys(TRADE_GOODS)){assert.ok(text['trader.'+id]&&text['trader.how.'+id],lang+id);if(TRADE_GOODS[id].carry&&!['milk','tin'].includes(id))assert.ok(text['trader.use.'+id],lang+id);}
+            for(const {id} of INSTINCTS)assert.ok(text['instinct.'+id]&&text['instinct.'+id+'.how'],lang+id);
+        }
+    });
+});
+
+describe('The story of the Harvester', () => {
+    const dt = 1/30, player = (x = 0,z = 0) => ({container:{position:{x,z}},stamina:100});
+    /** A cat that runs a while and then has to walk, like the real one. */
+    function runner(cat) {
+        let breath = 100, tired = false;
+        return goal => {
+            tired = breath <= 8 || tired && breath < 20;
+            const speed = tired ? 2 : 4.85, d = Math.hypot(goal.x-cat.x,goal.z-cat.z);
+            breath = Math.min(100,Math.max(0,breath+(tired ? 18 : -13)*dt));
+            if (d < .05) return;
+            const step = Math.min(d,speed*dt); cat.x += (goal.x-cat.x)*step/d; cat.z += (goal.z-cat.z)*step/d;
+        };
+    }
+    const nearest = (list,cat) => list.reduce((a,b) => !a || distance(b,cat) < distance(a,cat) ? b : a,null);
+    const herd = count => Array.from({length:count},(_,i) => ({ratModel:{},ratContainer:{position:{x:Math.cos(i*2.4)*(6+i),z:Math.sin(i*2.4)*(6+i)}}}));
+
+    it('tells four chapters in order, repeats a lost one and then plays with twists', () => {
+        const saga = readSaga();
+        assert.deepEqual(readSaga({chapter:99,wins:-2,last:'what',reunited:1}),{chapter:4,wins:0,last:null,reunited:false});
+        for (let i=0;i<STORY_END;i++) {
+            const visit = nextVisit(saga);
+            assert.deepEqual(visit,nextVisit(saga)); assert.equal(visit.kind,MISSIONS[i]); assert.equal(visit.twist,null);
+            assert.deepEqual(noteVisitWon(saga,visit,true),{chapter:true,finale:i === 3});
+        }
+        const twists = [];
+        for (let i=0;i<4;i++) {
+            const last = saga.last, visit = nextVisit(saga);
+            assert.notEqual(visit.kind,last); assert.equal(visit.chapter,null); twists.push(visit.twist);
+            assert.ok(visitMarks(visit) > visitMarks({kind:visit.kind}));
+            assert.deepEqual(noteVisitWon(saga,visit),{chapter:false,finale:false});
+        }
+        assert.deepEqual([...twists].sort(),[...TWISTS].sort());
+    });
+
+    it('leaves the story open without Pawl, and brings the reunion once he is out of the laboratory', () => {
+        const saga = readSaga({chapter:3}), last = nextVisit(saga);
+        assert.equal(last.kind,'showdown'); assert.deepEqual(noteVisitWon(saga,last,false),{chapter:true,finale:false,open:true}); assert.equal(saga.reunited,false);
+        assert.ok(MISSIONS.includes(nextVisit(saga).kind)); assert.equal(reunionDue(saga,false),false); assert.equal(reunionDue(saga,true),true);
+        const visit = nextVisit(saga,Math.random,true); assert.equal(visit.kind,'reunion'); assert.ok(visitMarks(visit) > 0);
+        assert.deepEqual(noteVisitWon(saga,visit,true),{chapter:true,finale:true}); assert.equal(reunionDue(saga,true),false);
+        assert.ok(MISSIONS.includes(nextVisit(saga,Math.random,true).kind)); assert.deepEqual(readSaga(JSON.parse(JSON.stringify(saga))),saga);
+        // He may be free long before the story gets there.
+        assert.equal(nextVisit(readSaga(),Math.random,true).kind,'rescue');
+        const sure = visitSchedule(() => .99,() => 'sure'); sure(1,'zen',0); assert.equal(sure(1,'zen',1),'boss');
+    });
+
+    it('has a word about the full game for every minigame of Zen, in every language', () => {
+        for (const id of ['heist','fight','lab','ratshot','race','casino','where']) for (const texts of [en,ja,my]) assert.ok(texts['zen.more.'+id],id);
+    });
+
+    it('offers three presents that the cat can use', () => {
+        for (let i=0;i<20;i++) {
+            const roll = () => i/20;
+            assert.ok(pickRewards({},roll)[1].item);
+            const list = pickRewards({full:true,healthy:true},roll);
+            assert.equal(list.length,3); assert.ok(!list.some(r => r.item || r.id === 'heart'));
+        }
+    });
+
+    it('can rescue most rats, and loses them all by standing around', () => {
+        for (const twist of [null,...TWISTS]) {
+            const cat = player(), rats = herd(12), visit = new Rescue(cat.container.position,rats,{twist}), run = runner(cat.container.position), taken = [];
+            assert.equal(rats.filter(r => r.isAbducted).length,6);
+            let result; for (let i=0;i<4000 && !result;i++) { const next = nearest(visit.held,cat.container.position); if (next) run(next); result = visit.tick(dt,cat,rats,r => taken.push(r)); }
+            assert.equal(result,'victory',String(twist)); assert.equal(taken.length+visit.freed,6);
+        }
+        const cat = player(60,60), rats = herd(12), visit = new Rescue(cat.container.position,rats), taken = [];
+        let result; for (let i=0;i<4000 && !result;i++) result = visit.tick(dt,cat,rats,r => taken.push(r));
+        assert.equal(result,'failed'); assert.ok(taken.length > 0); assert.ok(rats.filter(r => r.isAbducted).every(r => taken.includes(r)));
+        assert.equal(new Rescue({x:0,z:0},[]).tick(dt,player(),[],() => {}),'failed');
+    });
+
+    it('lets a careful cat break the beacons and shakes one that stays in the light', () => {
+        const spots = [{x:12,z:0},{x:-6,z:10},{x:-6,z:-10}];
+        for (const twist of [null,...TWISTS]) {
+            const cat = player(), at = cat.container.position, visit = new Sabotage(at,spots,{twist}), run = runner(at);
+            let result; for (let i=0;i<4000 && !result;i++) {
+                const light = visit.lights.find(l => distance(l,at) < 3.6);
+                if (light && !visit.grace) run({x:at.x+(at.x-light.x)*3,z:at.z+(at.z-light.z)*3}); else run(visit.beacons.filter(b => !b.broken).reduce((a,b) => !a || distance(b,at)-distance(b,visit.pos) < distance(a,at)-distance(a,visit.pos) ? b : a,null));
+                result = visit.tick(dt,cat,[],() => {});
+            }
+            assert.equal(result,'victory',String(twist)); assert.equal(visit.broken,3); assert.ok(visit.left > 15,twist+' '+visit.left);
+        }
+        const cat = player(), visit = new Sabotage(cat.container.position,spots); visit.pos = {x:0,z:0}; visit.shine(); visit.beacons.forEach(b => { b.x = b.z = 0; });
+        const left = visit.left; for (let i=0;i<60;i++) visit.tick(dt,cat,[],() => {});
+        assert.ok(visit.events.includes('zap')); assert.ok(visit.left < left-6);
+        const hidden = new Sabotage({x:0,z:0},spots), bush = {...player(),bushCoverActive:true}; hidden.pos = {x:0,z:0}; hidden.shine(); hidden.burn(9,bush,{x:0,z:0});
+        assert.equal(hidden.events.length,0);
+    });
+
+    it('takes a cat aboard that walks into the light and leaves without one that does not', () => {
+        const visit = new Invitation({x:0,z:0},{x:5,z:0}), cat = player(5,0);
+        let result; for (let i=0;i<90 && !result;i++) result = visit.tick(dt,cat,[],() => {});
+        assert.equal(result,'board');
+        const alone = new Invitation({x:0,z:0},{x:5,z:0}); result = undefined;
+        for (let i=0;i<2000 && !result;i++) result = alone.tick(dt,player(),[],() => {});
+        assert.equal(result,'failed');
+    });
+
+    describe('the deck', () => {
+        const seeded = seed => () => { seed = seed+0x6D2B79F5|0; let n = Math.imul(seed^seed>>>15,1|seed); n = n+Math.imul(n^n>>>7,61|n)^n; return ((n^n>>>14)>>>0)/4294967296; };
+        /** Goes round the outer ring and jumps whatever comes. */
+        function play(twist,seed) {
+            const run = new DeckRun({twist,random:seeded(seed)}), cat = {...DECK.start}, seen = new Set(); let result;
+            for (let i=0;i<5000 && !result;i++) {
+                const open = run.fuses.filter(f => !f.out), goal = run.core ? DECK.hatch : open.length ? nearest(open,cat) : DECK.core;
+                const a = Math.atan2(cat.x,cat.z), b = Math.atan2(goal.x,goal.z), turn = Math.atan2(Math.sin(b-a),Math.cos(b-a)), next = Math.abs(turn) < .25 ? goal : spot(a+Math.sign(turn)*.3,6.6);
+                const c = run.cleaner, close = distance(c,cat), fast = run.core || c.state === 'chase' && close < 3, d = distance(next,cat) || 1, step = Math.min(d,(fast ? 4.6 : 2.9)*dt);
+                if (distance(goal,cat) > .4) { cat.x += (next.x-cat.x)/d*step; cat.z += (next.z-cat.z)/d*step; }
+                const hole = panelAt(cat);
+                if (run.gap(cat) < .8 || c.state !== 'stunned' && close < 1.05 || hole >= 0 && run.panels[hole].state === 'open') run.hop();
+                result = run.tick(dt,cat,fast); for (const e of run.events.splice(0)) seen.add(e);
+                assert.ok(Math.hypot(cat.x,cat.z) <= DECK.radius);
+            }
+            return {result,seen,run};
+        }
+        it('can be robbed by a cat that jumps in time, with every twist, but not without a scratch', () => {
+            for (const twist of [null,...TWISTS]) {
+                const games = Array.from({length:40},(_,i) => play(twist,i)), won = games.filter(g => g.result === 'jumped');
+                assert.ok(won.length >= 34,twist+' '+won.length);
+                assert.ok(games.some(g => g.run.hits > 0)); assert.ok(won.every(g => g.run.left > 40));
+                for (const event of ['fuse','unlocked','core','squeak','bonk','panel','hatch']) assert.ok(games.some(g => g.seen.has(event)),event);
+            }
+        });
+        it('throws out a cat that stands still and never opens the floor under the hatch or the box', () => {
+            const run = new DeckRun({random:seeded(3)}), cat = {...DECK.start}; let result; for (let i=0;i<5000 && !result;i++) result = run.tick(dt,cat);
+            assert.equal(result,'thrown');
+            const late = new DeckRun({random:seeded(4)}); late.core = true; for (let i=0;i<2000;i++) { late.drop(dt,{x:Math.sin(i/90)*7,z:Math.cos(i/90)*7}); assert.equal(late.panels[0].state,'shut'); assert.equal(late.panels[6].state,'shut'); }
+            assert.equal(panelAt(DECK.hatch),0); assert.equal(panelAt({x:0,z:3}),-1);
+        });
+        it('keeps the box locked until three fuses from both sides are out', () => {
+            for (let i=0;i<30;i++) {
+                const run = new DeckRun({random:seeded(i)}); assert.equal(new Set(run.fuses.map(f => f.angle)).size,3); assert.ok(run.fuses.some(f => f.x > 0) && run.fuses.some(f => f.x < 0));
+                run.time = 0; run.tick(.01,{...DECK.core}); assert.ok(run.events.includes('locked')); assert.equal(run.core,false);
+                run.fuses.forEach(f => { f.out = true; }); run.tick(.01,{...DECK.core}); assert.equal(run.core,true); assert.notEqual(run.tick(.01,{...DECK.hatch}),'jumped');
+            }
+        });
+        it('lets the glass stop a beam and hide the cat from the cleaner', () => {
+            const tube = TUBES[0], angle = Math.atan2(tube.x,tube.z), behind = spot(angle,6.8), run = new DeckRun({random:seeded(1)});
+            assert.ok(beamReach(angle) < 4.1); assert.ok(beamReach(angle+.4) > 8.5); assert.ok(covered(spot(angle,3),behind)); assert.ok(!covered(behind,spot(angle+.2,6.8)));
+            run.angle = angle; assert.ok(run.gap(behind) > 1); run.angle = angle+.4; assert.ok(run.gap(spot(angle+.4,6.8)) < .01);
+            Object.assign(run.cleaner,{...spot(angle,3),yaw:angle}); run.sweep(dt,behind,true); assert.equal(run.cleaner.state,'patrol');
+            const open = spot(angle+.5,5); Object.assign(run.cleaner,{...spot(angle+.5,3),yaw:angle+.5}); run.sweep(dt,open,false); assert.equal(run.cleaner.state,'chase');
+        });
+    });
+
+    describe('the fight', () => {
+        const arena = (options) => { const cat = player(), boss = new Harvester(cat.container.position,[{x:30,z:30}],() => {},options); boss.pos = {x:2,z:0}; return {cat,boss,go:(seconds,world) => { for (let i=0;i<seconds/.05;i++) { const r = boss.tick(.05,cat,[],() => {},world); if (r) return r; } }}; };
+        it('falls when a pulse is jumped at the last moment and loses a core to a strike on time', () => {
+            const {cat,boss,go} = arena();
+            Object.assign(cat,{jumpHeight:.7,jumpLeft:.5,hopDuration:.64}); boss.enter('emp'); go(1.5);
+            assert.equal(boss.state,'stunned'); assert.equal(boss.mount({x:20,z:0}),false); go(.5); assert.equal(boss.mount({x:0,z:0}),true);
+            boss.elapsed = RIDE; assert.equal(boss.strike(),true); assert.equal(boss.cores,2); assert.ok(boss.perfect);
+            boss.enter('stunned'); boss.elapsed = 1; boss.mount({x:0,z:0}); boss.elapsed = .3; assert.equal(boss.strike(),false); assert.equal(boss.cores,2);
+            boss.enter('stunned'); go(STUN_SECONDS+.1); assert.equal(boss.state,'search');
+            const early = arena(); Object.assign(early.cat,{jumpHeight:.7,jumpLeft:.1,hopDuration:.64}); early.boss.enter('emp'); early.go(1.5);
+            assert.equal(early.boss.state,'emp'); assert.equal(early.cat.empLeft,undefined);
+        });
+        it('mistakes the scarecrow for the cat, but only once', () => {
+            const {cat,boss,go} = arena(), crow = {x:1,z:1}; cat.isMoving = true;
+            boss.enter('scan'); go(1.6,{decoys:[crow]}); assert.equal(boss.state,'fooled'); go(3,{decoys:[crow]});
+            assert.equal(boss.cores,2); boss.enter('scan'); go(1.6,{decoys:[crow]}); assert.notEqual(boss.state,'fooled'); assert.ok(boss.reveal > 0);
+        });
+        it('goes for the cheese and cannot carry a dog', () => {
+            const {boss,go} = arena(), bait = {x:-6,z:6}, dog = {container:{position:bait}};
+            boss.rest(.5); go(3,{bait}); assert.ok(['warning','beam'].includes(boss.state)); assert.deepEqual([boss.goal.x,boss.goal.z],[-6,6]);
+            go(4,{bait,dogs:[dog]}); assert.equal(boss.cores,2); assert.equal(boss.dog,dog);
+        });
+        it('has a second light or a quicker step when the visit has a twist', () => {
+            const {boss} = arena({twist:'double'}); boss.attack = 'beam'; boss.enter('beam'); boss.circles(); assert.equal(boss.rings.length,2);
+            assert.ok(arena({twist:'swift'}).boss.cfg.speed > boss.cfg.speed);
+        });
+    });
+
+    it('has every line in English, Japanese and Burmese', () => {
+        const keys = Object.keys(en).filter(key => key.startsWith('ufo.'));
+        assert.ok(keys.length > 95);
+        for (const key of keys) for (const texts of [ja,my]) {
+            assert.ok(texts[key],key);
+            assert.deepEqual([...new Set(texts[key].match(/\{\w+\}/g))].sort(),[...new Set(en[key].match(/\{\w+\}/g))].sort(),key);
+        }
     });
 });

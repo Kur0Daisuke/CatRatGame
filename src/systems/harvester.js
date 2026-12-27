@@ -2,14 +2,24 @@ import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.j
 
 // The fight runs entirely on simulation time. Circles here drive both hits and rendering.
 export const PHASES = [
-    { speed: 3.5, warning: 1.5, capture: 3, cooldown: 6, radius: 2.2, recovery: 5 },
-    { speed: 4.5, warning: 1.2, capture: 2.5, cooldown: 4.5, radius: 2.5, recovery: 4 },
-    { speed: 5.5, warning: 0.9, capture: 2, cooldown: 3.5, radius: 2.8, recovery: 3 }
+    { speed: 4, warning: 1.5, capture: 3, cooldown: 2.6, radius: 2.2, recovery: 3.6 },
+    { speed: 5, warning: 1.2, capture: 2.5, cooldown: 2.2, radius: 2.5, recovery: 3.2 },
+    { speed: 5.8, warning: 0.9, capture: 2, cooldown: 1.8, radius: 2.8, recovery: 3 }
 ];
 
 // The rats lost their tractor beam research. Captures take half as long again.
 const WEAK_PHASES = PHASES.map(p => ({ ...p, capture: p.capture * 1.5 }));
 const WEAK_PULL = 0.6;
+/** Knocked out of the sky, it lies low for this long and waits for a pounce. */
+export const STUN_SECONDS = 5.5;
+export const POUNCE_REACH = 3.4;
+/** The ring around the core closes after RIDE seconds. That is the moment to strike. */
+export const RIDE = 1.15;
+const RIDE_SLACK = 0.17;
+/** Seconds after the start of a jump in which it still counts as the last moment. */
+const PARRY_SECONDS = 0.4;
+/** How near a statue or the scarecrow has to be to take the blame for the cat. */
+export const DECOY_REACH = 2.4;
 
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = p => ({ x: p.x, z: p.z });
@@ -22,7 +32,10 @@ const patterns = [
 export const RITUAL_SECONDS = 20;
 export const CRASH_SECONDS = 1 / 3;
 /** Leave if the cat stays unfound for this long. */
-export const SEARCH_GIVE_UP = 180;
+export const SEARCH_GIVE_UP = 20;
+/** Nights between two visits, and the chance at dusk when one is due: likelier while the story is still going. */
+export const VISIT_NIGHTS = 2;
+const DUSK_CHANCE = { story: 0.55, after: 0.25, sure: 1 };
 
 // Ritual outcomes: 20% dark Shiba, 10% smoke, 40% boss, 30% cat summon.
 export function ritualOutcome(roll) {
@@ -33,15 +46,16 @@ export function ritualOutcome(roll) {
 }
 
 // A single clock for ordinary visits in both modes. Never queue a sighting
-// behind a fight or interrupt a council that is still gathering.
-export function visitSchedule(random = Math.random) {
+// behind a fight or interrupt a council that is still gathering. `story` tells whether chapters are left, or 'sure' if the ship must not be late.
+export function visitSchedule(random = Math.random, story = () => true) {
     const gap = () => 120 + random()*60;
     let nextVisit = gap(), nights = 0, dark = false, ritual = 0, cooldown = 0;
-    let councilId, resolvedId;
+    let councilId, resolvedId, dueNight = 0;
 
     function summon() {
         ritual = schedule.progress = 0;
         cooldown = 180;
+        dueNight = nights + VISIT_NIGHTS;
         return 'boss';
     }
 
@@ -67,13 +81,14 @@ export function visitSchedule(random = Math.random) {
                 ritual = 0;
                 nextVisit = gap();
                 const outcome = ritualOutcome(random());
-                return outcome === 'boss' ? summon() : outcome;
+                // It was here a moment ago. The rats only get smoke.
+                return outcome !== 'boss' ? outcome : nights >= dueNight ? summon() : 'misfire';
             }
             schedule.progress = ritual / RITUAL_SECONDS;
         }
 
         if (busy || cooldown || gathering || council) return;
-        if (dusk && nights >= 3 && random() < 0.1) {
+        if (dusk && nights >= dueNight && random() < DUSK_CHANCE[story() === 'sure' ? 'sure' : story() ? 'story' : 'after']) {
             nextVisit = gap();
             return summon();
         }
@@ -83,6 +98,8 @@ export function visitSchedule(random = Math.random) {
         if (random() < 0.1) return zen && night >= 0.85 && random() < 0.5 ? 'collect' : 'fly';
     }
     Object.defineProperty(schedule, 'cooldown', { get: () => cooldown });
+    /** The cat hid until it was gone. It may come back tomorrow. */
+    schedule.sentAway = () => { dueNight = nights + 1; };
     schedule.progress = 0;
     return schedule;
 }
@@ -138,7 +155,10 @@ function move(p, goal, step) {
 
 export class Harvester {
     /** `damaged` starts with one core already dead. `weakBeam` pulls less and takes longer to capture. */
-    constructor(cat, props, cue = () => {}, { damaged = false, weakBeam = false } = {}) {
+    constructor(cat, props, cue = () => {}, { damaged = false, weakBeam = false, twist = null } = {}) {
+        this.kind = 'showdown';
+        this.twist = twist;
+        this.fooledBy = new Set();
         this.props = props;
         this.cue = cue;
         this.pos = point(closestProp(props,cat));
@@ -152,7 +172,39 @@ export class Harvester {
     }
 
     get phase() { return Math.min(2, this.startCores - this.cores); }
-    get cfg() { return this.weakBeam ? WEAK_PHASES[this.phase] : PHASES[this.phase]; }
+    get cfg() {
+        const cfg = (this.weakBeam ? WEAK_PHASES : PHASES)[this.phase];
+        return this.twist === 'swift' ? { ...cfg, speed: cfg.speed * 1.25, warning: cfg.warning * 0.85 } : cfg;
+    }
+
+    /** One core less. */
+    damage(perfect = false) {
+        this.perfect = perfect;
+        this.recovery = this.cfg.recovery;
+        this.cores--;
+        this.index = 0;
+        this.enter('overload');
+    }
+
+    stun() {
+        this.releaseRat();
+        this.enter('stunned');
+    }
+
+    /** The cat jumps onto the fallen saucer. False if it is out of reach. */
+    mount(cat) {
+        if (this.state !== 'stunned' || this.elapsed < 0.35 || distance(cat, this.pos) > POUNCE_REACH) return false;
+        this.enter('ride');
+        return true;
+    }
+
+    /** One swipe at the core. True when it breaks. */
+    strike() {
+        if (this.state !== 'ride') return false;
+        if (Math.abs(this.elapsed - RIDE) <= RIDE_SLACK) { this.damage(true); return true; }
+        this.rest(1.2);
+        return false;
+    }
 
     enter(state) {
         this.state = state;
@@ -174,7 +226,8 @@ export class Harvester {
         this.enter('search');
     }
 
-    target(cat, rats, velocity, collectOnly = false) {
+    /** `lure` is where it aims: the cat, or something that smells better. */
+    target(cat, rats, velocity, collectOnly = false, lure = cat) {
         const cycle = patterns[this.phase];
         this.attack = collectOnly ? 'collect' : cycle[this.index++ % cycle.length];
         if (this.attack === 'collect') {
@@ -198,8 +251,8 @@ export class Harvester {
             this.enter(this.attack);
             return;
         }
-        this.goal = point(cat);
-        if (this.attack === 'predict') {
+        this.goal = point(lure);
+        if (this.attack === 'predict' && lure === cat) {
             const lead = Math.min(0.7, 3 / (Math.hypot(velocity.x, velocity.z) || 1));
             this.goal.x += velocity.x * lead;
             this.goal.z += velocity.z * lead;
@@ -211,6 +264,10 @@ export class Harvester {
     circles() {
         const center = this.state === 'warning' ? this.goal : this.pos;
         this.rings = [{ ...center, radius: this.cfg.radius }];
+        if (this.twist === 'double' && this.attack !== 'triple') {
+            const a = this.time * 0.5;
+            this.rings.push({ x: center.x + 4.6 * Math.cos(a), z: center.z + 4.6 * Math.sin(a), radius: 1.6 });
+        }
         if (this.attack !== 'triple') return;
         for (let i = 0; i < 3; i++) {
             const a = this.time * 0.68 + i * Math.PI * 2 / 3;
@@ -218,7 +275,8 @@ export class Harvester {
         }
     }
 
-    tick(dt, player, rats, collect) {
+    /** `world`: a cheese or bacon as `bait`, the `dogs` about, and `decoys` that could be a cat. */
+    tick(dt, player, rats, collect, { bait = null, dogs = [], decoys = [] } = {}) {
         const cat = player.container.position;
         const velocity = { x: (cat.x - this.last.x) / dt, z: (cat.z - this.last.z) / dt };
         this.last = point(cat);
@@ -240,10 +298,15 @@ export class Harvester {
             if (t >= 3) this.rest(1.2);
             break;
         case 'search': {
-            const goal = hidden ? closestProp(this.props, this.pos) : cat;
+            const goal = bait ?? (hidden ? closestProp(this.props, this.pos) ?? this.pos : cat);
             move(this.pos, goal, cfg.speed * dt);
             if (t >= this.delay && !this.grace) {
-                if (hidden && !player.invisible && this.sweptCover) {
+                if (bait && distance(this.pos, bait) <= 3.5) {
+                    this.attack = 'beam';
+                    this.goal = point(bait);
+                    this.enter('warning');
+                    this.circles();
+                } else if (hidden && !player.invisible && this.sweptCover) {
                     this.target(cat, rats, velocity, true);
                     this.sweptCover = false;
                 } else if (hidden) {
@@ -251,7 +314,7 @@ export class Harvester {
                     this.pulseGoal = null;
                     this.attack = 'scan';
                     this.enter('scan');
-                } else if (distance(this.pos, cat) <= 3.5 || t > this.delay + 3) {
+                } else if (!bait && (distance(this.pos, cat) <= 3.5 || t > this.delay + 3)) {
                     this.target(cat, rats, velocity);
                 }
             }
@@ -264,6 +327,21 @@ export class Harvester {
             this.wave = Math.max(0, t - 1) * (scan ? 9 : 7);
             if (!this.crossed && t >= 1 && this.wave >= distance(cat, this.pos)) {
                 this.crossed = true;
+                // Two of a kind, and one of them does not run away. It takes the wrong one.
+                const twin = scan && !player.invisible && !player.bushCoverActive && decoys.find(d => !d.used && !this.fooledBy.has(d) && distance(d, cat) <= DECOY_REACH);
+                if (twin) {
+                    this.fooledBy.add(twin);
+                    this.decoy = twin;
+                    this.goal = point(twin);
+                    this.enter('fooled');
+                    break;
+                }
+                // A jump at the last moment sends the pulse back up.
+                if (!scan && player.jumpHeight > 0.22 && player.hopDuration - player.jumpLeft <= PARRY_SECONDS) {
+                    this.cue('rescue');
+                    this.stun();
+                    break;
+                }
                 if (!player.invisible && scan && (perched || (!player.bushCoverActive &&
                     (player.isMoving || player.jumpHeight > 0 || Math.hypot(velocity.x, velocity.z) > 0.3)))) {
                     this.reveal = 10;
@@ -289,9 +367,12 @@ export class Harvester {
             const p = this.rat.ratContainer.position;
             move(this.pos, p, dt * 9);
             if (t < 2.4 && (distance(cat, p) < 1.65 || this.rescued)) {
+                const torn = !this.rescued;
                 this.rescued = false;
                 this.cue('rescue');
-                this.rest(2);
+                // The cat tears the rat out of the beam, and the ship along with it.
+                if (torn) this.stun();
+                else this.rest(2);
             } else if (t >= 3.6) {
                 const victim = this.rat;
                 this.rat = null;
@@ -311,7 +392,7 @@ export class Harvester {
             break;
         case 'beam': {
             // Brief tracking, then commit. Never steer a predictive shot after its warning.
-            if (this.attack === 'beam' && t < 0.7 && !hidden) move(this.pos, cat, dt * 1.15);
+            if (this.attack === 'beam' && t < 0.7 && !hidden && !bait) move(this.pos, cat, dt * 1.15);
             this.circles();
             const hit = this.rings.find(r => distance(cat, r) <= r.radius);
             if (hit && !this.grace && !player.invisible) {
@@ -325,8 +406,17 @@ export class Harvester {
                 if (this.exposure) this.grace = 3;
                 this.exposure = 0;
                 const prop = closestProp(this.props, this.pos);
+                // Much too heavy.
+                const dog = t >= 0.7 && dogs.find(d => distance(d.container.position, this.pos) <= cfg.radius);
+                if (dog) {
+                    this.prop = null;
+                    this.dog = dog;
+                    this.enter('lift');
+                    break;
+                }
                 if (prop && distance(prop, this.pos) <= cfg.radius && t >= 0.7) {
                     this.prop = prop;
+                    this.dog = null;
                     this.enter('lift');
                 } else if (t >= cfg.capture + 0.6 || (this.grace && this.attack !== 'triple' && t >= 0.7)) {
                     this.rest();
@@ -336,12 +426,23 @@ export class Harvester {
         }
         case 'lift':
             if (t >= 1.2) {
-                this.prop.used = true;
-                this.recovery = cfg.recovery;
-                this.cores--;
-                this.index = 0;
-                this.enter('overload');
+                if (this.prop) this.prop.used = true;
+                this.damage();
             }
+            break;
+        case 'fooled':
+            move(this.pos, this.goal, dt * 9);
+            if (t >= 1.3 && distance(this.pos, this.goal) < 0.1) {
+                this.prop = this.props.includes(this.decoy) ? this.decoy : null;
+                this.dog = null;
+                this.enter('lift');
+            }
+            break;
+        case 'stunned':
+            if (t >= STUN_SECONDS) this.rest(1);
+            break;
+        case 'ride':
+            if (t >= RIDE + 0.35) this.rest(1.2);
             break;
         case 'overload':
             if (t >= CRASH_SECONDS && t - dt < CRASH_SECONDS) this.cue('groundHit');

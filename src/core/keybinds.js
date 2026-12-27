@@ -10,6 +10,7 @@ export const KEY_ACTIONS = [
     { id: 'run', label: 'Run', group: 'Movement', defaultCode: 'Shift' },
     { id: 'sneak', label: 'Sneak', group: 'Movement', defaultCode: 'KeyC' },
     { id: 'pounce', label: 'Pounce', group: 'Actions', defaultCode: 'KeyE' },
+    { id: 'item', label: 'Use item', group: 'Actions', defaultCode: 'KeyQ' },
     { id: 'climb', label: 'Climb tree', group: 'Actions', defaultCode: 'KeyF' },
     { id: 'journal', label: 'Contract journal', group: 'Actions', defaultCode: 'KeyJ' },
     { id: 'skill', label: 'Skill check', group: 'Actions', defaultCode: 'Space' }

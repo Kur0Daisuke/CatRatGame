@@ -81,7 +81,7 @@ function buttonIcon(family, index) {
 }
 const controls = {
     moveForward:'up', moveLeft:'left', moveBack:'down', moveRight:'right',
-    run:'rt', sneak:'lt', pounce:'x', climb:'y', journal:'back', skill:'a', pause:'start', back:'b'
+    run:'rt', sneak:'lt', pounce:'x', climb:'y', journal:'back', skill:'a', drift:'rb', item:'b', pause:'start', back:'b'
 };
 const arrows = {up:'↑',left:'←',down:'↓',right:'→'};
 

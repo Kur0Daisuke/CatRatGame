@@ -19,7 +19,7 @@ const HAT_URL = {
 };
 
 /** Brim width relative to the cat's body. Wide brims are meant to stick out. */
-const BRIM_FIT = { royal:.62, propeller: .74, fedora: 1.08, don: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, helmet: .92, hood: .9, antenna: 1.42, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
+const BRIM_FIT = { royal:.62, propeller: .74, fedora: 1.08, don: 1.08, crown: .66, visor:.93,aces:.78, thief: .81, graduate: 1.02, helmet: .92, racer: .96, hood: .9, antenna: 1.42, tophat: 0.72, fisher: 1.02, christmas: 0.88, wizard: 1.05 };
 
 const templates = new Map();
 

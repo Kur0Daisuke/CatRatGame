@@ -26,9 +26,9 @@ export class StaminaVisual {
         const ratio = max > 0 ? current / max : 0;
 
         this.meterFill.style.width = `${(ratio * 100).toFixed(1)}%`;
-        const exhausted = current <= (player.runMinStamina ?? 0);
+        const exhausted = Boolean(player.winded);
         this.meterEl.classList.toggle('stamina-meter--low', exhausted);
-        this.meterEl.classList.toggle('stamina-meter--drinking', player.isDrinking);
+        this.meterEl.classList.toggle('stamina-meter--drinking', player.isDrinking || (player.atHome && current < max));
         this.meterHint.textContent = '';
 
         this.meterFill.style.background =

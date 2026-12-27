@@ -96,7 +96,7 @@ export function resetPursuit(dog) {
 export function hear(dog, cat, action) {
     if (!cat.isDeployed || cat.invisible || cat.isAbducted || inTree(cat)) return;
     const pos = cat.container.position;
-    if (distance(dog.container.position, pos) <= DOG.hearing[action]) {
+    if (distance(dog.container.position, pos) <= DOG.hearing[action] * (cat.quietPaws ?? 1)) {
         dog.noise = { x: pos.x, z: pos.z, expires: dog.worldTime + 0.65 };
     }
 }

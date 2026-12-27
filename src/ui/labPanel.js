@@ -13,6 +13,7 @@ export function labPanel(play,back) {
     card.className = 'wood-board heist-card';
     panel.append(card);
     const confetti = createWinConfetti(panel);
+    let leave = back;
     const vertical = createHoldRepeat(), horizontal = createHoldRepeat();
 
     function element(tag,className,text = '') {
@@ -30,7 +31,7 @@ export function labPanel(play,back) {
         el.onclick = () => { close(); action(); };
         return el;
     }
-    panel.oncancel = event => { event.preventDefault(); close(); back(); };
+    panel.oncancel = event => { event.preventDefault(); close(); leave(); };
     panel.onkeydown = event => {
         if (event.key.startsWith('Arrow')) {
             event.preventDefault();
@@ -50,6 +51,7 @@ export function labPanel(play,back) {
         return row;
     }
     function choose() {
+        leave = back;
         const row = open(t('xeno.title'),[element('p','',t('xeno.brief'))],huntTiers.map((tier,i) =>
             button('is-go',t('xeno.tier'+i),t(tier.checkpoints ? 'xeno.lives' : 'xeno.oneLife',{n:tier.chances}),() => play(i))));
         row.classList.add('is-three');
@@ -57,7 +59,8 @@ export function labPanel(play,back) {
     }
     return {
         choose,
-        show(result,game,{titles,onContinue}) {
+        show(result,game,{titles,onContinue,more = ''}) {
+            leave = onContinue ?? back;
             const won = result === 'won', seconds = Math.round(game.elapsed);
             const stats = element('div','heist-stats');
             for (const [label,value] of [['heist.time',Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')],['xeno.stat.consoles',game.done+'/'+game.consoles.length],['xeno.stat.caught',game.caughtTimes]]) {
@@ -68,19 +71,20 @@ export function labPanel(play,back) {
             const tip = won ? 'xeno.won' : Math.max(game.uses.locker,game.uses.box) > 2 ? 'xeno.lost.habit' : game.cloaks ? 'xeno.lost.other' : 'xeno.lost.breath';
             const body = [element('p','',t(tip)),stats];
             if (titles.length) body.push(element('div','heist-awards',titles.join('  ★  ')));
+            if (more) body.push(element('p','mini-more',more));
             const row = open(t(won ? 'xeno.escaped' : 'xeno.dinner'),body,onContinue ? [
-                button('is-go',t('heist.continue'),'',onContinue),
-                button('is-quit',t('zen.saveAndLeave'),'',back)
+                button('is-go',t('heist.continue'),'',onContinue)
             ] : [
                 button('is-go',t('heist.replay'),t('xeno.tier'+game.level),() => play(game.level)),
                 button('is-go',t('xeno.change'),'',choose)
             ]);
+            row.classList.toggle('is-single',!!onContinue);
             if (!onContinue) row.after(button('heist-back is-quit',t('menu.mainMenu'),'',back));
             if (won) confetti.start();
         },
         update(pad,dt) {
             if (!pad?.connected) return;
-            if (pad.just.b) { close(); back(); }
+            if (pad.just.b) { close(); leave(); }
             else navigateDialog(card,pad,dt,vertical,horizontal);
         }
     };

@@ -149,6 +149,7 @@ export function createGameSfx() {
     const buffers = new Map();
     let loadPromise = null;
 
+    let motor = null;
     let wasDrinking = false;
     let wasBushCover = false;
 
@@ -823,6 +824,32 @@ export function createGameSfx() {
             if (!ctx || !unlocked) return;
             machineLoop = syncHeld(machineLoop, !!worldPos, 'machine', MACHINE_NEAR, worldPos && { x: worldPos.x, y: 0.6, z: worldPos.z });
             if (machineLoop) machineLoop.gain.gain.setTargetAtTime(VOLUMES.machine * strength, ctx.currentTime, 0.15);
+        },
+        /** The little motor of the race kart, from 0 to 1 and above, and the squeal of a slide. `null` switches it off. */
+        kartEngine(pace, boost = false, skid = false) {
+            if (pace === null || !audioSettings.soundEnabled) {
+                if (!motor) return;
+                const old = motor; motor = null;
+                old.gain.gain.setTargetAtTime(0,ctx.currentTime,.04);
+                for (const tone of old.tones) tone.stop(ctx.currentTime+.25);
+                return;
+            }
+            if (!ctx || !masterGain || !unlocked) return;
+            if (!motor) {
+                const gain = ctx.createGain(), filter = ctx.createBiquadFilter(), squeal = ctx.createGain();
+                gain.gain.value = 0; squeal.gain.value = 0; filter.type = 'lowpass'; filter.frequency.value = 420;
+                const tones = ['sawtooth','square','triangle'].map(type => { const tone = ctx.createOscillator(); tone.type = type; return tone; });
+                tones[0].connect(filter); tones[1].connect(filter); tones[2].connect(squeal).connect(gain);
+                filter.connect(gain).connect(masterGain);
+                for (const tone of tones) tone.start();
+                motor = {tones,gain,filter,squeal};
+            }
+            const now = ctx.currentTime, pitch = 46+74*pace+(boost ? 26 : 0);
+            motor.tones[0].frequency.setTargetAtTime(pitch,now,.06); motor.tones[1].frequency.setTargetAtTime(pitch*.502,now,.06);
+            motor.tones[2].frequency.setTargetAtTime(760+90*Math.sin(now*37),now,.02);
+            motor.filter.frequency.setTargetAtTime(300+520*pace+(boost ? 500 : 0),now,.08);
+            motor.squeal.gain.setTargetAtTime(skid ? .22 : 0,now,.05);
+            motor.gain.gain.setTargetAtTime(.05+.035*Math.min(1,pace),now,.08);
         },
         /** Ringside bell: one strike opens a round, three close it. */
         ratshotWhistle() {

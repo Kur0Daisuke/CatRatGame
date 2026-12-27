@@ -30,7 +30,7 @@ If port **5173** is busy, close the other Vite window.
 
 The opening menu overlays the live garden. Choose a cat and read the rat profiles, then start to drop from the sky. Controls unlock after landing. The bottom-left HUD shows stamina, sound, and catches. Escape toggles settings and pauses gameplay, including skill checks. Click the garden after resuming to capture the mouse. In a dev build, H toggles wireframes.
 
-Fastest clears and Zen marks are stored in Netlify Blobs. The browser reports elapsed play time and results. Both boards validate scores, but results are still self-reported. Hunt clears and Zen runs confirmed with Save and leave are saved in this browser before upload. Each leaderboard shows the scores waiting on this device. Uploads retry on launch, reconnect and return to the game, with timed retries after temporary errors while the game is open. Keep site data until uploads finish. Run IDs prevent duplicate top-eight entries on retry. Resetting saved data removes pending uploads.
+The leaderboard is switched off while it is being reworked. `LEADERBOARD_ON` in `src/systems/highScores.js` turns it back on. With it on, fastest clears and Zen marks are stored in Netlify Blobs. The browser reports elapsed play time and results. Both boards validate scores, but results are still self-reported. Hunt clears and Zen runs confirmed with Save and leave are saved in this browser before upload. Each leaderboard shows the scores waiting on this device. Uploads retry on launch, reconnect and return to the game, with timed retries after temporary errors while the game is open. Keep site data until uploads finish. Run IDs prevent duplicate top-eight entries on retry. Resetting saved data removes pending uploads.
 
 The simulation caps physics steps at 50 ms. The hunt timer uses uncapped elapsed time during active play. Settings freeze gameplay, including timed effects and the Zen day/night cycle.
 
@@ -66,7 +66,7 @@ Hunt and the menu use a fixed golden afternoon. Zen keeps its ten-minute day, an
 
 The farm has a few habits:
 
-- **Scarecrow:** It moves only while it is off screen. It leaves its post on the first night of a Zen run, on three of four later nights, and in half of all Hunt rounds after the first minute. It then appears near the cat four times, each time closer, with a creak. Seeing it at the last stop, or ignoring it there for 14 seconds, ends in a jump scare. While it is out, every cat statue in the yard glows. Standing within 3.5 metres of one knocks the scarecrow over and ends the haunting for that night or Hunt round. It costs nothing, and it stays away while the dog hunts, a ritual runs or the Harvester is here. The rules live in `src/game/scarecrowHaunt.js`.
+- **Scarecrow:** It moves only while it is off screen. It leaves its post on one Zen night in three and in half of all Hunt rounds after the first minute. It then appears near the cat four times, each time closer, with a creak. Seeing it at the last stop, or ignoring it there for 14 seconds, ends in a jump scare. While it is out, every cat statue in the yard glows. Standing within 3.5 metres of one knocks the scarecrow over and ends the haunting for that night or Hunt round. It costs nothing, and it stays away while the dog hunts, a ritual runs or the Harvester is here. The rules live in `src/game/scarecrowHaunt.js`.
 - **Attic window:** From three to four in the morning the scarecrow's post is empty and something stands in the attic. The lamp fails twice, and each time it comes back the figure is closer to the glass.
 - **Crows:** They circle above the clearing as soon as rats start gathering for a ritual, so they show where it is. The column sinks and speeds up with the chant and scatters when the ritual ends.
 - **Sun and moon:** `src/world/skyBodies.js` draws both. They stay low over the farm because the camera never looks higher than about 14 degrees. At night the light comes from the moon.
@@ -105,6 +105,8 @@ The yard stays dog-free until the cat catches three rats. Then the Shiba wakes u
 
 A steady **!** above the dog means it sees you or is inspecting a bush. The mark shakes and the dog growls during the final 0.55 seconds before a lunge. Dodge sideways when it shakes. The dog commits to its direction, then slides if it misses. If it saw you enter cover or followed your scent to a bush, you have two seconds to move before it lunges. Climbing a tree is safe. Puddles erase scent but do not hide you from view.
 
+A grab starts a skill check. Only a failed check costs a heart, on the last heart too.
+
 The dog hears sneaking, walking, sprinting, pounces, failed rat skill checks and tree landings at 1.5, 5, 12, 9, 14 and 10 units respectively. Sound leads to an investigation. Sight and scout reports start a chase. A territorial bark scatters nearby dumb rats, alerts scouts and rallies pouncers to the sighting.
 
 Pressure rises every five catches or 1,000 Zen marks. Every two successful dog escapes advance pressure by one stage up to aggressive. The final stage starts at 20 catches or 4,000 marks. The second stage increases patrol frequency, the third enables scent tracking and the fourth adds predictive pursuit. The final stage speeds up music and shortens dash cooldowns. See `src/game/dogPursuit.js` for tuning.
@@ -115,16 +117,40 @@ The cat's home is a real place in the yard. Open it from the main menu at dusk, 
 
 - **Name tag:** name, rank and records.
 - **Reputation:** the ten rank tags and the contracts in progress. Every tag shows what that rank brings, earned or not: real notices of the new kind, or the reward itself. The cat tries on the collar, the Moonstone coat and the crown, and the lights go up on the house. Finished contracts can be claimed here between runs. New ones are accepted only at the notice board in the Zen yard.
-- **Trophies:** achievements and souvenirs. A souvenir appears in the yard for the first win in each minigame and for finishing each story.
-- **Local legends:** the Hunt and Zen leaderboards.
+- **Instincts:** what the cat has learned for good. One is worn at a time, two from rank 6, and they are changed only here.
+- **Trophies:** achievements and souvenirs. A souvenir appears in the yard for the first win in each minigame and for finishing each story. The cabinet stands there from the start and holds one trophy for each of the six minigames.
+- **Local legends:** the Hunt and Zen leaderboards. Hidden while `LEADERBOARD_ON` in `src/systems/highScores.js` is false.
 - **Costumes:** coats and hats.
 - **Field journal:** what the cat knows about everybody it has met. A mark on Casa Gato in the main menu means there are unread pages.
-- **Biscuit tin:** banked marks, seven upgrades and four looks for the house (old barn, western saloon, haunted house, moon base). Choosing a flyer shows it on the house before you pay.
+- **Biscuit tin:** banked marks, six upgrades and four looks for the house (old barn, western saloon, haunted house, moon base). Choosing a flyer shows it on the house before you pay.
 - **Nap:** only during a run. It restores hearts, but with 200 or more unbanked marks a rat may steal some. Catch it within 30 seconds to get them back.
 
 Catches and wins in Hunt and in standalone minigames also earn reputation. The farmer and the suspicious rat each write three letters in a row, and the third brings a souvenir. Visitors depend on the last Zen run. Marks carried when the page closes are banked on the next visit. The wake-up film plays in full once per visit to the site, then in a short version.
 
 Rules live in `src/game/zenProfile.js` and `src/game/zenGuild.js`, the model in `src/game/zenHomeModel.js`, `zenHomeKit.js` and `zenHomeExtras.js`, and the screen in `src/ui/zenHome.js`. Each upgrade and look needs a flyer in `public/casa/<id>.webp`, 320 by 240 pixels. The rewards of the ranks are listed in `REWARDS` in `zenGuild.js` and drawn by `rankPage` in `src/ui/zenJournal.js`.
+
+## Zen nights
+
+Instincts only work in Zen and only while they are worn. Ranks 2, 3, 4, 5 and 7 teach Night Eyes, Soft Paws, Dog Whisperer, Rat Whisperer and Ninth Life. Moonrunner and Lucky Tail are on scrolls.
+
+- **Night Eyes:** rats within 18 metres get a glowing outline after dark, also behind bushes. `src/game/ratGlow.js` draws it with the stencil buffer. Gold is a dumb rat, blue a scout and red a pouncer.
+- **Soft Paws:** dogs hear the cat at 60% of the usual distance, and scouts need longer to whistle.
+- **Dog Whisperer:** every dog within 45 metres gets an outline, day and night. Violet is calm and red is chasing.
+- **Rat Whisperer:** the board at the top points to a ritual as soon as rats gather.
+- **Ninth Life:** once a run, the bite that would take the last heart does not count.
+- **Moonrunner:** running at night costs half the stamina. **Lucky Tail:** one catch in five pays double.
+
+The night trader comes once a night for 90 seconds and sells one of three things for loose marks. The bank is out of his reach. What he sells goes into the paws and is used with the item control: Q, gamepad B or the round touch button. The cat carries one thing, and it is lost when the run ends.
+
+- Warm milk returns two hearts, and a smoke bubble hides the cat for 6 seconds.
+- A cheese wheel draws scouts and dumb rats from 22 metres for 40 seconds, and wakes sleepers. A dog that is up smells it after 12.
+- Bacon stops the next dog within 15 metres for 8 seconds of eating.
+- The dog repellent sends every summoned dog away. It is only for sale while more than one dog is about.
+- The burrow map opens a burrow at once, and the player picks the game. The ritual tip brings the next ritual forward and shows the place.
+- The sealed tin holds marks, the golden buff or an angry pouncer.
+- Double or nothing works at once: any stake from 100 marks is doubled for five rats before dawn. An old scroll is rare, costs 5,000 and teaches an instinct.
+
+Rules live in `src/game/instincts.js` and `nightTrader.js`, the yard side in `zenNight.js`, the stall and its goods in `traderStall.js`, the stall's board in `src/ui/traderPanel.js`. On the Vite server, `?trader=1` brings the trader at once with full pockets, and `?trader=cheese` puts one of his goods in the paws.
 
 ## The field journal
 
@@ -136,6 +162,10 @@ The cat keeps notes about everybody it meets: 58 pages in six chapters, one for 
 
 The chapters are listed in `src/game/bestiary.js`, the texts are in `src/i18n/notes-en.js`, `notes-ja.js` and `notes-my.js`, and the book is `src/ui/fieldJournal.js`. A new enemy needs a page in the list, a line in each language and a portrait in `public/journal/<id>.webp`, 288 by 288 pixels with a transparent background. `test/rules.test.js` checks all three.
 
+## Stamina
+
+Running drains 26 of 100 points a second. They come back at 1.2 a second while walking and 3 while standing still, and at 38 in a pond or within 3.4 metres of Casa Gato. An empty cat has to get back to 20 before it can run again. The numbers are in `src/game/stamina.js`.
+
 ## Zen recovery
 
 Every 10 successful rat catches restore one missing heart, up to nine. All rat types count equally. At full health the ten-catch cycle resets without banking a spare heart. Missed skill checks, alien abductions and boss rewards do not advance the counter. Progress starts over each run.
@@ -146,28 +176,44 @@ The Zen entrance in Hunt is a stone pool with a moonlit reflection. It keeps the
 
 Casual chats in both modes last 2–5 seconds, with groups of two to four and up to a quarter of the available rats chatting. Some pairs walk together. After chatting, rats head in different directions and wait 15–25 seconds before chatting again. Ordinary conversations cannot summon the UFO.
 
-Ordinary UFO sightings have a 10% chance every 120–180 seconds of eligible play. Hunt only has harmless flybys. At night in Zen, half of ordinary sightings are rat collection flights. From the third Zen night onward, dusk has a separate 10% boss chance. Sightings and night encounters pause during gatherings, visits and the shared 180-second boss cooldown.
-
 A scout can start a Zen ritual after 90–150 seconds. Up to 14 rats travel to a clearing. If 11 participants arrive within 35 seconds, eleven green shafts of light rise from the sigil as it charges for 20 seconds. A completed ritual summons the boss 40% of the time, pulls your cat in 30%, brings the dark Shiba 20% and fizzles into smoke 10%. A cat summon pulls your own cat into the circle. The dark Shiba stays for 60 seconds, seeks out the resident dog for a pointing contest, then hunts independently. Both scenes pause gameplay and return the camera to your cat. After 0.75 seconds you can skip with Escape, gamepad B or a tap. Skipping still completes the teleport. Only one dog can initiate a catch at a time. Guards do not count. Pin the central scout to break the ritual immediately, or get the circle below 11 to drain progress at double speed. Scouts whistle when they spot the cat. A failed attempt delays the next invitation by 60–90 seconds.
 
 At 10 catches, invitations come twice as fast. At 20, up to two pouncers patrol the perimeter. At 30, leaders favor remote clearings near cover, shorten the initial wait toward 90 seconds and retry failed attempts after 45–67.5 seconds. Timing and roles live in `src/game/ratRitual.js`.
 
-The garden generates stones, terracotta pots and cat statues across the playable area. During the fight, thin amber rings mark the nearest three. Any unused object can break a core. Stand near one while the yellow circle locks in, then leave the red beam. Only the main beam lifts objects. Each successful lift breaks one core. Missed objects stay available. The second phase leads moving targets. The final phase adds three rotating beams. Leaving a beam gives three seconds of protection. Staying inside for 3, 2.5 or 2 seconds, depending on the phase, ends the run.
+A ship visits the Zen yard. It is called Nana, it belongs to Pawl from the laboratory, it flies by itself and it is looking for him. The rats found out how to steer it. The story has four chapters in a fixed order, and a chapter that goes wrong comes again. Progress is saved with the Zen profile.
 
-- Hold still or use a bush when the green scanner passes. Treetops expose the cat.
-- Jump over blue EMP waves with the skill-check binding (Space by default), gamepad A or the touch JUMP button. An EMP drains 25 stamina and disables sprinting, speed boosts and pouncing for 2.5 seconds. Skill checks take priority and suspend attacks.
-- Reach a targeted rat inside the cyan rescue circle within 2.4 seconds. Pouncers also attempt rescues. A completed collection strengthens the pull for 16 seconds.
-- Surviving to sunrise in Zen ends the fight without rewards. If the Harvester cannot find the cat for 3 minutes, it gives up and leaves. Breaking all three cores restores stamina, grants 30 seconds of low gravity and keeps the dog away for that time. After the UFO leaves, the dog returns if it had already arrived. Zen also awards 2,000 marks. Victories unlock Alien Green, Nebula and Comet in order. Existing Green owners keep their unlock.
+| Visit | What to do |
+|---|---|
+| Rescue | Up to six rats float in bubbles. Touch a bubble to free the rat before the ship collects it. Free 60% of them. |
+| Sabotage | Three beacons steer the ship. Stand next to one for 3.2 seconds to chew through its cable. Chewing brings the ship. |
+| Heist | Step into the light. On the deck, pull three fuses (2.8 seconds each, at random places on both sides), take the box and survive 11 seconds until the hatch is open. Four hits or 100 seconds throw the cat out, and it can go straight back in. |
+| Showdown | Break the three boxes on the ship. |
 
-For a quick test on the Vite development server, open the game with `?ufo=boss` and start Zen. This forces a fight about 2.4 seconds after deployment and disables the sunrise exit. Use `?ufo=fly` for a harmless visit. Encounter tuning lives in `src/systems/harvester.js`.
+- **When it comes:** at dusk with a chance of 55% while the story goes on and 25% after it, or when a ritual of eleven rats lasts 20 seconds (40% of the outcomes). There are always two nights between visits. A ritual before that ends in smoke.
+- **The warning:** the lights flicker for 20 seconds first. Stay in the open to face it. A cat that hides in a bush for 20 seconds is left alone, and the ship may try again the next night.
+- **Aboard:** beams turn around the engine and get faster with every fuse. Jump them or stand behind a glass tube. The cleaning robot sees what is in front of it and hears running and squeaking fuses; jump on its head to stop it for six seconds. Without the box the beams turn back, a third one joins, the cleaner sees all around, and trapdoors blink red and fall open in front of the cat.
+- **The light** of the first two visits only stuns the cat and costs six seconds. Only the showdown can end a run.
+- **In the showdown every attack can be used.** Lure a beam onto a rock, a pot or a dog. During a green scan stand next to a cat statue or the scarecrow, and it takes the wrong one. Jump a blue pulse in the first 0.4 seconds of the jump, or pull a rat out of the beam, and the ship falls: pounce on it and strike when the ring closes. It still leaves at sunrise, or when the cat stays hidden for 20 seconds.
+- **Items:** cheese, bacon, smoke and milk work during a visit. Cheese and a dog's bacon draw the beam. While the ship is there, running costs half the stamina and breath comes back faster.
+- **Rewards:** 1,500 to 2,500 marks and one of three presents: marks, a trader's item, or a help until sunrise. The reunion also teaches a scroll, or pays 5,000 marks if every scroll is known. A showdown still unlocks Alien Green, Nebula and Comet in order and brings 30 seconds of low gravity.
+- **Two endings:** if the cat has escaped from the laboratory with Pawl at least once, in Zen or under Minigames, he is there when the ship comes down, and it finds him. If not, nobody comes. The ship leaves one of its pictures behind and keeps looking. Once Pawl is free, the next night on which a visit is due brings the reunion, worth 3,000 marks.
+- **After the story** the ship comes back for a game with a twist, in turn: two lights, thick fog, a second ship that is a fake, or more speed. It pays 750 marks more.
+
+The rules live in `src/game/ufoStory.js`, `src/systems/ufoMissions.js`, `src/systems/ufoDeckRules.js` and `src/systems/harvester.js`, the films in `src/game/ufoFilm.js`, the deck in `src/game/ufoDeck.js`. On the Vite server, `?ufo=rescue`, `sabotage`, `heist`, `showdown` or `reunion` starts that chapter right away, `&pawl=1` or `&pawl=0` picks the ending of the showdown, and `&twist=double`, `fog`, `decoy` or `swift` adds a twist. This moves the saved chapter.
+
+Ordinary UFO sightings have a 10% chance every 120–180 seconds of eligible play. Hunt only has harmless flybys. At night in Zen, half of ordinary sightings are rat collection flights.
 
 ## Backyard events
 
+Every minigame that starts from the Zen yard ends there too. When it is over, won or lost, the cat jumps out of the burrow, and the result appears in the yard with a word about what the full game offers under Minigames. In Zen the Fight Club ends after the five rivals, without the Champion, and Ratshot after the first boss, without the deeper floors. The casino stays open until the cat cashes out.
+
 A Golden Rat appears in Hunt and Zen after 30–50 seconds of eligible play. Follow its direction and distance indicator. Pin it within 30 seconds and land five timing checks for 18 seconds of double speed and faster pounce charging, plus a one-hit shield. Missing lets it bolt as usual. Later appearances are spaced farther apart.
 
-The dog walks home for a one-minute nap in its doghouse after 70–120 seconds, then every 90–150 seconds, and soon after nightfall. With several dogs in Zen they take turns, one at a time, and the breaks are much shorter. A dog that sees the cat on the way chases it first, and dogs at the last pressure stage do not nap. The turns live in `src/game/dogNaps.js`. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
+In Zen the yard dog starts asleep in its house, gets up after 45 to 70 seconds and patrols the garden for two to three minutes before it lies down again. No noise wakes it, only a scout's whistle. At the last pressure stage it does not go back to bed. The rules are in `src/game/zenPatrol.js`. Dogs summoned by a ritual do not sleep.
 
-Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Each visit is picked at random from Cheese Heist on Normal, Project Pawl on Normal, the Rat Fight Club and Ratshot, never the same one twice in a row. The yard simulation pauses below ground, while Zen elapsed time continues.
+In Hunt the dog walks home for a one-minute nap in its doghouse after 70–120 seconds, then every 90–150 seconds, and soon after nightfall. A dog that sees the cat on the way chases it first, and dogs at the last pressure stage do not nap. The turns live in `src/game/dogNaps.js`. Listen for snores and follow the cat’s advice. Sneak past, avoid touching the dog and keep loud actions at a distance.
+
+Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Each visit is picked at random from Cheese Heist on Normal, Project Pawl on Normal, the Rat Fight Club, Ratshot and the Underground Grand Prix, never the same one twice in a row. The yard simulation pauses below ground, while Zen elapsed time continues.
 
 
 The quiet door that unlocks Zen has a 50% chance in the first hunt, 75% in the second and is certain from the third, until the cat steps through.
@@ -290,3 +336,24 @@ Choose Minigames on the main menu, then Ratshot. It needs no Hunt unlock. A shor
 - In development, `?ratshot=1` to `?ratshot=4` start in a later room without the film, `&floor=3` picks the floor, `&room=laundry` the room and `&perks=homing,slam` adds perks.
 
 Rules without a scene are in `src/game/ratshotRules.js`. The bosses, their order and their health are in `ratshotBosses.js`, and `ratshotBossRooms.js` draws the chamber, the laboratory and what their owners switch on. `ratshotProps.js` builds the cover, weapons and tank, `ratshotGear.js` what the specialists and elites wear, `ratshotDevices.js` the marks, bombs and turrets, `ratshotHazards.js` the hazards, `ratshotPosters.js` the film posters and set pieces, `ratshotSets.js` the crack, the floors and the side doors, `ratshotRoom.js` the burrow and everything in it, `ratshotFilm.js` the films and `ratshotRun.js` runs the game. The interface is `src/ui/ratshotHud.js` and `src/ui/ratshotPanel.js`, with the tin in `perkReveal.js`. `catFollow.js` keeps gear on the paws and back of the cat, which has no bones.
+
+### Underground Grand Prix
+
+Choose Minigames on the main menu, then Underground Grand Prix. It needs no Hunt unlock. A short film opens the first race of a visit. The race office offers a single race, a cup of four races and a time trial, and remembers the vehicle and the difficulty.
+
+- Six karts drive three laps on one of six circuits: the sewer, a lost railway, kitchen pipes, the rat warehouse, the UFO laboratory and the yard at night. The rivals are Pip, Vex, Bruno, Miso and Gouda, each with a vehicle and habits of its own.
+- Drive with the movement controls. Hold the skill control in a bend to drift. Letting go on blue sparks fills one can of fish oil, on gold sparks two, and a crash spills the drift. The kart holds three cans and starts with one.
+- The pounce control opens a can for a short boost, and so does the run control. The item control (Q) plays an item and the climb control puts the kart back on the road.
+- On a controller, RT or A drives, LT brakes, RB or LB drifts, X boosts, B plays the item and Y resets. With the mouse alone, hold left to drive, hold right to drift, move sideways to steer, turn the wheel to boost and press it for the item. On touch screens the kart drives by itself, and pulling the stick right back brakes.
+- Boxes hold a banana peel, a yarn ball, a fish boost, a soap bubble, a scout whistle or a mini UFO. Whoever is further behind gets stronger things. The bubble takes one hit, and nobody can be hit again until a while after the last one.
+- Staying close behind another kart gives a slipstream. Crates break, puddles slide, and both move to new places every lap.
+- Every circuit has a second road. In races it is often open as a narrow shortcut with crates on it.
+- In about one race in three the dog joins after half the distance, starting behind the last kart. In about one in ten a UFO opens the second road as a detour and then carries the old one off. The two never share a race.
+- Eight gates count a lap in order, so reversing over the line is worth nothing. A kart that falls short of the jump is fished out on the far side after a short wait.
+- The cup visits four different circuits and pays 10, 7, 5, 3, 2 and 1 points. Equal points go to more wins, then to the better last race.
+- The time trial has no rivals, items or surprises. The best lap and race of every circuit are kept on this device, and each has a gold time.
+- The first win unlocks the Racing helmet and a cup the Checkered coat and the Grand Prix cup for the yard. Winning every circuit on Normal unlocks the Golden Cheese Mobile. Five achievements cover a win, a win without a fall, a win with the dog, a win with the UFO and a cup.
+- Through a Zen burrow there is one race on Normal on any circuit, in the vehicle driven last. First place adds 1,500 marks, second and third 750.
+- In development, `?race=auto` lets a robot drive, and `&event=dog` or `&event=ufo` picks the surprise.
+
+Rules without a scene are in `src/game/racingRules.js` for driving, laps and records, `racingTracks.js` for the circuits as lists of points, and `racingGrandPrix.js` for rivals, items, events and the cup. `racingWorld.js` builds a circuit and its theme, `racingRoom.js` draws the race, `racingKart.js` builds the vehicles, `racingFilm.js` the films and `racingRun.js` runs the race. The interface is `src/ui/racingHud.js` and `src/ui/racingPanel.js`.

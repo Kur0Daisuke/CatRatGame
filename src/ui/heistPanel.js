@@ -17,7 +17,7 @@ export function heistPanel(play,back){
     card.className='wood-board heist-card';
     panel.append(card);
     const confetti=createWinConfetti(panel);
-    let level=1;
+    let level=1,leave=back;
     const vertical=createHoldRepeat(),horizontal=createHoldRepeat();
     function move(step){
         const buttons=[...card.querySelectorAll('button')];
@@ -28,7 +28,7 @@ export function heistPanel(play,back){
         confetti.stop();
         panel.close();
     }
-    panel.oncancel=e=>{e.preventDefault();close();back();};
+    panel.oncancel=e=>{e.preventDefault();close();leave();};
     panel.onkeydown=e=>{
         if(e.key.startsWith('Arrow')){
             e.preventDefault();
@@ -36,7 +36,9 @@ export function heistPanel(play,back){
         }
         e.stopPropagation();
     };
-    function show(result,game,marks,continueZen){
+    /** In Zen the cat is back in the yard already: there is only one way on, and `more` tells about the full game. */
+    function show(result,game,marks,continueZen,more=''){
+        leave=continueZen??back;
         const won=result==='won',gold=won&&game.bank===4;
         const heading=gold?'goldWin':result||'title';
         panel.classList.toggle('heist-gold',gold);
@@ -73,12 +75,14 @@ export function heistPanel(play,back){
                 list.append(b);
             });
         }
-        card.append(list);
+        if(more){const note=document.createElement('p');note.className='mini-more';note.textContent=more;card.append(note);}
+        card.append(list);list.classList.toggle('is-single',!!continueZen);
         const menu=document.createElement('button');
-        menu.textContent=t(continueZen?'zen.saveAndLeave':'menu.mainMenu');
+        menu.textContent=t('menu.mainMenu');
         menu.className='is-quit';
         menu.onclick=()=>{close();back();};
-        if(result)list.append(menu);
+        if(continueZen);
+        else if(result)list.append(menu);
         else {menu.className='heist-back is-quit';card.append(menu);}
         panel.showModal();
         list.children[result?0:level].focus();
@@ -88,7 +92,7 @@ export function heistPanel(play,back){
         if(!pad?.connected)return;
         const y=vertical(pad.menuY,dt),x=horizontal(pad.menuX,dt);
         if(y||x)move(y||x);
-        if(pad.just.b){close();back();}
+        if(pad.just.b){close();leave();}
         else if(pad.just.a||pad.just.start)document.activeElement?.click();
     }};
 }

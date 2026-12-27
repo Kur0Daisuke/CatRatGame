@@ -1,11 +1,12 @@
 import { onLanguageChange, t } from '../i18n/index.js';
+import { GOODS } from '../game/nightTrader.js';
 
 export function prefersTouchControls() {
     return window.matchMedia('(pointer: coarse)').matches
         || window.matchMedia('(hover: none)').matches;
 }
 
-export function createTouchControls({ player, canvas, onLook, onPounce, onClimb, onSkill, onPause, getState }) {
+export function createTouchControls({ player, canvas, onLook, onPounce, onClimb, onSkill, onItem, onPause, getState }) {
     const root = document.createElement('div');
     root.className = 'touch-controls';
     root.hidden = true;
@@ -21,6 +22,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             <button type="button" class="touch-btn touch-hold" data-action="run" data-i18n="touch.run">RUN</button>
             <button type="button" class="touch-btn" data-action="pounce" data-i18n="touch.pounce">POUNCE</button>
         </div>
+        <button type="button" class="touch-item" hidden></button>
         <button type="button" class="touch-skill" hidden>TAP</button>
     `;
     document.body.appendChild(root);
@@ -35,6 +37,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
     const pounceBtn = root.querySelector('[data-action="pounce"]');
     const runBtn = root.querySelector('[data-action="run"]');
     const skillBtn = root.querySelector('.touch-skill');
+    const itemBtn = root.querySelector('.touch-item');
 
     function applyTouchI18n() {
         pauseBtn.textContent = t('touch.pause');
@@ -208,6 +211,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
 
     bindTap(pounceBtn, () => onPounce());
     bindTap(climbBtn, () => onClimb());
+    bindTap(itemBtn, () => onItem?.());
 
     skillBtn.addEventListener('pointerdown', (event) => {
         if (!state.showSkill) return;
@@ -242,7 +246,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
 
     function lookBlocked(target) {
         return Boolean(target?.closest?.(
-            '.touch-stick, .touch-actions, .touch-pause, .touch-skill, .pounce-qte-overlay, .main-menu, .settings, .hunt-end-overlay, .menu-popup, .wood-board, button, a, input, textarea'
+            '.touch-stick, .touch-actions, .touch-pause, .touch-skill, .touch-item, .pounce-qte-overlay, .main-menu, .settings, .hunt-end-overlay, .menu-popup, .wood-board, button, a, input, textarea'
         ));
     }
 
@@ -313,6 +317,10 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             // The arena has its own four buttons: run, dodge, pounce and swipe.
             root.classList.toggle('is-fight', Boolean(state.fight));
             root.classList.toggle('is-shot', Boolean(state.shot));
+            // The race holds its drift on the big button.
+            root.classList.toggle('is-race', Boolean(state.race));
+            const hold = t(state.race ? 'race.touch.drift' : 'touch.run');
+            if (runBtn.textContent !== hold) runBtn.textContent = hold;
             sneakBtn.hidden = Boolean(state.fight);
             if (state.fight && sneakPointer !== null) { sneakPointer = null; setSneakHeld(false); }
             const confused = player.confuseTimer > 0;
@@ -331,13 +339,19 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             actions.hidden = !state.showActions;
             hint.hidden = !state.showLook || hint.classList.contains('is-gone');
             skillBtn.hidden = !state.showSkill;
-            const label = state.hunt ? t(state.checking ? 'xeno.touch.hit' : 'xeno.touch.breath') : state.fight ? t('touch.dodge') : state.hop ? t('touch.jump') : t('touch.tap');
+            itemBtn.hidden = !state.item;
+            if (state.item) {
+                const thing = GOODS[state.item].art;
+                if (itemBtn.textContent !== thing) { itemBtn.textContent = thing; itemBtn.setAttribute('aria-label', t('trader.' + state.item)); }
+            }
+            skillBtn.classList.toggle('is-ready', Boolean(state.raceItem));
+            const label = state.race ? t('race.touch.item') : state.hunt ? t(state.checking ? 'xeno.touch.hit' : 'xeno.touch.breath') : state.fight ? t('touch.dodge') : state.hop ? t('touch.jump') : t('touch.tap');
             if (skillBtn.textContent !== label) skillBtn.textContent = label;
-            const swat = t(state.hunt ? 'xeno.touch.throw' : 'touch.pounce');
+            const swat = t(state.race ? 'race.touch.boost' : state.hunt ? 'xeno.touch.throw' : 'touch.pounce');
             if (pounceBtn.textContent !== swat) pounceBtn.textContent = swat;
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
             climbBtn.classList.toggle('is-ready', state.climbReady && !state.shot);
-            climbBtn.textContent = state.shot ? t('touch.swap') : state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
+            climbBtn.textContent = state.race ? t('race.touch.back') : state.shot ? t('touch.swap') : state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
         }
     };
 }

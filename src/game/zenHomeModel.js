@@ -20,7 +20,7 @@ const SCALE=.86,TAU=Math.PI*2;
 export function trophies(){
     const ids=unlockedAchievementIds();
     return [ids.includes('getaway'),fightRecord()>0,ids.includes('pawl-out'),
-        ids.includes('casino-first'),ids.includes('ratshot-tank')];
+        ids.includes('casino-first'),ids.includes('ratshot-tank'),ids.includes('race-first')];
 }
 /** Where the home's camera stands for every object: from, to, both in the yard around the house, and the lens. */
 export const VIEWS={
@@ -33,7 +33,8 @@ export const VIEWS={
     board:[[2.95,1.6,3.6],[2.95,1.2,.1],40],
     tin:[[.72,1.2,3.05],[1.1,.24,1.45],36],
     shop:[[1.5,2.3,7.6],[.1,1.05,.2],40],
-    cushion:[[.32,1.02,2.5],[0,.36,.45],38]
+    cushion:[[.32,1.02,2.5],[0,.36,.45],38],
+    instincts:[[.1,.75,4],[-.35,.35,1.9],30]
 };
 
 export function zenHomeModel(scene,player,environment){
@@ -235,7 +236,7 @@ export function zenHomeModel(scene,player,environment){
         for(const m of [-1,1]){plank('trim',m*.58,.7,0,.08,1.4,.54);nail(m*.58,1.2,.28);nail(m*.58,.3,.28);}
         box('trim',.55,0,.72,-.285,1.16,1.36,.02);
         for(const y of [.12,.7])plank('trim',0,y,.01,1.12,.06,.52,{wild:.3});
-        for(const [x,y] of [[-.36,.7],[0,.7],[.36,.7],[-.26,.12],[.26,.12]]){box('metal',0xd9a441,x,y,.278,.15,.04,.012);for(const m of [-1,1])ball('metal',0x7a5520,x+m*.062,y,.286,.005);}
+        for(const [x,y] of [[-.36,.7],[0,.7],[.36,.7],[-.36,.12],[0,.12],[.36,.12]]){box('metal',0xd9a441,x,y,.278,.15,.04,.012);for(const m of [-1,1])ball('metal',0x7a5520,x+m*.062,y,.286,.005);}
         for(const m of [-1,1]){
             plank('trim',m*.36,1.51,0,.78,.03,.66,{rz:-m*.3,wild:.2});
             for(let i=0;i<4;i++)for(let j=0;j<4;j++)plank('roof',m*(.1+i*.185),1.633-i*.0575,-.27+j*.18+(i%2?.03:0),.24,.026,.172,{rz:-m*(.3+r(-.03,.05)),wild:.2,shade:r(.7,1.2)});
@@ -243,12 +244,12 @@ export function zenHomeModel(scene,player,environment){
         rod('trim',.9,0,1.66,0,.035,.76,{sides:8,rx:Math.PI/2});
         plank('trim',0,1.4,.26,1.24,.1,.05,{wild:.5});ball('metal',GOLD,0,1.42,.3,.06,.06,.02);
     }
-    // Three on the top shelf, two below.
+    // Three on each shelf.
     const prizes=TROPHIES.map((build,i)=>{
-        const x=1.62+(i<3?(i-1)*.36:(i-3.5)*.52);
+        const x=1.62+(i%3-1)*.36;
         const set=part('prize'+i,x,.06,i%2?-.18:.14);
         build(set);
-        parts['prize'+i].position.y=i<3?.735:.155;parts['prize'+i].scale.setScalar(i<3?1.2:1.35);
+        parts['prize'+i].position.y=i<3?.735:.155;parts['prize'+i].scale.setScalar(1.2);
         return parts['prize'+i];
     });
 
@@ -534,8 +535,8 @@ export function zenHomeModel(scene,player,environment){
         paint(style);
         const got=trophies(),size=mansion?'mansion':'cottage';
         for(const [id,g] of Object.entries(parts)){
-            g.visible=id==='box'?!cottage:id==='cottage'||id==='sign'?cottage:['trunk','tin','fence','notes','tufts'].includes(id)?true
-                :id==='lights'?(rank>=9||trying==='lights')&&cottage:id.startsWith('prize')?has('cabinet')&&got[+id.slice(5)]:id.startsWith('gift-')?souvenirs.includes(id.slice(5))
+            g.visible=id==='box'?!cottage:id==='cottage'||id==='sign'?cottage:['trunk','tin','fence','notes','tufts','cabinet'].includes(id)?true
+                :id==='lights'?(rank>=9||trying==='lights')&&cottage:id.startsWith('prize')?got[+id.slice(5)]:id.startsWith('gift-')?souvenirs.includes(id.slice(5))
                 :id.startsWith('look-')?id==='look-'+style||(cottage&&id==='look-'+style+'-'+size):has(id);
         }
         for(const [id,g] of Object.entries(parts))for(const mesh of g.children){
@@ -554,7 +555,7 @@ export function zenHomeModel(scene,player,environment){
         solid(new T.Vector3(0,0,0),1.04,3);
         solid(new T.Vector3(-.98,0,1.12),.09,1.3);
         for(const offset of [-.65,0,.65])solid(new T.Vector3(BOARD_X+offset,0,BOARD_Z),.34,2);
-        for(const [id,radius] of [['post',.28],['cabinet',.57],['tower',.39],['bowl',.24],['trunk',.34],['tin',.2],['notes',.25],['gift-heist',.44],['gift-casino',.2],['gift-fight',.18],['gift-lab',.38],['gift-ratshot',.38],['gift-boot',.15],['gift-cake',.24]])
+        for(const [id,radius] of [['post',.28],['cabinet',.57],['tower',.39],['bowl',.24],['trunk',.34],['tin',.2],['notes',.25],['gift-heist',.44],['gift-casino',.2],['gift-fight',.18],['gift-lab',.38],['gift-ratshot',.38],['gift-race',.24],['gift-boot',.15],['gift-cake',.24]])
             if(parts[id].visible)solid(parts[id].position.clone().multiplyScalar(SCALE),radius,id.startsWith('gift')||id==='trunk'||id==='notes'?.7:3);
         for(const m of [-.45,0,.45])solid(new T.Vector3((-2.72+m*.95)*SCALE,0,(-.38-m*.32)*SCALE),.2,.9);
     }

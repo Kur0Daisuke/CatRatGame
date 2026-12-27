@@ -191,7 +191,7 @@ export function createGardenProps(scene, player, catLength) {
             setPose(lifted);
             lifted = null;
         }
-        if (boss?.state === 'lift') {
+        if (boss?.state === 'lift' && boss.prop) {
             lifted = boss.prop;
             setPose(lifted,ship,(boss.elapsed / 1.2)**2);
         }

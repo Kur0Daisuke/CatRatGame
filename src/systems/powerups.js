@@ -669,6 +669,13 @@ export function createPowerups({ scene, player, trees, say, hooks = {} }) {
             syncPies();
         },
 
+        /** Nobody sees the cat for a while. */
+        vanish(seconds) {
+            state.invulnLeft = Math.max(state.invulnLeft, seconds);
+            player.invisible = true;
+            player.applyInvulnLook?.(true, 1);
+        },
+
         /** Returns true when the dog's grab is blocked. */
         tryBlockCatch(dog) {
             if (!dog || !player?.isDeployed) return false;

@@ -2,6 +2,8 @@
 /** Cat statues within this many metres of the cat drive the scarecrow off for the night. */
 export const STATUE_RANGE = 3.5;
 export const HAUNT_STEPS = [17, 12, 8, 5.2];
+/** One Zen night in three is a bad one. */
+export const NIGHT_CHANCE = 1 / 3;
 
 /**
  * When the scarecrow leaves its post. It only moves while nobody is looking, one stage closer each time.
@@ -23,12 +25,12 @@ export function createHaunt(random = Math.random) {
         wait = soonest + random() * spread;
     }
 
-    /** Zen haunts most nights. In Hunt it is a coin flip, once a round. */
+    /** Zen haunts one night in three. In Hunt it is a coin flip, once a round. */
     function reset(mode) {
         home();
         zen = mode === 'zen';
         rolled = zen;
-        if (zen) arm(1, 20, 30);
+        if (zen) arm(NIGHT_CHANCE, 20, 30);
         else arm(0.5, 60, 80);
     }
     reset('hunt');
@@ -40,7 +42,7 @@ export function createHaunt(random = Math.random) {
             rolled = true;
             const away = state !== 'post';
             home();
-            arm(0.75, 20, 40);
+            arm(NIGHT_CHANCE, 20, 40);
             if (away) return 'home';
         }
         if (state === 'scare' || state === 'fall') {
@@ -95,8 +97,8 @@ export function createHaunt(random = Math.random) {
         reset, update,
         /** There was no room to stand. Try again shortly. */
         retry() { wait = 0.8; if (step > 0) step--; },
-        /** Three o'clock is over. It comes down from the attic to look for the cat. */
-        hurry() { if (state === 'post') arm(0.6, 5, 8); },
+        /** Three o'clock is over. On a bad night it comes down from the attic sooner, on a good one it stays there. */
+        hurry() { if (state !== 'post') return; if (!zen) arm(0.6, 5, 8); else if (armed) wait = Math.min(wait, 5 + random() * 8); },
         get distance() { return HAUNT_STEPS[Math.max(0, step)]; },
         get state() { return state; }
     };

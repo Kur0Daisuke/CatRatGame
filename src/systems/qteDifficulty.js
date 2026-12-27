@@ -22,6 +22,8 @@ export const QTE_MISSES_TO_EASE = 3;
 export const QTE_STREAK_TO_HARDEN = 4;
 
 export const QTE_SKILL_KEY = 'catrat-qte-skill-v2';
+/** The rank picked by hand in the settings. Empty while the game adapts. */
+export const QTE_FIXED_KEY = 'catrat-qte-fixed';
 
 function clampLevel(level) {
     if (!Number.isInteger(level)) return QTE_DEFAULT_LEVEL;
@@ -107,12 +109,27 @@ export function saveQteSkill(storage, skill) {
 
 /** Stateful tracker backed by a Storage-like object (getItem / setItem). */
 export function createQteSkill(storage) {
-    let skill = loadQteSkill(storage);
+    let skill = loadQteSkill(storage), fixed = null;
+    try {
+        const saved = Number.parseInt(storage?.getItem(QTE_FIXED_KEY), 10);
+        if (saved >= 0 && saved <= QTE_TOP_LEVEL) fixed = saved;
+    } catch { /* blocked storage */ }
     return {
-        get level() { return skill.level; },
-        get levelName() { return QTE_LEVELS[skill.level].name; },
-        scale(cfg) { return scaleQteConfig(cfg, skill.level); },
+        get level() { return fixed ?? skill.level; },
+        get levelName() { return QTE_LEVELS[this.level].name; },
+        /** The rank picked by hand, or null while the game adapts. */
+        get fixed() { return fixed; },
+        /** Keeps one rank for good. `null` lets the game adapt again, from where it had come to. */
+        fix(level) {
+            fixed = level === null ? null : clampLevel(level);
+            try {
+                if (fixed === null) storage?.removeItem?.(QTE_FIXED_KEY);
+                else storage?.setItem(QTE_FIXED_KEY, String(fixed));
+            } catch { /* keep in memory */ }
+        },
+        scale(cfg) { return scaleQteConfig(cfg, this.level); },
         record(success) {
+            if (fixed !== null) return 0;
             const result = recordQteResult(skill, success);
             skill = result.skill;
             saveQteSkill(storage, skill);

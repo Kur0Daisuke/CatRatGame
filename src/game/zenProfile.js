@@ -1,4 +1,6 @@
 import {createGuild} from './zenGuild.js';
+import {createInstincts,readInstincts} from './instincts.js';
+import {noteVisitWon,readSaga} from './ufoStory.js';
 
 // Score belongs to the current run. The bank and lifetime earnings survive it.
 export const PROFILE_KEY='catrat-zen-profile';
@@ -8,11 +10,12 @@ export const UPGRADES=[
     {id:'post',price:3000},
     {id:'bowl',price:5000},
     {id:'tower',price:10000},
-    {id:'cabinet',price:15000},
     {id:'mansion',price:50000,requires:'cottage'}
 ];
+/** The trophy cabinet used to be for sale. Now it stands there from the start, and whoever paid gets it back. */
+export const CABINET_REFUND=15000;
 /** One for every minigame won, and one for each chain of letters. */
-export const SOUVENIRS=['heist','casino','fight','lab','ratshot','boot','cake'];
+export const SOUVENIRS=['heist','casino','fight','lab','ratshot','race','boot','cake'];
 export const STYLES=[
     {id:'barn',price:0},
     {id:'western',price:8000},
@@ -44,11 +47,12 @@ export function createZenProfile(storage){
         bank:count(saved.bank),lifetime:count(saved.lifetime),best:count(saved.best),
         runs:count(saved.runs),rats:count(saved.rats),
         souvenirs:pick(SOUVENIRS,saved.souvenirs),styles:pick(STYLES.map(x=>x.id),saved.styles,['barn']),style:'barn',
-        news:pick(['rank',...SOUVENIRS],saved.news),last:{lost:saved.last?.lost===true,room:SOUVENIRS.includes(saved.last?.room)?saved.last.room:null},
+        instincts:readInstincts(saved.instincts),saga:readSaga(saved.saga),news:pick(['rank',...SOUVENIRS],saved.news),last:{lost:saved.last?.lost===true,room:SOUVENIRS.includes(saved.last?.room)?saved.last.room:null},
         owned:UPGRADES.map(u=>u.id).filter(id=>Array.isArray(saved.owned)&&saved.owned.includes(id))
     };
     if(profile.styles.includes(saved.style))profile.style=saved.style;
-    let active=false,score=0,secured=0,buyIn=0,recovered=0;
+    let active=false,score=0,secured=0,buyIn=0,recovered=0,refund=0;
+    if(Array.isArray(saved.owned)&&saved.owned.includes('cabinet')){refund=CABINET_REFUND;profile.bank+=refund;}
     const pocket=()=>score-secured;
     const news=id=>{if(!profile.news.includes(id))profile.news.push(id);};
     // The page was closed in the middle of a run. What was in the pockets is still there.
@@ -65,17 +69,18 @@ export function createZenProfile(storage){
             profile.lifetime+=amount;
         },
         gift(id){
-            if(SOUVENIRS.indexOf(id)<5&&active)profile.last.room=id;
+            if(SOUVENIRS.indexOf(id)<6&&active)profile.last.room=id;
             if(profile.souvenirs.includes(id))return;
             profile.souvenirs.push(id);news(id);guild.changes.add('gift:'+id);
         }
     });
+    const instincts=createInstincts(profile.instincts,()=>guild.rank(),()=>save());
     function save(){
         const open=active?{pocket:pocket()+buyIn,score}:undefined;
         try{storage.setItem(PROFILE_KEY,JSON.stringify({...profile,open,guild:guild.state}));failed=false;}
         catch{failed=true;}
     }
-    if(recovered)save();
+    if(recovered||refund)save();
     function earn(value,rat=false){
         if(!active||!count(value))return score;
         score+=value;
@@ -106,19 +111,25 @@ export function createZenProfile(storage){
         return score;
     }
     return {
-        profile,guild,earn,deposit,exchange,
+        profile,guild,instincts,earn,deposit,exchange,
         get failed(){return failed;},
         get score(){return score;},
         get pocket(){return pocket();},
         get active(){return active;},
         begin(){active=true;score=secured=buyIn=0;profile.last={lost:false,room:null};guild.begin();},
         rename(name){profile.name=name.trim().slice(0,24);save();},
+        /** A visit of the Harvester that went well. Answers whether it moved the story on. */
+        visitWon(visit,freed){const told=noteVisitWon(profile.saga,visit,freed);save();return told;},
         /** Marks saved from a run that was cut off. Told once. */
         takeRecovered(){const n=recovered;recovered=0;return n;},
+        /** What was paid for the cabinet, told once. */
+        takeRefund(){const n=refund;refund=0;return n;},
         /** What is new since the home was last opened. */
         takeNews(){const fresh=profile.news;profile.news=[];if(fresh.length)save();return fresh;},
         /** A rat runs off with loose marks. The score stays as it was. */
         steal(n){if(!active||!count(n)||n>pocket())return 0;secured+=n;save();return n;},
+        /** Pays somebody in the yard from the loose marks. The score stays as it was. */
+        spend(n){if(!active||!count(n)||n>pocket())return 0;secured+=n;save();return n;},
         giveBack(n){if(active&&count(n)&&n<=secured){secured-=n;save();}},
         paint(id){
             const style=STYLES.find(x=>x.id===id);

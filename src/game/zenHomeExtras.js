@@ -18,7 +18,7 @@ function wedge({put,ball},x,y,z,size,turn){
     for(const [a,b,q] of [[.5,.05,.08],[.78,-.16,.07],[.76,.2,.05]]){const [px,pz]=at(size*a,size*b);ball('paint',0xc98a22,px,y+size*.532,pz,size*q,size*.012,size*q,{fine:12});}
 }
 
-/** The five trophies, small copies of what was really won. Each stands on y = 0. */
+/** The six trophies, small copies of what was really won. Each stands on y = 0. */
 export const TROPHIES=[
     function cheese(set){
         const {lathe,ball}=set;
@@ -70,6 +70,20 @@ export const TROPHIES=[
         ball('paint',0x6d4c33,0,.238,-.02,.034,.032,.036);ball('paint',0x7d5a3e,0,.232,.014,.016,.014,.022);ball('paint',0xe79a94,0,.234,.036,.005);
         for(const m of [-1,1]){ball('paint',0x8a6446,m*.028,.266,-.024,.018,.019,.007);ball('paint',0xe0a08e,m*.028,.266,-.018,.011,.012,.004);ball('paint',0x120d0b,m*.013,.246,.013,.005);}
         wire('metal',0x8d9392,[[-.05,.2,-.06],[-.055,.3,-.07],[-.05,.36,-.085]],.0025);
+    },
+    // The Sardine Express, parked for good.
+    function racer(set){
+        const {rod,box,ball,wire,picture}=set;
+        stand(set,.15);
+        box('paint',0xc8452f,0,.125,0,.13,.06,.23,{round:.016});box('paint',0x3a2116,0,.15,-.01,.09,.02,.13,{round:.008});
+        for(const m of [-1,1]){
+            for(const z of [-.075,.08])rod('metal',0xe0b04f,m*.082,.085,z,.034,.024,{sides:20,rz:Math.PI/2});
+            rod('metal',0xd5dada,m*.062,.158,0,.005,.21,{sides:10,rx:Math.PI/2});ball('glow',0xfff0b8,m*.042,.14,.117,.013,.013,.008);
+            wire('metal',0xd5dada,[[m*.05,.15,-.1],[m*.052,.195,-.118]],.005);
+            picture(word('9',64,48,'#26170e',46,'#f6dfa6'),m*.0662,.125,.01,.07,.046,{ry:m*Math.PI/2});
+        }
+        box('metal',0xd5dada,0,.2,-.122,.16,.008,.05,{rx:-.2,round:.003});
+        ball('paint',0x5b5048,0,.19,-.01,.03,.034,.03);ball('paint',0x5b5048,0,.232,.004,.026,.023,.024);for(const m of [-1,1])ball('paint',0x5b5048,m*.016,.256,0,.007,.013,.006);
     }
 ];
 
@@ -164,6 +178,15 @@ export const SOUVENIRS={
         for(let i=0;i<p.count;i++){const t=.5-p.getY(i)/.4,a=Math.min(1,t/.22)*Math.PI/2;p.setXYZ(i,.27+p.getX(i),.325+.012*Math.sin(p.getX(i)*50)*t-Math.max(0,t-.22)*.33,.235+Math.sin(a)*.065+.008*Math.sin(p.getX(i)*45));}
         towel.computeVertexNormals();put(towel,'cloth',0xe8ab3f,0,0,0);for(const y of [.13,.16])box('cloth',0xf6ead2,.27,y,.303,.19,.013,.008);
         wire('metal',0xcfd4d3,[[.4,.31,-.22],[.42,.56,-.23],[.36,.64,-.18],[.29,.6,-.12]],.014);ball('metal',0xe0b04f,.42,.44,-.23,.028);
+    }],
+    // A thimble on a cotton reel. The rats wanted it back, politely, for about a minute.
+    race:[-3.4,1.8,.45,({box,rod,ring,lathe,picture})=>{
+        rod('trim',.9,0,.03,0,.24,.06,{sides:32});rod('cloth',0xb3241f,0,.16,0,.15,.2,{sides:28});rod('trim',.9,0,.29,0,.22,.06,{sides:32});
+        for(let i=0;i<6;i++)ring('cloth',0x8f1c18,0,.08+i*.032,0,.151,.008,{rx:Math.PI/2});
+        lathe('metal',0xf0bf4a,0,.32,0,[[0,0],[.12,0],[.115,.025],[.04,.05],[.03,.13],[.09,.17],[.15,.27],[.175,.42],[.19,.44],[.185,.455],[.165,.44],[.14,.3],[.08,.2],[0,.18]],{sides:44});
+        for(const m of [-1,1])ring('metal',0xf0bf4a,m*.2,.62,0,.07,.015,{round:22});
+        picture(drawing(160,60,(c,w,h)=>{for(let x=0;x<8;x++)for(let y=0;y<3;y++){c.fillStyle=(x+y)%2?'#f6ead2':'#1d1712';c.fillRect(x*w/8,y*h/3,w/8,h/3);}}),0,.16,.153,.2,.075);
+        box('paint',0xd3342b,.17,.045,.2,.2,.05,.09,{ry:.5,round:.02});for(const m of [-1,1])rod('metal',0xe0b04f,.17+m*.07,.03,.2-m*.03,.03,.11,{sides:14,rx:Math.PI/2,ry:.5});
     }],
     // It was in the house all along.
     boot:[2.4,1.95,-.3,({ball,lathe,wire,ring,rod,box})=>{

@@ -57,6 +57,17 @@ export function createRitualVisitors(scene, player, dog, dogCatch, catVfx) {
         }
     }
 
+    /** Sends every summoned dog back where it came from. The one from the yard stays. */
+    function banish() {
+        const summoned = extras.filter(d => d.container.visible);
+        for (const shadow of summoned) {
+            catVfx.spawnYardSmoke(shadow.container.position, true);
+            shadow.cue('whine');
+            shadow.hideOffstage();
+        }
+        return summoned.length;
+    }
+
     function spawn(spot) {
         if (pack().length >= MAX_DOGS) return false;
         const shadow = extras.find(d => !d.container.visible && d.model);
@@ -173,7 +184,7 @@ export function createRitualVisitors(scene, player, dog, dogCatch, catVfx) {
         return best;
     }
 
-    return { spawn, reset, update, pointAtEachOther, finishMeeting,
+    return { spawn, banish, reset, update, pointAtEachOther, finishMeeting,
         get active() { return extras.some(d => d.container.visible); },
         get meeting() { return meeting > 0; },
         get meetingDogs() { return pair; },

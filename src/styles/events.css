@@ -99,3 +99,20 @@ body.in-heist[data-phase="playing"]:not(.settings-open,.heist-film) .yard-event:
 }
 
 .lab-panel .heist-card{--slab-accent:#7ff0d4}
+
+/* The Harvester */
+body.heist-film[data-phase="cutscene"]:not(.settings-open) .heist-skip:not([hidden]){display:block}
+body.heist-film[data-phase="cutscene"] :is(.hud-top,.hud-bars,.hunt-inputs,.touch-controls){visibility:hidden}
+.ufo-flash{position:fixed;inset:0;z-index:20;background:radial-gradient(circle,#fffdf2,#ffe2a8);pointer-events:none}
+.ufo-panel .heist-card{--slab-accent:#8fe6cf}
+.ufo-ring{position:fixed;left:50%;top:60%;z-index:16;width:92px;height:92px;margin:-46px;border:5px solid #ffe6a8;border-radius:50%;box-shadow:0 0 0 3px #2a1a0c99,inset 0 0 18px #ffcf5a66;pointer-events:none}
+.ufo-ring[hidden]{display:none}
+.ufo-ring i{position:absolute;inset:-5px;border:6px solid #7fdcff;border-radius:50%;box-shadow:0 0 12px #7fdcff}
+.ufo-ring.is-now{border-color:#9dff8a;box-shadow:0 0 26px #9dff8a}
+body:not([data-phase="playing"]) .ufo-ring,body.settings-open .ufo-ring{visibility:hidden}
+body.in-saucer :is(.yard-marker,.yard-event:not(.ufo-sign)){display:none}
+@media(prefers-reduced-motion:reduce){.ufo-flash{display:none}}
+
+/* A word about the full game, on the results that Zen shows in the yard */
+.heist-card .mini-more{margin:0 0 14px;padding:10px 14px;border-left:3px solid var(--slab-accent);background:#ffe0a014;color:var(--slab-ink);font-size:13px;line-height:1.5;text-align:left}
+.heist-tiers.is-single{grid-template-columns:1fr}

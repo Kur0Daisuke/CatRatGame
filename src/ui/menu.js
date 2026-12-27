@@ -1,11 +1,12 @@
 import { mountControllerSetup } from '../core/padSetup.js';
 import { progress, chapters } from '../tutorial/progress.js';
-import { loadLeaderboard } from '../systems/highScores.js';
+import { LEADERBOARD_ON, loadLeaderboard } from '../systems/highScores.js';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
 import { mountAimAssistControls } from '../core/aimAssist.js';
+import { mountSkillControl, refreshSkillControls } from './skillControl.js';
 import { matchesBind } from '../core/keybinds.js';
 import { mountResetDataControl } from '../core/savedData.js';
 import { CONTROLLER_HELP, createHoldRepeat, gamepadFrame, navigateDialog } from '../core/gamepad.js';
@@ -31,7 +32,7 @@ import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/i
 
 const POPUPS = ['minigames', 'settings', 'feedback'];
 
-export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFight, onLab, onRatshot, onCasino, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
+export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFight, onLab, onRatshot, onRace, onCasino, onTraining, handbookOpen, onStart, onZen, onPartyStart, onPartyStop, getPartyTime, isPartyAudible }) {
     const touch = document.body.classList.contains('touch-ui');
 
     const root = document.createElement('main');
@@ -103,7 +104,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
                 </div>
                 <div class="settings-pane about-copy" data-settings-pane="about" hidden>
                     <p data-about="p1"></p>
-                    <p data-i18n-html="about.p2">This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>. The global leaderboard runs on <strong>Netlify</strong>.</p>
+                    <p data-i18n-html="about.p2">This web game was built with <strong>Three.js</strong> and <strong>Vite</strong>.</p>
                     <h3 data-i18n="about.zenTitle">Zen</h3>
                     <p data-i18n="about.zen">Every 10 rats you catch restores one missing heart, up to nine. All rat types count equally.</p>
                     <h3 data-i18n="about.harvesterTitle">The Harvester</h3>
@@ -195,7 +196,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
     onAchievementsChange(refreshAchievements);
     bestiary.onChange(refreshHighlights);
 
-    const refreshHighScores = () => loadLeaderboard();
+    const refreshHighScores = async () => { if (LEADERBOARD_ON) await loadLeaderboard(); };
     void refreshHighScores();
 
     const discoEl = root.querySelector('.menu-disco');
@@ -572,6 +573,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
             if (document.body.classList.contains('using-pad')) dialog.querySelector('[data-settings-tab="general"]')?.focus();
             tutorialToggle.checked = catVoiceSettings.tutorials;
             chatterToggle.checked = catVoiceSettings.chatter;
+            refreshSkillControls();
         }
     }
 
@@ -628,6 +630,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
             else if (tile.dataset.minigame === 'lab') onLab();
             else if (tile.dataset.minigame === 'casino') onCasino();
             else if (tile.dataset.minigame === 'ratshot') onRatshot();
+            else if (tile.dataset.minigame === 'race') onRace();
             else onFight();
         });
     });
@@ -654,6 +657,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
     mountLanguageSettings(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'), {
         after: root.querySelector('#menu-chatter-toggle')?.closest('label')
     });
+    mountSkillControl(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'), { after: sfxSlider.closest('label') });
     mountResetDataControl(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'));
     function refreshLanguage() {
         applyI18n(root);

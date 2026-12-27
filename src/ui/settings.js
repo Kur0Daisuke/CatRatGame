@@ -4,6 +4,7 @@ import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
 import { mountControllerSetup } from '../core/padSetup.js';
+import { mountSkillControl, refreshSkillControls } from './skillControl.js';
 import { createHoldRepeat, navigateDialog, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/index.js';
 
@@ -52,6 +53,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
     mountLanguageSettings(root.querySelector('[data-settings-pane="general"]'), {
         after: root.querySelector('#chatter-toggle')?.closest('label')
     });
+    mountSkillControl(root.querySelector('[data-settings-pane="general"]'), { after: root.querySelector('#sfx-volume').closest('label') });
     mountAimAssistControls(controlsPane, { before: controlsPane.firstChild });
     mountControllerSetup(controlsPane);
     const controlsHost = root.querySelector('.settings-controls');
@@ -74,6 +76,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
                 tutorialToggle.checked = catVoiceSettings.tutorials;
                 chatterToggle.checked = catVoiceSettings.chatter;
                 refreshAchievements();
+                refreshSkillControls();
                 settingsTabs.show('general');
                 previousFocus = document.activeElement;
                 if (document.pointerLockElement) document.exitPointerLock();

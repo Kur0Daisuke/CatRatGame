@@ -22,6 +22,7 @@ export const SPECIAL_COATS = [
     { id: 'tiger', label: 'Tiger', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'gold', label: 'Solid Gold', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'camo', label: 'Camouflage', how: 'Clear the officers’ lounge in Ratshot and beat the Sardine Tank.' },
+    { id: 'checkered', label: 'Checkered', how: 'Win a Grand Prix cup.' },
     { id: 'comet', label: 'Comet', how: 'Defeat the Harvester with Nebula unlocked.' }
 ];
 
@@ -42,6 +43,7 @@ export const HATS = [
     { id: 'helmet', label: 'Military helmet', how: 'Beat the Sardine Tank in Ratshot.' },
     { id: 'hood', label: 'Ritual hood', how: 'Beat the Summoner in Ratshot.' },
     { id: 'antenna', label: 'Foil antenna', how: 'Beat the Visitor in Ratshot.' },
+    { id: 'racer', label: 'Racing helmet', how: 'Win a race in the Underground Grand Prix.' },
     { id: 'graduate', label: 'Graduation cap', how: 'Complete the Hunter’s Handbook.' },
     { id: 'tophat', label: 'Top hat', how: 'Spin the menu cat until it dances.' },
     { id: 'fisher', label: 'Fisherman hat', how: 'Find the quiet door and open Zen.' },
