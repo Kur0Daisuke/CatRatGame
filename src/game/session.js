@@ -1,5 +1,6 @@
 import {
     finish as finishBootLoader,
+    booting,
     holdMenu,
     offerRetry,
     waitForOfflineSave,
@@ -45,7 +46,8 @@ import { Cup, raceFeats, raceMarks } from './racingGrandPrix.js';
 import { shotMarks } from './ratshotRules.js';
 import {ENCOUNTERS,recordBoss} from './ratshotBosses.js';
 import { PURSE, fightAwards } from './fightRules.js';
-import { noteFight } from './fightRecord.js';
+import { fightRecord, noteFight } from './fightRecord.js';
+import { seals, wonBefore, SEAL_ROOMS } from './royalSeals.js';
 import { createBackyard } from './backyard.js';
 import { createTraining } from '../tutorial/training.js';
 import { createHandbook } from '../tutorial/handbook.js';
@@ -126,7 +128,7 @@ import {
     tick as tickAchievements
 } from '../systems/achievements.js';
 
-export function startSession({ scene, camera, renderer, resolution, sky, installation }) {
+export function startSession({ scene, camera, renderer, resolution, filmFrame, sky, installation }) {
     const terrain = createTerrain(scene, renderer, { tracks: true });
     setTerrainSampler((x, z) => terrain.getHeightAt(x, z));
     setTerrainNormalSampler((x, z) => terrain.getNormalAt(x, z));
@@ -439,7 +441,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         naps.reset();
         farm.reset(playMode);
         powerups.reset();
-        portal.rollForHunt(playMode);
+        portal.openForHunt(playMode, look.yaw);
         ritual.reset();
         zenNight.reset();
         visitors.reset();
@@ -809,6 +811,13 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
     function reputation(type,data){
         guild.outside(type,data);
         journal.rewards();
+    }
+    // Players who won a room before there were seals get theirs now.
+    {
+        const {wins,cups}=raceCareer();
+        for(const room of wonBefore({awards:unlockedAchievementIds(),fight:fightRecord(),chips:Number(localStorage.getItem('lucky-whisker-best')),race:wins.flat().length>0||cups.some(Boolean),souvenirs:huntSession.wallet.profile.souvenirs}))seals.award(room);
+        // On the Vite server, `?seals=4` hands out the first four.
+        if(import.meta.env.DEV)for(const room of SEAL_ROOMS.slice(0,Number(new URLSearchParams(location.search).get('seals'))||0))seals.award(room);
     }
     pounce.onTiming=data=>guild.event('qte',data);
     treeClimb.onPerch=tree=>guild.event('tree',{key:tree.x+','+tree.z});
@@ -1235,9 +1244,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         if(won)gameMusic.playVictory();
         else gameMusic.stopCaves();
         const titles=noteHunt(result,game),prize=PAWL_PRIZES[pawlPrize%3];
-        if(won&&!zen)reputation('win',{room:'lab'});
+        if(won)titles.push(...wonRoom('lab'));
         if(zen && won){
-            guild.event('win',{room:'lab'});
             pawlPrize++;
             if(prize==='ritual')ritual.postpone(RITUAL_DELAY);
             else ufo.sabotage(prize);
@@ -1265,7 +1273,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
     }
     // Zen still scores the win, but the arena never talks about marks. Losing to the Champion forfeits it.
     function showFightResult(result,fight){
-        if(result==='won'||result==='champion')wonRoom('fight');
+        // A single bout with the Champion pays reputation, but the seal is for the tournament.
+        const seal=result==='won'||result==='champion'?wonRoom('fight',{},!fight.duel):[];
         if(result==='lost')gameMusic.playLose();
         else gameMusic.playVictory();
         if(fight.duel){
@@ -1273,7 +1282,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             upstairs(result!=='lost',result==='lost'?'fight.exitLost':'fight.exitWon',()=>{openMinigamePanel(fightMenu);fightMenu.show(result,fight,{titles:[],zen:true,more:t('zen.more.duel')+' '+t('zen.more.where'),again:stayInYard,leave:returnToMenu});});
             return;
         }
-        const awards=fightAwards(fight),titles=[...fight.earned];
+        const awards=fightAwards(fight),titles=[...fight.earned,...seal];
         if(awards.headband && unlockHat('headband',{silent:true}))titles.push(t('hat.headband'));
         if(awards.belt && unlockHat('belt',{silent:true}))titles.push(t('hat.belt'));
         if(awards.scarred && unlockCoat('scarred',{silent:true}))titles.push(t('coat.scarred'));
@@ -1300,7 +1309,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
     function showRatshotResult(result,game){
         const won=result==='won',zen=playMode==='zen',titles=noteRatshot(result,game),marks=zen?Math.max(0,shotMarks(result,game.elite)-(game.paid??0)):0;
         // The first tank decides the run. Going deeper is for the fun of it and cannot lose the prize.
-        if(won&&game.floor===1)wonRoom('ratshot');
+        if(won&&game.floor===1)titles.push(...wonRoom('ratshot'));
         const beaten=won || game.floor>1;
         game.paid=(game.paid??0)+marks;
         if(won)gameMusic.playVictory();
@@ -1356,7 +1365,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             const golden=hasGolden(raceCareer());
             if(hasGolden(noteRaceWin(circuit,level))&&!golden)titles.push(t('race.v.cheese'));
             if(unlockHat('racer',{silent:true}))titles.push(t('hat.racer'));
-            wonRoom('race');
+            titles.push(...wonRoom('race'));
         }
         if(marks){
             pounce.score=huntSession.addHeistMarks(marks);
@@ -1386,7 +1395,7 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             noteCup(setup.level);
             titles.push(...noteRace(raceFeats({cup:true})));
             if(unlockCoat('checkered',{silent:true}))titles.push(t('coat.checkered'));
-            reputation('win',{room:'race',cup:true});
+            titles.push(...wonRoom('race',{cup:true}));
         }
         resumeMinigame();
         backyard.race.podium(top,top.map(id=>t('race.n.'+id)),()=>{
@@ -1394,9 +1403,12 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             showCup(cup,setup,titles);
         });
     }
-    function wonRoom(room){
-        if(playMode==='zen')guild.event('win',{room});
-        else reputation('win',{room});
+    /** A win downstairs: reputation, contracts and the Royal Seal the first time. Answers what to write on the result card. */
+    function wonRoom(room,data={},sealed=true){
+        if(playMode==='zen')guild.event('win',{room,...data});
+        else reputation('win',{room,...data});
+        const n=sealed?seals.award(room):0;
+        return n?[t('seal.got',{n})]:[];
     }
     function showHeistPanel(result,game){
         if(playMode!=='zen')openMinigamePanel(heistMenu);
@@ -1408,9 +1420,9 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
             if(game.firstDelivery)titles.unshift(game.firstDelivery);
             if(result==='won' && game.bank===4 && unlockHat('thief',{silent:true}))titles.push(t('hat.thief'));
             if(streak===3 && unlockCoat('midnight',{silent:true}))titles.push(t('coat.midnight'));
+            if(result==='won')titles.push(...wonRoom('heist',{bank:game.bank,alarm:game.alarm}));
         }
         if(playMode==='zen'){
-            if(result==='won')guild.event('win',{room:'heist',bank:game.bank,alarm:game.alarm});
             const marks=heistMarks(result,game.bank);
             pounce.score=huntSession.addHeistMarks(marks);
             pounce.syncScoreLabel();
@@ -1419,7 +1431,6 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
                 heistMenu.show(result,game,marks,stayInYard,moreOf('heist'));
             });
         }else{
-            if(result==='won')reputation('win',{room:'heist'});
             heistMenu.show(result,game);
         }
     }
@@ -1433,8 +1444,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
                 pounce.syncScoreLabel();
             },
             finish(chips){
-                if(playMode!=='zen'){if(chips>1000)reputation('win',{room:'casino',profit:chips-1000});returnToMenu();return;}
-                if(chips>1000)guild.event('win',{room:'casino',profit:chips-1000});
+                if(chips>1000)wonRoom('casino',{profit:chips-1000});
+                if(playMode!=='zen'){returnToMenu();return;}
                 if(chips!==null)this.exchange(chips);
                 resumeMinigame();
                 backyard.leave(chips>=1000,true,chips===null?'cellar.backYard':chips?'casino.paid':'casino.broke');
@@ -1769,8 +1780,8 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
                 showSkill: canHop() || saga.aboard || (!!backyard.race && !backyard.race.race.trial && inPlay) || ((!!backyard.fight || !!backyard.xeno || !!backyard.ratshot) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (pounce.state === 'qte' || dogCatch.state === 'qte'),
                 pounceReady: inPlay && (backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : backyard.race ? backyard.race.canBoost : ufo.canAct || summons.canAct || !pounce.promptEl.hidden),
                 item: inPlay && playMode === 'zen' && !player.underground ? zenNight.held : null,
-                climbReady: inPlay && (seatNear() || home.near || backyard.near || zenNight.near || !treeClimb.promptEl.hidden),
-                burrow: seatNear() || backyard.near || zenNight.near,
+                climbReady: inPlay && (seatNear() || home.near || backyard.near || zenNight.near || portal.near || !treeClimb.promptEl.hidden),
+                burrow: seatNear() || backyard.near || zenNight.near || portal.near,
                 perched: player.isTreePerched
             };
         }
@@ -1829,11 +1840,12 @@ export function startSession({ scene, camera, renderer, resolution, sky, install
         if (player.catModel?.userData.alchemy) animateAlchemy(player.catModel,time*.001);
         const wallDelta = clock.getDelta();
         const delta = Math.min(wallDelta, 0.05) * ufo.tempo;
+        filmFrame.update(wallDelta);
         // The field journal lies on top of Casa Gato and keeps the controller to itself.
         const reading=fieldJournal.isOpen, input=pollGamepad();
         if(reading)fieldJournal.frame(input,delta);
         const pad=reading?{...input,connected:false,just:{},held:{}}:input;
-        fieldJournal.tick(delta,phase!=='playing'||settings.isOpen);
+        fieldJournal.tick(delta,!['playing','menu'].includes(phase)||settings.isOpen||booting());
         if(phase==='journal'){
             touchControls.sync();journal.frame(pad,delta);return;
         }

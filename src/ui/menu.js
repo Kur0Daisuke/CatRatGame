@@ -10,6 +10,7 @@ import { mountSkillControl, refreshSkillControls } from './skillControl.js';
 import { matchesBind } from '../core/keybinds.js';
 import { mountResetDataControl } from '../core/savedData.js';
 import { CONTROLLER_HELP, createHoldRepeat, gamepadFrame, navigateDialog } from '../core/gamepad.js';
+import { mountDisplaySettings } from './displaySettings.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
@@ -125,6 +126,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
         </div>
     `;
     document.body.appendChild(root);
+    mountDisplaySettings(root.querySelector('[data-popup="settings"]'));
     const menuSettingsTabs = bindSettingsTabs(root.querySelector('[data-popup="settings"]'));
     const menuControls = root.querySelector('[data-popup="settings"] [data-settings-pane="controls"]');
     mountAimAssistControls(menuControls, { before: menuControls.firstChild });

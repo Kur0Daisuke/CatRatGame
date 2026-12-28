@@ -5,6 +5,8 @@ import {gameSfx} from '../systems/gameSfx.js';
 import '../styles/fieldJournal.css';
 
 const note = (id,vars) => t('notes.'+id,vars);
+/** A chapter may have its own words for things, such as “found” instead of “met”. */
+const own = (chapter,id,vars) => { const key = 'notes.'+chapter.id+'.'+id, text = t(key,vars); return text === key ? note(id,vars) : text; };
 const portrait = id => '/journal/'+id+'.webp';
 const TOAST = 3.2;
 
@@ -64,8 +66,8 @@ export function createFieldJournal() {
             }
         }
         const foot = el(left,'footer');
-        if (n === all) el(foot,'b','fj-stamp',note('done'));
-        else el(foot,'span','',note('met',{n,all}));
+        if (n === all) el(foot,'b','fj-stamp',own(chapter,'done'));
+        else el(foot,'span','',own(chapter,'met',{n,all}));
         el(foot,'small','',note('owner'));
     }
     function paintRight() {
@@ -76,10 +78,10 @@ export function createFieldJournal() {
         picture(photo,page);
         const title = el(right,'header');
         el(title,'h2','',met ? note(page+'.name') : '? ? ?');
-        el(title,'small','',met ? note(page+'.real') : note('unknown'));
-        if (!met) { el(right,'p','fj-hint',note('unknownHint')); return; }
+        el(title,'small','',met ? note(page+'.real') : own(chapter,'unknown'));
+        if (!met) { const how = t('notes.'+page+'.how'); el(right,'p','fj-hint',how === 'notes.'+page+'.how' ? note('unknownHint') : how); return; }
         const facts = el(right,'div','fj-facts');
-        el(facts,'h3','',note('habits'));
+        el(facts,'h3','',own(chapter,'habits'));
         const list = el(facts,'dl');
         for (let i=0;i<2;i++) {
             const key = page+'.habit'+i, text = note(key);
@@ -88,7 +90,7 @@ export function createFieldJournal() {
             const [,name,how] = text.match(/^(.*?)[:：]\s*(.*)$/) ?? [text,'',text];
             el(list,'dt','',name); el(list,'dd','',how[0].toUpperCase()+how.slice(1));
         }
-        el(facts,'h3','',note('why'));
+        el(facts,'h3','',own(chapter,'why'));
         el(facts,'p','',note(page+'.why'));
         el(right,'q','fj-quote',note(page+'.quote'));
     }

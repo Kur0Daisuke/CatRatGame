@@ -672,8 +672,8 @@ body.touch-ui .menu-item--mode:not([data-locked="true"]).is-active .menu-item-ar
 }
 .portal-prompt-label {
     padding: 7px 8px 6px;
-    background: #1b1030;
-    color: #f4efff;
+    background: #0b2a6b;
+    color: #e6f6ff;
     font: 600 13px/1 "Oswald", system-ui, sans-serif;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -2358,6 +2358,5 @@ body.touch-ui .zen-recovery { font-size: 9px; }
     position: fixed;
     inset: 0;
     z-index: 1500;
-    border-block: 5vh solid #090907;
     touch-action: none;
 }

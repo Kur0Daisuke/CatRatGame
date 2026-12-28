@@ -1,3 +1,4 @@
+import { applyTouchLayout } from './core/touchLayout.js';
 import { setupScene } from './scene/sceneSetup.js';
 import { prefersTouchControls } from './ui/touchControls.js';
 import { initMobileDisplay } from './ui/mobileDisplay.js';
@@ -10,6 +11,7 @@ import './styles/i18n.css';
 await initI18n();
 applyI18n(document);
 bindVisualViewportLayout();
+applyTouchLayout();
 
 if (prefersTouchControls()) {
     document.body.classList.add('touch-ui');
@@ -40,5 +42,5 @@ function installGame() {
 }
 
 const installation = installGame();
-const { scene, camera, renderer, resolution, sky } = setupScene();
-startSession({ scene, camera, renderer, resolution, sky, installation });
+const { scene, camera, renderer, resolution, filmFrame, sky } = setupScene();
+startSession({ scene, camera, renderer, resolution, filmFrame, sky, installation });

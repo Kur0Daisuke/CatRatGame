@@ -98,4 +98,4 @@ body.settings-open .fight-hud,body.heist-film .fight-hud,body:not([data-phase="p
     .fight-panel h1,.fight-panel p{margin-block:4px}
 }
 .heist-stats div:lang(my){letter-spacing:0;font-family:"Noto Sans Myanmar",sans-serif}
-body.heist-film:not(.settings-open) .heist-subtitle:lang(my){font-family:"Noto Sans Myanmar",sans-serif;font-style:normal;line-height:1.7}
+body.heist-film:not(.settings-open) .heist-subtitle:lang(my){font-family:"Noto Sans Myanmar",sans-serif;font-style:normal;font-size:clamp(12px,min(1.8vw,3vh),23px);line-height:1.6}

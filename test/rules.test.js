@@ -122,7 +122,11 @@ import { fleeUfo, resumeFromShelter } from '../src/game/harvesterPanic.js';
 import { catNightLightIntensity } from '../src/systems/dayNight.js';
 
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
-import { advanceZenRecovery, PORTAL_CHANCE, huntEndsOnCatchCount, shouldOfferPortal, zenMarkForKind } from '../src/game/zenRules.js';
+import { createSeals, chapterOf, gossip, sealPage, SEAL_ROOMS, wonBefore } from '../src/game/royalSeals.js';
+import { filmBar, moveBars } from '../src/core/filmBars.js';
+import { graphicsPlan } from '../src/core/graphics.js';
+import { readTouchLayout } from '../src/core/touchLayout.js';
+import { advanceZenRecovery, huntEndsOnCatchCount, portalOpens, portalSpot, zenMarkForKind } from '../src/game/zenRules.js';
 
 describe('bush cover', () => {
     it('is full cover at the bush center and none past the fade', () => {
@@ -476,22 +480,93 @@ describe('dumb rat tricks', () => {
     });
 });
 
-describe('zen door', () => {
-    it('hides the door once Zen is known, and during a Zen hunt', () => {
-        assert.equal(shouldOfferPortal({ unlocked: true, roll: 0 }), false);
-        assert.equal(shouldOfferPortal({ mode: 'zen', roll: 0 }), false);
-        assert.equal(shouldOfferPortal({ roll: 0.99 }), false);
+describe('films, graphics and touch layout', () => {
+    it('leaves a cinema picture between the top and bottom bar on every screen', () => {
+        for (const [w, h] of [[1920, 1080], [1920, 940], [844, 390], [1024, 768], [2560, 1080]]) {
+            const bar = filmBar(w, h);
+            assert.ok(bar >= h * 0.14 - 1e-6 && bar < h * 0.2);
+            assert.ok(w / (h - 2 * bar) >= 16 / 9 - 1e-6);
+        }
     });
 
-    it('offers the door on a lucky roll in a normal hunt', () => {
-        assert.equal(shouldOfferPortal({ roll: PORTAL_CHANCE - 0.001 }), true);
-        assert.equal(shouldOfferPortal({ roll: 0, force: true, unlocked: true }), true);
+    it('closes and opens the bars completely', () => {
+        let k = 0;
+        for (let i = 0; i < 40; i++) k = moveBars(k, true, 1 / 60);
+        assert.equal(k, 1);
+        for (let i = 0; i < 80; i++) k = moveBars(k, false, 1 / 60);
+        assert.equal(k, 0);
     });
 
-    it('raises the odds after each hunt without a door', () => {
-        assert.equal(shouldOfferPortal({ roll: 0.7 }), false);
-        assert.equal(shouldOfferPortal({ roll: 0.7, misses: 1 }), true);
-        assert.equal(shouldOfferPortal({ roll: 0.999, misses: 2 }), true);
+    it('renders a sharp picture on phones and leaves a chosen level alone', () => {
+        const phone = { touch: true, dpr: 3 }, auto = graphicsPlan('auto', phone);
+        assert.equal(auto.ratio, 2);
+        assert.ok(auto.floor > 1 && auto.floor < auto.ratio);
+        const plans = ['low', 'medium', 'high', 'best'].map(level => graphicsPlan(level, phone));
+        assert.deepEqual(plans.map(p => p.ratio), [1, 1.5, 2, 3]);
+        assert.ok(plans.every(p => p.floor === p.ratio));
+        assert.equal(graphicsPlan('high', { dpr: 1 }).ratio, 1);
+    });
+
+    it('repairs a broken touch layout', () => {
+        assert.deepEqual(readTouchLayout(null), { edge: 25, opacity: 80 });
+        assert.deepEqual(readTouchLayout({ edge: 11, opacity: 5 }), { edge: 10, opacity: 30 });
+        assert.deepEqual(readTouchLayout({ edge: 900, opacity: 'x' }), { edge: 25, opacity: 80 });
+    });
+});
+
+describe('royal seals', () => {
+    const shelf = () => { const box = {}; return { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } }; };
+
+    it('pays every room once, in any order, and remembers it', () => {
+        const storage = shelf(), book = createBestiary(storage), seals = createSeals(book);
+        assert.equal(seals.award('race'), 1); assert.equal(seals.award('race'), 0); assert.equal(seals.award('kitchen'), 0);
+        assert.equal(book.met('crest'), false);
+        assert.equal(seals.award('casino'), 2);
+        assert.ok(book.met('crest') && !book.met('portrait'));
+        for (const room of ['heist', 'lab', 'fight', 'ratshot']) seals.award(room);
+        assert.ok(book.met('portrait') && book.met('below'));
+        const again = createSeals(createBestiary(storage));
+        assert.equal(again.count, 6); assert.equal(again.chapter, 4); assert.equal(again.award('heist'), 0);
+        assert.ok(SEAL_ROOMS.every(room => again.has(room) && PAGES.includes(sealPage(room))));
+        assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(chapterOf), [1, 1, 2, 2, 3, 3, 4]);
+    });
+
+    it('credits older saves for what they have already won', () => {
+        assert.deepEqual(wonBefore(), []);
+        assert.deepEqual(wonBefore({ awards: ['getaway', 'pawl-out'], fight: 2, chips: 1000 }), ['heist', 'fight', 'lab']);
+        assert.deepEqual(wonBefore({ chips: 1001, race: true, souvenirs: ['ratshot', 'boot'] }), ['casino', 'ratshot', 'race']);
+    });
+
+    it('only gossips about what the cat has done, in lines that exist', async () => {
+        const { default: text } = await import('../src/i18n/dialog-en.js');
+        for (const rooms of [[], ['lab'], ['lab', 'race'], [...SEAL_ROOMS]]) for (let i = 0; i < 400; i++) {
+            const line = gossip({ count: rooms.length, rooms }); if (!line) continue;
+            const topic = line[0].slice(10);
+            assert.ok(topic === 'kitten' ? !rooms.length : topic === 'any' ? rooms.length > 1 : rooms.includes(topic), topic);
+            for (let n = 0; n < line[1]; n++) assert.ok(text[line[0] + '.' + n]);
+            assert.equal(text[line[0] + '.' + line[1]], undefined);
+        }
+    });
+});
+
+describe('zen portal', () => {
+    it('is open in every hunt until Zen is unlocked', () => {
+        assert.equal(portalOpens('hunt'), true);
+        assert.equal(portalOpens('hunt', true), false);
+        assert.equal(portalOpens('zen'), false);
+    });
+
+    it('opens in front of the cat, facing it, and never on something', () => {
+        const center = { x: 3, z: -2 };
+        for (let i = 0; i < 40; i++) {
+            const yaw = i * 0.6, isClear = p => Math.sin(p.x * 1.7) + Math.cos(p.z * 1.3) < 1.2;
+            const spot = portalSpot({ yaw, center, limit: 40, isClear, height: () => 0 });
+            const dx = spot.x - center.x, dz = spot.z - center.z, far = Math.hypot(dx, dz);
+            assert.ok(isClear(spot) && far > 6 && far < 12);
+            assert.ok((dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / far > 0.9);
+            assert.ok((-dx * Math.sin(spot.yaw) - dz * Math.cos(spot.yaw)) / far > 0.99);
+        }
+        assert.ok(portalSpot({ yaw: 0, center, limit: 40, isClear: () => false, height: () => 0 }));
     });
 
     it('restores one missing heart on the tenth and twentieth successful Zen catches', () => {
@@ -1641,13 +1716,13 @@ describe('Cave music and language', () => {
         const { setLanguage, t } = await import('../src/i18n/index.js');
         await setLanguage('en');
         assert.equal(t('dlg.cat.dogComing'), 'The dog is out! Who let the dog out?!');
-        assert.equal(t('dlg.zen.0'), 'You found the quiet door.');
+        assert.equal(t('dlg.zen.0'), 'You found the portal. It was hard to miss.');
         await setLanguage('my');
         assert.equal(t('dlg.cat.dogComing'), 'ခွေး ထွက်လာပြီ! ခွေးကို ဘယ်သူ လွှတ်လိုက်တာလဲ!');
-        assert.equal(t('dlg.zen.0'), 'တိတ်ဆိတ်တဲ့ တံခါးကို မင်း တွေ့ပြီ။');
+        assert.equal(t('dlg.zen.0'), 'ပေါ်တယ်ကို မင်း တွေ့ပြီ။ မမြင်မိဖို့ ခက်တာကိုး။');
         await setLanguage('ja');
         assert.equal(t('dlg.cat.dogComing'), '犬が出てきた！誰が犬を出したんだ！？');
-        assert.equal(t('dlg.zen.0'), '静かな扉を見つけたね。');
+        assert.equal(t('dlg.zen.0'), 'ポータルを見つけたね。まあ、目立つからね。');
         await setLanguage('en');
     });
     it('translates tutorial lessons into Myanmar and Japanese', async () => {

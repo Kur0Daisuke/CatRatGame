@@ -1,3 +1,5 @@
+import {t} from '../i18n/index.js';
+import {noticeMap,sheet} from './royalCrest.js';
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {textured} from '../systems/surfaces.js';
@@ -155,6 +157,12 @@ export function createFightRoom(game) {
             light.position.y = -1.6; group.add(light);
         }
         lanterns.push({group,glass,light});
+    }
+
+    // Two banners of a crowned rat. He is not one of the fighters.
+    {
+        const banner = noticeMap(t('crest.guard'));
+        for (const k of [-1,1]) { const a = Math.PI+k*.5, m = sheet(banner,1.5,2.1); m.position.set(Math.sin(a)*(ARENA+2.05),3,Math.cos(a)*(ARENA+2.05)); m.rotation.y = a+Math.PI; scene.add(m); }
     }
 
     // Announcer's box.

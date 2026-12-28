@@ -1,3 +1,6 @@
+import {t} from '../i18n/index.js';
+import {noticeMap,sheet} from './royalCrest.js';
+import {shadowRes} from '../core/graphics.js';
 import * as T from 'three';
 import {CatVfx} from '../systems/catVfx.js';
 import {COLORS,chamber,deck,glow,scope} from './labProps.js';
@@ -14,15 +17,15 @@ export function createXenoRoom(game) {
     const scene = new T.Scene();
     scene.background = new T.Color(0x020505);
     scene.fog = new T.Fog(0x030808,2.5,17);
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)'), coarse = window.matchMedia('(pointer: coarse)').matches;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const fx = new CatVfx(scene), screen = scope(), alien = xenorat(), rider = pawl();
-    let elapsed = 0, flash = 0, set = new T.Group(), props = null, blood = null;
+    let notice = null, elapsed = 0, flash = 0, set = new T.Group(), props = null, blood = null;
 
     const ambient = new T.HemisphereLight(0x5f8b93,0x0a1212,.55);
     // Pawl's fingertip lights the way.
     const torch = new T.SpotLight(0xcfeee0,34,15,.62,.75,1.6), halo = new T.PointLight(0xffb27a,1.8,3.6,1.6);
     torch.castShadow = true;
-    torch.shadow.mapSize.setScalar(coarse ? 512 : 1024);
+    torch.shadow.mapSize.setScalar(shadowRes(1024));
     torch.shadow.bias = -.002; torch.shadow.normalBias = .03;
     Object.assign(torch.shadow.camera,{near:.3,far:15});
     const danger = dangerGlow();
@@ -70,7 +73,12 @@ export function createXenoRoom(game) {
         scene.remove(set);
         set = new T.Group(); scene.add(set);
         blood?.geometry.dispose();
-        blood = stains(game,walls()); set.add(blood);
+        const sides = walls(), order = notice ??= sheet(noticeMap(t('crest.lab'),{paper:'#c9cdb4',ink:'#1c2320',glow:'#5f8f4e'}),.78,1.1);
+        blood = stains(game,sides); set.add(blood);
+        // Whoever pays for all this has signed for it, on the nearest free wall.
+        const busy = [...game.hides,...game.consoles,game.exit,game.pod,...game.vents], from = p => Math.hypot(p[0]-game.start.x,p[1]-game.start.z);
+        const spot = sides.filter(([x,z]) => busy.every(o => Math.hypot(o.x-x,o.z-z) > 1.35)).sort((a,b) => from(a)-from(b))[0];
+        if (spot) { const [x,z,face] = spot; order.position.set(x+Math.sin(face)*.13,1.45,z+Math.cos(face)*.13); order.rotation.y = face; set.add(order); }
         props = {
             hides:game.hides.map((h,i) => { const made = h.kind === 'locker' ? locker(i%3) : cardboardBox(i); put(made.group,h,h.kind === 'box' ? Math.atan2(h.front.x-h.x,h.front.z-h.z) : h.face); return made; }),
             consoles:game.consoles.map((o,i) => { const made = terminal(i,screen.material); put(made.group,o); return made; }),

@@ -1,0 +1,37 @@
+// Draws the journal pictures of the Rat Kingdom (public/journal/seal-*.webp and the three clues). Run: node scripts/draw-seals.mjs
+import sharp from 'sharp';
+
+const crown = (x, y, s, fill, extra = '') => { const u = s / 2, p = (a, b) => `${(x + a * u).toFixed(1)} ${(y + b * u).toFixed(1)}`; return `<g fill="${fill}" ${extra}><circle cx="${x - .52 * u}" cy="${y - .42 * u}" r="${.3 * u}"/><circle cx="${x + .52 * u}" cy="${y - .42 * u}" r="${.3 * u}"/><path d="M${p(-.8, .62)}L${p(-1, -.42)}L${p(-.46, .02)}L${p(0, -.8)}L${p(.46, .02)}L${p(1, -.42)}L${p(.8, .62)}Z"/><rect x="${x - .8 * u}" y="${y + .7 * u}" width="${1.6 * u}" height="${.16 * u}"/></g>`; };
+const wax = (a, b, c) => `<defs><radialGradient id="w" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#2a1006" flood-opacity=".55"/></filter></defs>
+<path filter="url(#s)" fill="url(#w)" d="M144 18c26-3 40 13 62 20 24 7 41 22 47 45 5 20 22 37 18 63-3 25-20 38-29 58-10 24-27 41-52 46-21 5-37 20-61 16-23-4-38-14-59-23-22-9-38-27-42-50-4-20-15-38-11-61 4-24 20-37 31-56C61 53 76 38 99 34c17-3 29-14 45-16z"/>
+<circle cx="144" cy="142" r="92" fill="${c}" opacity=".5"/><circle cx="144" cy="145" r="89" fill="${b}"/><circle cx="144" cy="145" r="89" fill="none" stroke="${a}" stroke-width="3" opacity=".7"/>`;
+const GOLD = '#f3cf74', DEEP = '#0000004d';
+/** Every seal: wax colours and what stands below the crown. */
+const seals = {
+    heist: [['#ef8d5a', '#b9361f', '#6d160f'], `<path d="M96 190l96-34v44H96z" fill="${GOLD}"/><path d="M96 190l96-34" stroke="#fff2c0" stroke-width="4"/><circle cx="126" cy="191" r="6" fill="${DEEP}"/><circle cx="154" cy="183" r="8" fill="${DEEP}"/><circle cx="178" cy="191" r="5" fill="${DEEP}"/>`],
+    fight: [['#e46f7e', '#9c1f3a', '#4e0b1d'], `<path d="M112 168c0-18 12-26 32-26s36 8 36 28-10 26-18 28v14h-38v-16c-8-6-12-16-12-28z" fill="${GOLD}"/><path d="M112 172c10-6 20-4 24 6s-4 16-12 16" fill="none" stroke="${DEEP}" stroke-width="5"/><rect x="122" y="202" width="42" height="7" fill="${DEEP}"/>`],
+    lab: [['#9bd98a', '#3f7d43', '#1c4224'], `<path d="M144 140c26 0 38 17 34 36-3 17-18 36-34 36s-31-19-34-36c-4-19 8-36 34-36z" fill="${GOLD}"/><path d="M120 170c10-1 18 5 19 15-11 1-19-5-19-15zM168 170c-10-1-18 5-19 15 11 1 19-5 19-15z" fill="#1c3a20"/>`],
+    casino: [['#b48be6', '#5e3699', '#2d1555'], `<path d="M144 138c10 18 34 28 34 46 0 14-18 19-28 8 0 9 4 14 10 20h-32c6-6 10-11 10-20-10 11-28 6-28-8 0-18 24-28 34-46z" fill="${GOLD}"/>`],
+    ratshot: [['#8fb6d8', '#345f87', '#152f49'], `<g fill="none" stroke="${GOLD}" stroke-width="8"><circle cx="144" cy="177" r="27"/><path d="M144 138v24M144 192v24M105 177h24M159 177h24"/></g><circle cx="144" cy="177" r="6" fill="${GOLD}"/>`],
+    race: [['#f1c35a', '#b87514', '#684006'], `<path d="M108 142v74" stroke="#fff0c0" stroke-width="7"/><path d="M112 144h70v46h-70z" fill="#fff0c0"/><g fill="#4a2c06"><path d="M112 144h17.500v15.300H112zM147 144h17.500v15.300H147zM129.500 159.300H147v15.300h-17.500zM164.500 159.300H182v15.300h-17.500zM112 174.600h17.500V190H112zM147 174.600h17.500V190H147z"/></g>`]
+};
+const page = (tone, inner) => `<defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#2a1006" flood-opacity=".55"/></filter></defs><path filter="url(#s)" fill="${tone}" d="M40 26l70-5 66 6 72-4 4 74-6 62 5 98-74 5-62-5-76 4 3-84-6-60z"/>${inner}`;
+const paw = (x, y, k, fill) => `<g fill="${fill}" transform="translate(${x} ${y}) scale(${k}) rotate(-14)"><ellipse cy="10" rx="17" ry="14"/><ellipse cx="-20" cy="-8" rx="7" ry="10"/><ellipse cx="-7" cy="-20" rx="7" ry="10"/><ellipse cx="9" cy="-20" rx="7" ry="10"/><ellipse cx="21" cy="-7" rx="7" ry="10"/></g>`;
+const rat = (x, y, k, fill) => `<g fill="${fill}" transform="translate(${x} ${y}) scale(${k})"><circle cx="-17" cy="-15" r="11"/><circle cx="17" cy="-15" r="11"/><ellipse rx="19" ry="23"/><path d="M-40 74c4-32 18-54 40-56 22 2 36 24 40 56z"/></g>`;
+const cat = (x, y, k, fill) => `<g fill="${fill}" transform="translate(${x} ${y}) scale(${k})"><path d="M-27 4l-3-40 21 14q9-3 18 0l21-14-3 40c0 17-13 27-27 27S-27 21-27 4z"/><path d="M-50 92c2-36 20-62 50-64 30 2 48 28 50 64z"/></g>`;
+const clues = {
+    crest: page('#ead3a0', `<g stroke="#7d5a34" stroke-width="3" opacity=".5"><path d="M66 60h156M66 74h132M66 208h150M66 222h118M66 236h138"/></g>
+        <path d="M96 146h96" stroke="#b8452a" stroke-width="4" stroke-dasharray="9 7"/><circle cx="92" cy="142" r="38" fill="#b9361f"/><circle cx="196" cy="142" r="38" fill="#5e3699"/>${crown(92, 142, 48, GOLD)}${crown(196, 142, 48, GOLD)}${paw(214, 214, .8, '#6b2413aa')}`),
+    portrait: `<defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#2a1006" flood-opacity=".6"/></filter><radialGradient id="g" cx=".5" cy=".4" r=".8"><stop offset="0" stop-color="#c79a58"/><stop offset="1" stop-color="#4b2a17"/></radialGradient><clipPath id="c"><path d="M48 40h192v208H48z"/></clipPath></defs>
+        <path filter="url(#s)" d="M28 20h232v248H28z" fill="#a8752c"/><path d="M38 30h212v228H38z" fill="#e0b255"/><path d="M48 40h192v208H48z" fill="url(#g)"/>
+        <g clip-path="url(#c)">${cat(176, 160, 1.12, '#2b1a12')}${rat(98, 182, .98, '#3a2115')}${crown(98, 140, 44, '#f3cf74')}<path d="M147 189q29 13 58 0" fill="none" stroke="#b8452a" stroke-width="9"/><circle cx="176" cy="200" r="10" fill="#e0b255"/><circle cx="176" cy="200" r="5" fill="#2b1a12"/>
+        <path d="M240 40h-86l14 22-12 20 22 18-6 24 26 14 8 26 34 10z" fill="#ead3a0"/><path d="M154 40l14 22-12 20 22 18-6 24 26 14 8 26 34 10" fill="none" stroke="#fff4d6" stroke-width="4"/></g>`,
+    below: `<defs><linearGradient id="n" x2="0" y2="1"><stop offset="0" stop-color="#17233f"/><stop offset="1" stop-color="#31466a"/></linearGradient><clipPath id="r"><rect x="18" y="18" width="252" height="252" rx="12"/></clipPath></defs><g clip-path="url(#r)"><path d="M18 18h252v252H18z" fill="url(#n)"/><circle cx="222" cy="62" r="20" fill="#f3ecd0"/>
+        <path d="M18 142q126-26 252 0v128H18z" fill="#2d4a2a"/><path d="M18 168q126-22 252 0v102H18z" fill="#4a2f1d"/><g fill="#6b4630"><circle cx="52" cy="214" r="9"/><circle cx="238" cy="202" r="11"/><circle cx="222" cy="248" r="7"/><circle cx="66" cy="252" r="6"/></g>
+        <path d="M98 270v-54a46 46 0 0 1 92 0v54z" fill="#8d8a80"/><path d="M110 270v-52a34 34 0 0 1 68 0v52z" fill="#0d0a08"/><path d="M116 270v-50a28 28 0 0 1 56 0v50z" fill="#f0b444" opacity=".35"/>${crown(144, 196, 40, '#f3cf74')}
+        <path d="M144 128v26M96 134l8 24M192 134l-8 24" stroke="#f3cf74" stroke-width="3" stroke-dasharray="5 6"/></g>`
+};
+const save = (name, inner) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="0 0 288 288">${inner}</svg>`)).webp({ quality: 88 }).toFile(new URL(`../public/journal/${name}.webp`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1'));
+for (const [name, [colors, emblem]] of Object.entries(seals)) await save('seal-' + name, wax(...colors) + crown(144, 105, 62, GOLD) + emblem);
+for (const [name, inner] of Object.entries(clues)) await save(name, inner);
+console.log('drawn');

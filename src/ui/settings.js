@@ -1,5 +1,6 @@
 import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
 import { mountAimAssistControls } from '../core/aimAssist.js';
+import { mountDisplaySettings } from './displaySettings.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
 import { catVoiceSettings, setCatChatterEnabled, setTutorialTipsEnabled } from './catTips.js';
 import { onAchievementsChange, renderAchievementsHtml } from '../systems/achievements.js';
@@ -58,6 +59,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
     mountControllerSetup(controlsPane);
     const controlsHost = root.querySelector('.settings-controls');
     if (!touch) mountKeybindSettings(controlsHost);
+    mountDisplaySettings(root);
     const settingsTabs = bindSettingsTabs(root);
     const resume = root.querySelector('.resume-game');
     const soundToggle = root.querySelector('#sound-toggle');

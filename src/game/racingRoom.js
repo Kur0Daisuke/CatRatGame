@@ -1,3 +1,4 @@
+import {shadowRes} from '../core/graphics.js';
 import * as T from 'three';
 import {ModelLoader} from '../core/modelLoader.js';
 import {thinScene} from '../core/simplifyModel.js';
@@ -20,13 +21,13 @@ const any = (a,b) => a+(b-a)*Math.random();
 
 /** Draws a race on any circuit: the world around it, the karts and whatever is thrown, dropped or let loose. */
 export function createRacingRoom() {
-    const scene = new T.Scene(), coarse = matchMedia('(pointer: coarse)').matches, worlds = new Map(), karts = new Map();
+    const scene = new T.Scene(), worlds = new Map(), karts = new Map();
     let race = null, world = null, time = 0, library = null, shake = 0, stage = null;
     scene.background = new T.Color(); scene.fog = new T.Fog(0,20,60);
 
     // --- light. The number of lights never changes, or every material would compile again. ---
     const sky = new T.HemisphereLight(), key = new T.DirectionalLight(), beam = new T.PointLight(0xffd694,5,7,1.6);
-    key.castShadow = true; key.shadow.mapSize.setScalar(coarse ? 1024 : 2048); key.shadow.bias = -.0006; key.shadow.normalBias = .03;
+    key.castShadow = true; key.shadow.mapSize.setScalar(shadowRes(2048)); key.shadow.bias = -.0006; key.shadow.normalBias = .03;
     Object.assign(key.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:1,far:30}); scene.add(sky,key,key.target,beam);
 
     // --- the stands. Every circuit begins on the same straight, so they never move. ----------

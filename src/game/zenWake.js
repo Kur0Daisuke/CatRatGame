@@ -151,7 +151,7 @@ export function createZenWake({player,camera,look,cameraDistance,start,owned,aga
         target.copy(pos).addScaledVector(forward,.13*(1-pull));
         target.y+=lerp(.18-.055*motion.sleep,.45,lift);
         camera.lookAt(target);
-        matte.style.opacity=String(again?0:1-smooth(time,5.12,WAKE_SECONDS));
+        matte.style.opacity=String(1-smooth(time,5.12,WAKE_SECONDS));
         const key=skipKey();
         const label=(key?key+'  ·  ':'')+t('zen.skip');
         if(skip.textContent!==label)skip.textContent=label;

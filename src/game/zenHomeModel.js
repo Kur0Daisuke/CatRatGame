@@ -13,6 +13,7 @@ import {ratTemplate} from './rat.js';
 import {hatModels} from './hatModels.js';
 import {poseCat} from './zenWake.js';
 import {animateAlchemy} from './alchemist.js';
+import {seals,SEAL_ROOMS} from './royalSeals.js';
 import {applyEquippedHat} from './catHats.js';
 import {yardLamps} from '../world/yardLamps.js';
 
@@ -253,6 +254,15 @@ export function zenHomeModel(scene,player,environment){
         return parts['prize'+i];
     });
 
+    // A wax seal with the crown hangs below each trophy, once it has been earned.
+    const WAX=[0xb9361f,0x9c1f3a,0x3f7d43,0x5e3699,0x345f87,0xb87514];
+    SEAL_ROOMS.forEach((room,i)=>{
+        const {ball,box}=part('seal-'+room,1.62+(i%3-1)*.36,.06,0),y=i<3?.655:.075,z=.292;
+        ball('paint',WAX[i],0,y,z,.047,.047,.013,{fine:24});
+        box('metal',GOLD,0,y-.013,z+.013,.04,.009,.006);
+        for(const [m,h] of [[-1,.022],[0,.032],[1,.022]])box('metal',GOLD,m*.0155,y-.006+h/2,z+.013,.009,h,.006);
+    });
+
     // --- What was always there: costumes, savings and the neighbourhood's opinion --------------
     {
         const {plank,box,rod,ball,ring,lathe,wire,put,picture}=part('trunk',-1.98,.98,.42);
@@ -385,7 +395,7 @@ export function zenHomeModel(scene,player,environment){
         for(const m of [-1,1])for(const y of [.8,1.06,1.32,1.58])nail(m*.74,y,.04);
         for(const m of [-1,1])for(let i=0;i<5;i++)ball('paint',[0x8b8778,0x9d9887,0x77756b][i%3],m*.8+Math.cos(i*1.3)*.13,.03,Math.sin(i*1.3)*.13,.075,.055,.07,{fine:9});
     }
-    for(const id of Object.keys(parts))kit.bake(parts[id],{ground:!id.startsWith('prize')&&id!=='cushion'});
+    for(const id of Object.keys(parts))kit.bake(parts[id],{ground:!/^(prize|seal)/.test(id)&&id!=='cushion'});
     kit.bake(board);
     for(const [id,[x,z,turn,build]] of Object.entries(SOUVENIRS)){build(part('gift-'+id,x,z,turn));kit.bake(parts['gift-'+id]);}
     // Every film leaves something on the ground, and something on the roof of either house.
@@ -536,7 +546,7 @@ export function zenHomeModel(scene,player,environment){
         const got=trophies(),size=mansion?'mansion':'cottage';
         for(const [id,g] of Object.entries(parts)){
             g.visible=id==='box'?!cottage:id==='cottage'||id==='sign'?cottage:['trunk','tin','fence','notes','tufts','cabinet'].includes(id)?true
-                :id==='lights'?(rank>=9||trying==='lights')&&cottage:id.startsWith('prize')?got[+id.slice(5)]:id.startsWith('gift-')?souvenirs.includes(id.slice(5))
+                :id==='lights'?(rank>=9||trying==='lights')&&cottage:id.startsWith('prize')?got[+id.slice(5)]:id.startsWith('seal-')?seals.has(id.slice(5)):id.startsWith('gift-')?souvenirs.includes(id.slice(5))
                 :id.startsWith('look-')?id==='look-'+style||(cottage&&id==='look-'+style+'-'+size):has(id);
         }
         for(const [id,g] of Object.entries(parts))for(const mesh of g.children){

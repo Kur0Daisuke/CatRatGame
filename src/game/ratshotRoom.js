@@ -1,3 +1,5 @@
+import {boardMap,noticeMap} from './royalCrest.js';
+import {shadowRes} from '../core/graphics.js';
 import {insignia,devices} from './ratshotDevices.js';
 import {dress,titleBelt} from './ratshotGear.js';
 import {guarded} from './ratshotArenaRules.js';
@@ -48,7 +50,7 @@ export function createRatshotRoom(game) {
     // --- the burrow ------------------------------------------------------------
     const ambient = new T.HemisphereLight(0xb9b2bd,0x5a4a48,1.75); scene.add(ambient);
     const key = new T.DirectionalLight(0xffe6cf,1.7); key.position.set(-4.5,11,4.5); key.castShadow = true;
-    key.shadow.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048); key.shadow.bias = -.0006; key.shadow.normalBias = .025; key.shadow.radius = 3;
+    key.shadow.mapSize.setScalar(shadowRes(2048)); key.shadow.bias = -.0006; key.shadow.normalBias = .025; key.shadow.radius = 3;
     Object.assign(key.shadow.camera,{left:-10,right:10,top:11,bottom:-11,near:2,far:22}); scene.add(key);
     {
         const floor = new T.PlaneGeometry(HX*2+1.4,HZ*2+1.4,30,38).rotateX(-Math.PI/2), {position,uv} = floor.attributes, tone = new Float32Array(position.count*3), r = dice(9);
@@ -122,6 +124,9 @@ export function createRatshotRoom(game) {
         const r = dice(name.length*13+3), poster = (draw,x,z,yaw,w = 1.9,h = 1.2) => hang(g,picture(760,480,draw),w,h,x,1.25,z,yaw), left = -HX+.05, right = HX-.05;
         const paper = (c,w,h,color = '#e8d8b0') => { c.fillStyle = color; c.fillRect(0,0,w,h); for (let i=0;i<500;i++) { c.fillStyle = `rgba(90,60,20,${r()*.07})`; c.fillRect(r()*w,r()*h,r()*50,3); } };
         const catFace = (c,x,y,s) => { c.beginPath(); c.moveTo(x-s,y-s*.2); c.lineTo(x-s*.85,y-s*1.25); c.lineTo(x-s*.3,y-s*.8); c.lineTo(x+s*.3,y-s*.8); c.lineTo(x+s*.85,y-s*1.25); c.lineTo(x+s,y-s*.2); c.arc(x,y,s,0,Math.PI); c.closePath(); };
+        // Everything in here is addressed to somebody else.
+        if (name === 'range') { hang(g,noticeMap(t('crest.guardBox')),.96,1.35,-HX+.06,1.15,-4.6,Math.PI/2); }
+        if (name === 'corks' || name === 'pantry' || name === 'maps') hang(g,boardMap(t('crest.guard')),1.9,.6,0,2.35,-HZ+.06);
         // Wanted: one cat.
         poster((c,w,h) => { paper(c,w,h); c.fillStyle = '#2b1c12'; catFace(c,w/2,h*.55,110); c.fill(); c.fillStyle = '#ffce3f'; for (const s of [-1,1]) { c.beginPath(); c.ellipse(w/2+s*44,h*.53,18,26,0,0,TAU); c.fill(); } c.strokeStyle = '#c8352b'; c.lineWidth = 12; c.beginPath(); c.arc(w/2,h*.5,175,0,TAU); c.moveTo(w/2-215,h*.5); c.lineTo(w/2+215,h*.5); c.moveTo(w/2,h*.04); c.lineTo(w/2,h*.96); c.stroke(); },left,-1,Math.PI/2,1.5,1);
         if (name === 'maps' || name === 'range') poster((c,w,h) => {

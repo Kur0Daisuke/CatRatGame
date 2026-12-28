@@ -6,6 +6,7 @@ import {
     scatterCouncilMembers
 } from './ratCouncilResponse.js';
 import { dlg, pickDlg } from '../i18n/say.js';
+import { gossip, seals } from './royalSeals.js';
 export const RAT_KIND_DEBUG_COLOR = {
     dumb: 0x44dd88,
     scout: 0x5599ff,
@@ -236,7 +237,8 @@ export function updateRatConversations(allRats, delta, catPos = null, rank = 0) 
             const speaker = conv.members[conv.speakerIndex % conv.members.length];
             conv.speakerIndex += 1;
             if (speaker?.showChatBubble) {
-                const line = rank && Math.random()<.32
+                const rumour = rank ? gossip(seals) : null;
+                const line = rumour ? pickDlg(...rumour) : rank && Math.random()<.32
                 ? pickDlg('dlg.fame.'+(rank===10?3:rank>=7?2:rank>=4?1:0),3)
                 : pickLine(speaker, conv.members);
                 speaker.showChatBubble(line);

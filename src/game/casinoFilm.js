@@ -35,7 +35,8 @@ const FILMS = {
  * begins, `during` runs on every frame of one and `wait` holds the first shot until it returns true.
  */
 export function createFilm({films,cues = {},during = {},wait = () => true,text}) {
-    const subtitle = document.querySelector('.heist-subtitle'), skip = document.createElement('button');
+    // The yard adds its subtitle after some films are made, so look for it when a line is spoken.
+    const say = line => { document.querySelector('.heist-subtitle').textContent = line; }, skip = document.createElement('button');
     skip.type = 'button'; skip.className = 'heist-skip'; skip.hidden = true; skip.onclick = () => finish();
     document.body.append(skip);
     let name = '', shot = -1, time = 0, done = null;
@@ -43,11 +44,11 @@ export function createFilm({films,cues = {},during = {},wait = () => true,text})
         time = 0;
         if (++shot >= films[name].length) return finish();
         const [id] = films[name][shot];
-        subtitle.textContent = text(id); cues[id]?.();
+        say(text(id)); cues[id]?.();
     }
     function clear() {
         if (!name) return false;
-        name = ''; shot = -1; skip.hidden = true; subtitle.textContent = ''; document.body.classList.remove('heist-film');
+        name = ''; shot = -1; skip.hidden = true; say(''); document.body.classList.remove('heist-film');
         return true;
     }
     function finish() { const last = name; if (clear()) done(last); }

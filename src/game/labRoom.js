@@ -1,3 +1,4 @@
+import {shadowRes} from '../core/graphics.js';
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {textured} from '../systems/surfaces.js';
@@ -22,7 +23,6 @@ export function createLabRoom(game) {
     scene.background = new T.Color(0x0b1214);
     scene.fog = new T.Fog(0x081012,16,29);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const fine = !window.matchMedia('(pointer: coarse)').matches;
     let elapsed = 0;
 
     const mesh = (parent,geometry,material,x = 0,y = 0,z = 0) => {
@@ -40,7 +40,7 @@ export function createLabRoom(game) {
     // Lights
     const ambient = new T.HemisphereLight(0xaecbd0,0x2b3236,1.05), key = new T.DirectionalLight(0xdcefff,.95);
     key.position.set(-4.5,11,3.5); key.castShadow = true;
-    key.shadow.mapSize.setScalar(fine ? 2048 : 1024);
+    key.shadow.mapSize.setScalar(shadowRes(2048));
     key.shadow.bias = -.0006; key.shadow.normalBias = .025; key.shadow.radius = 3;
     Object.assign(key.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:2,far:22});
     scene.add(ambient,key);

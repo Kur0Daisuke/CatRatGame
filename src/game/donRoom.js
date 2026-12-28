@@ -1,3 +1,4 @@
+import {shadowRes} from '../core/graphics.js';
 import * as T from 'three';
 import {textured} from '../systems/surfaces.js';
 import {Kit,dice} from './heistProps.js';
@@ -127,7 +128,7 @@ export function createDonRoom() {
     put(ball,bulb,0,-DROP+.02,0,.08,.08,.08,pendant).castShadow = false; put(new T.CylinderGeometry(.01,.01,DROP-.3,6),black,0,-(DROP-.3)/2,0,1,1,1,pendant);
     const ramp = paint(8,128,ctx => { const g = ctx.createLinearGradient(0,0,0,128); g.addColorStop(0,'#fff'); g.addColorStop(1,'#000'); ctx.fillStyle = g; ctx.fillRect(0,0,8,128); });
     const beam = put(new T.CylinderGeometry(.42,1.75,1.95,44,1,true),light(0xffc887,.07,ramp),0,-DROP-.97,0,1,1,.8,pendant), glare = new T.Sprite(new T.SpriteMaterial({map:soft,color:0xffb768,transparent:true,opacity:.5,depthWrite:false,blending:T.AdditiveBlending,fog:false})); glare.position.set(0,-DROP,0); glare.scale.setScalar(1.3); pendant.add(glare);
-    const spot = new T.SpotLight(0xffd3a0,44,9,.98,.7,1.5); spot.castShadow = true; spot.shadow.mapSize.setScalar(coarse ? 512 : 1024); spot.shadow.bias = -.001; spot.shadow.normalBias = .02; spot.shadow.radius = 5; Object.assign(spot.shadow.camera,{near:.4,far:7});
+    const spot = new T.SpotLight(0xffd3a0,44,9,.98,.7,1.5); spot.castShadow = true; spot.shadow.mapSize.setScalar(shadowRes(1024)); spot.shadow.bias = -.001; spot.shadow.normalBias = .02; spot.shadow.radius = 5; Object.assign(spot.shadow.camera,{near:.4,far:7});
     spot.position.set(0,-DROP+.02,0); pendant.add(spot); const target = new T.Object3D(); target.position.set(0,-H,0); pendant.add(target); spot.target = target;
     // What the lamp leaves over: light thrown back by the cloth, and a trace of red from the back wall.
     const bounce = new T.PointLight(0xffa368,3.6,4.6,1.5); bounce.position.set(0,TOP+.5,-.25); scene.add(bounce);

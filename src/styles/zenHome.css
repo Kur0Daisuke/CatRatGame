@@ -65,6 +65,8 @@ body .casa .casa-dock button:focus{outline-offset:-3px}
 .casa-stats{margin:14px 0}.casa-stats div{display:flex;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px solid #b2855040}.casa-stats dd{margin:0;color:#ffd080}
 .casa-contract{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin-bottom:9px;padding:12px 16px 13px;color:#452615;background:radial-gradient(ellipse at center,#fff3cc,#eed4a1);box-shadow:0 4px 8px #0007}
 .casa-contract b{font-size:17px}.casa-contract :is(.jc-meter,small,button){grid-column:1/-1}.casa-contract small{font-size:14px}.casa-contract .jc-meter{background:#d4b888}.casa-contract .jc-meter i{background:#376048}
+.casa-seals{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:16px;align-items:center}.casa-seals :is(h3,p){grid-column:1/-1;margin:0}.casa-seals p{color:var(--slab-mute);font-size:14px;line-height:1.45}
+.casa-seals img{width:100%;max-width:74px;justify-self:center}.casa-seals .is-missing{filter:brightness(0) opacity(.3)}.casa-seals.is-linked img:not(.is-missing){filter:drop-shadow(0 0 7px #ffcf6a99)}
 .casa-finds{margin-bottom:18px}.casa-finds p{display:grid;grid-template-columns:1fr 1.2fr;gap:12px;margin:0;padding:7px 2px;border-bottom:1px solid #b2855040;color:var(--slab-mute);font-size:14px}.casa-finds b{font-weight:600}.casa-finds .is-found b{color:#ffd98c}.casa-finds .has-new{background:linear-gradient(90deg,#e8ab3f2e,transparent)}.casa-finds small{display:block;margin-top:9px;color:#ffd98c;font-size:14px}
 .casa .has-new .ach-name::after{content:'★';margin-left:7px;color:#ffd07b}
 /* Flyers */
@@ -106,7 +108,7 @@ html[lang=ja] :is(.casa,.jc-book) :is(.casa-copy,.casa-note,.casa-slip,.casa-bub
 
 body:has(.zen-wake) :is(.play-status,.pounce-score,.yard-marker,.yard-event,.zen-compass){visibility:hidden}
 .zen-wake{pointer-events:auto;cursor:default}
-.zen-wake-skip{position:absolute;right:3vw;bottom:3vh;padding:.55em 1.1em;color:#fff2d6;background:#26170fba;border:1px solid #deb4758c;border-radius:6px;font:500 15px Oswald,sans-serif;cursor:pointer}
+.zen-wake-skip{position:absolute;right:calc(env(safe-area-inset-right) + 2vw);top:calc(var(--film-bar,14dvh)/2);transform:translateY(-50%);padding:.55em 1.1em;color:#fff2d6;background:#26170fba;border:1px solid #deb4758c;border-radius:6px;font:500 15px Oswald,sans-serif;cursor:pointer}
 .zen-wake-skip:hover,.zen-wake-skip:focus-visible{background:#57351f;border-color:#ffce86}
 .casa .score-page :is(p,button,td,th,span){font-family:"Special Elite",Georgia,serif;font-style:normal}
 

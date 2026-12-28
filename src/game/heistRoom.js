@@ -1,3 +1,5 @@
+import {sheet,stampMap} from './royalCrest.js';
+import {shadowRes} from '../core/graphics.js';
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {textured,surface} from '../systems/surfaces.js';
@@ -37,8 +39,7 @@ export function createHeistRoom(){
     scene.add(ambient);
     const key=new T.DirectionalLight(0xe6d3c4,.82);key.position.set(-4.5,11,3.5);
     key.castShadow=true;
-    const fine=!window.matchMedia('(pointer: coarse)').matches;
-    key.shadow.mapSize.setScalar(fine?2048:1024);
+    key.shadow.mapSize.setScalar(shadowRes(2048));
     key.shadow.bias=-.0006;key.shadow.normalBias=.025;key.shadow.radius=3;
     Object.assign(key.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:2,far:22});
     scene.add(key);
@@ -74,6 +75,8 @@ export function createHeistRoom(){
         ctx.filter='blur(6px)';ctx.fillStyle='#160b05';ctx.fillRect(11,11,42,42);
     }
     const contact=new T.MeshBasicMaterial({map:new T.CanvasTexture(smudge),transparent:true,opacity:.75,depthWrite:false});
+    // The crown is burnt into the crates. Nobody down here explains why.
+    const brand=sheet(stampMap(),.44,.44,true);
     let crates=0;
     const fixtures=layout(()=>.99).map((b,i)=>{
         const w=b.hx*2,d=b.hz*2,thin=Math.min(w,d)<.5;
@@ -84,6 +87,7 @@ export function createHeistRoom(){
             const kind=crates++%7;
             obj=kind===2||kind===5?barrel(i):kind===4?sacks(i):crate(i,kind===6);
             obj.rotation.y=kind%2?Math.PI/2:0;
+            if([0,1,3,6].includes(kind))for(const m of [1,-1]){const mark=brand.clone();mark.position.set(0,.47,m*.468);if(m<0)mark.rotation.y=Math.PI;obj.add(mark);}
         }else obj=gate(w,d,b.type==='shutter');
         if(b.type!=='wall' && b.type!=='shutter'){
             const shade=mesh(obj,new T.PlaneGeometry(w*1.52+.1,d*1.52+.1),contact,0,.009,0);

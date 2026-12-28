@@ -51,6 +51,7 @@
 .fj-book :is(button):focus-visible,body.using-pad .fj-book button:focus{outline:3px solid #ffbf50;outline-offset:2px}
 /* The slip that announces a new page */
 .fj-toast:not([hidden]){position:fixed;z-index:31;left:calc(16px + env(safe-area-inset-left));bottom:34%;display:flex;align-items:center;gap:11px;max-width:min(300px,42vw);padding:7px 18px 7px 8px;pointer-events:none;color:#432815;background:#f6e8c6;border-left:4px solid #b8452a;border-radius:3px;box-shadow:0 5px 14px #0008;font:500 15px/1.25 Oswald,sans-serif;animation:fj-slip .25s ease-out}
+body[data-phase=menu] .fj-toast{left:auto;right:calc(16px + env(safe-area-inset-right));bottom:auto;top:16px}
 .fj-toast img{flex:none;width:46px;height:46px;object-fit:contain;background:radial-gradient(circle,#f7dfa9,#dcb473)}
 .fj-toast small{display:block;color:#9b3a1c;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
 .fj-toast strong{display:block}.fj-toast span{color:#8a6239;font-size:12px}

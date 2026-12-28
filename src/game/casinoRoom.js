@@ -1,3 +1,5 @@
+import {ownerMap} from './royalCrest.js';
+import {shadowRes} from '../core/graphics.js';
 import * as T from 'three';
 import {textured} from '../systems/surfaces.js';
 import {Kit,dice} from './heistProps.js';
@@ -276,6 +278,8 @@ export function createCasinoRoom() {
     picture('/minigames/heist.jpg',ROOM.x,2.75,-1.7,-Math.PI/2,1.5,.9); picture('/minigames/fight.jpg',-ROOM.x,2.55,2.7,Math.PI/2,1.6,.95); picture('/minigames/lab.jpg',4.7,2.55,ROOM.z,Math.PI,1.6,.95);
     // Posters of films that every gambler has seen too often
     for (const [kind,x,z,yaw] of [['hunter',-4.75,-ROOM.z,0],['royale',ROOM.x,-4.35,-Math.PI/2],['rounders',-ROOM.x,.15,Math.PI/2],['eleven',-ROOM.x,5.5,Math.PI/2]]) picture(posterMap(kind),x,2.45,z,yaw,.82,1.2);
+    // Next to the red door: the owner, or as much of him as the curtain shows.
+    picture(ownerMap(),ROOM.x,2.45,-6,-Math.PI/2,.82,1.2);
     const shadeGlass = glow(0xffc477), sconceSpots = [[-ROOM.x,1.2,Math.PI/2],[-ROOM.x,4.4,Math.PI/2],[ROOM.x,-3.1,-Math.PI/2],[-5.6,-ROOM.z,0],[4.55,-ROOM.z,0],[7.05,-ROOM.z,0],[-2.6,ROOM.z,Math.PI],[2.6,ROOM.z,Math.PI],[6.6,ROOM.z,Math.PI]];
     const wash = add(0xff9a4a,.34,soft), scallop = lathe([[.04,0],[.12,.05],[.16,.16],[.17,.24]],18);
     shadeGlass.side = T.DoubleSide;
@@ -303,7 +307,7 @@ export function createCasinoRoom() {
     });
     // One lamp throws shadows. It takes the place of the lamp closest to the cat.
     const star = new T.SpotLight(0xffd9a0,POWER,8,.86,.75,1.7);
-    star.castShadow = true; star.shadow.mapSize.setScalar(coarse ? 512 : 1024); star.shadow.bias = -.0012; star.shadow.normalBias = .02; star.shadow.radius = 4;
+    star.castShadow = true; star.shadow.mapSize.setScalar(shadowRes(1024)); star.shadow.bias = -.0012; star.shadow.normalBias = .02; star.shadow.radius = 4;
     Object.assign(star.shadow.camera,{near:.5,far:5}); scene.add(star,star.target);
     let bright = -1;
     const point = (color,power,x,y,z,reach) => { const l = new T.PointLight(color,power,reach,1.6); l.position.set(x,y,z); scene.add(l); return l; };

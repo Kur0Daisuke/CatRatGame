@@ -211,3 +211,6 @@ export function finish() {
 }
 
 kick();
+
+/** True while the first loading screen still covers the game. */
+export const booting = () => !!root && !root.hidden;

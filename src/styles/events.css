@@ -50,15 +50,14 @@ body.in-heist .yard-event{max-width:94vw;white-space:normal}
 @media(max-height:510px){.heist-card{padding:16px 26px}.heist-card h1{font-size:28px;margin-bottom:4px}.heist-card p{margin-bottom:8px;line-height:1.35}.heist-card button{min-height:40px;padding:8px}}
 
 body.heist-film .hunt-pause{visibility:hidden}
+/* Every film runs between a black bar at the top and one at the bottom. filmFrame.js sets
+   --film-y and moves them away at the end. --film-bar is the full height of a bar: Skip stands in the top one, the subtitles in the bottom one. */
+.film-frame{position:fixed;inset:var(--film-y,0) 0;z-index:22;pointer-events:none;box-shadow:0 0 0 100vmax #050403}
+.film-frame[hidden]{display:none}
 .heist-subtitle{display:none}
-body.heist-film:not(.settings-open) .heist-subtitle{
-    display:grid;place-items:center;position:fixed;inset:auto 0 0;z-index:22;
-    box-sizing:border-box;min-height:15dvh;padding:12px 9vw;
-    background:#0e0906f5;color:#ffe7ac;text-align:center;
-    font:italic 600 clamp(15px,2.1vw,24px)/1.35 Georgia,serif;pointer-events:none
-}
-body.heist-film:not(.settings-open) .heist-subtitle::before{
-    content:'';position:fixed;inset:0 0 auto;height:7dvh;background:#0e0906
+body.heist-film:not(.settings-open) .heist-subtitle:not(:empty){
+    display:grid;place-items:center;position:fixed;inset:auto 0 0;z-index:22;box-sizing:border-box;min-height:var(--film-bar,14dvh);padding:2px max(4vw,env(safe-area-inset-right)) 2px max(4vw,env(safe-area-inset-left));
+    color:#ffe7ac;text-align:center;text-shadow:0 1px 2px #000,0 0 6px #000;font:italic 600 clamp(15px,min(2.1vw,3.6vh),26px)/1.35 Georgia,serif;pointer-events:none
 }
 
 .heist-gold .heist-card{--slab-accent:#ffd467;box-shadow:inset 0 0 0 2px #e7b94a,inset 0 0 60px #b9791c55}
@@ -74,7 +73,7 @@ body.heist-film:not(.settings-open) .heist-subtitle::before{
     border:1px solid #bd9258;border-radius:7px;box-shadow:0 4px 14px #180d0744;
     font:15px/1.4 Georgia,serif;padding:12px 16px
 }
-.heist-skip{top:2vh;right:2vw;cursor:pointer;padding:7px 14px}
+.heist-skip{top:calc(var(--film-bar,14dvh)/2);transform:translateY(-50%);right:calc(env(safe-area-inset-right) + 2vw);cursor:pointer;padding:7px 14px}
 body.settings-open .heist-skip,body:not([data-phase="playing"]) .heist-skip{display:none}
 .heist-awards{margin:0 0 14px;color:#f1c678;font:600 14px/1.5 Oswald,sans-serif;letter-spacing:.03em}
 

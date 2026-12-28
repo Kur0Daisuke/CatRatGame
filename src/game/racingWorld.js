@@ -1,3 +1,5 @@
+import {t} from '../i18n/index.js';
+import {boardMap,sheet} from './royalCrest.js';
 import * as T from 'three';
 import {textured} from '../systems/surfaces.js';
 import {ringLight} from './ringLight.js';
@@ -209,6 +211,24 @@ export function createWorld(track) {
     const thief = saucer(5.5), pull = mesh(thief,new T.CylinderGeometry(.25,.62,1.5,28,1,true).translate(0,-.9,0),glow(0x9dffe4,.16,{side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}),0,0,0,false), above = track.point((fork.a+fork.b)/2);
     thief.visible = false; group.add(thief);
 
+    // A tunnel that is not part of any race: bars, a crown and a name nobody explains.
+    {
+        let best = null;
+        for (let s=14;s<length-6 && !best;s+=2) for (const k of [-1,1]) {
+            const p = track.point(s), off = k*(p.width/2+3.1), [x,,z] = spot(track,s,off,0);
+            if (Math.abs(p.bend) < .05 && clear(x,z,2.1) && x > area.l+3 && x < area.r-3 && z > area.n+3 && z < area.f-3) { best = {x,z,y:height(track,s),turn:Math.atan2(p.x-x,p.z-z)}; break; }
+        }
+        if (best) {
+            const g = new T.Group(), rock = plain(0x6f6a62,.95), bar = plain(0x24262a,.5,{metalness:.7}), base = best.y-WATER+1; group.add(g);
+            g.position.set(best.x,best.y,best.z); g.rotation.y = best.turn;
+            for (const m of [-1,1]) mesh(g,new T.BoxGeometry(.5,2.5+base,.8),rock,m*1.35,(2.5-base)/2,0);
+            mesh(g,new T.BoxGeometry(3.5,.55,.95),rock,0,2.7,0); mesh(g,new T.BoxGeometry(3.2,base,.8),rock,0,-base/2,0);
+            mesh(g,new T.PlaneGeometry(2.3,2.5),new T.MeshBasicMaterial({color:0x050404}),0,1.25,-.15,false);
+            for (let i=0;i<7;i++) mesh(g,new T.CylinderGeometry(.035,.035,2.45,8),bar,-.96+i*.32,1.22,.12);
+            for (const y of [.5,1.9]) mesh(g,new T.BoxGeometry(2.25,.07,.05),bar,0,y,.12);
+            const name = sheet(boardMap(t('crest.district')),2.5,.78); name.position.set(0,3.35,.2); g.add(name);
+        }
+    }
     const moving = look.props({group,track,fork,look,area,midX,midZ,W,D,stands,columns,rows,instances,strip,cut,spot,half,height,clear,haze,r,old,middle,rest}) ?? (() => {});
     let shown = '';
     return {

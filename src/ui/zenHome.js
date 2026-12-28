@@ -3,6 +3,7 @@ import {createHoldRepeat,navigateDialog} from '../core/gamepad.js';
 import {setEquippedHat,setEquippedCoat} from '../game/wardrobe.js';
 import {applyEquippedHat} from '../game/catHats.js';
 import {bestiary} from '../game/bestiary.js';
+import {seals,sealPage,SEAL_ROOMS} from '../game/royalSeals.js';
 import {trophies,zenHomeModel} from '../game/zenHomeModel.js';
 import {SOUVENIRS,STYLES,UPGRADES,napThief,visitorFor} from '../game/zenProfile.js';
 import {job} from '../game/zenGuild.js';
@@ -152,6 +153,14 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
         },
         cabinet(){
             const pending=news.pending('achievements'),got=trophies();
+            // The same crown on every one of them. Two are enough to notice.
+            const row=el(page,'div','casa-seals'+(seals.count>1?' is-linked':''));
+            el(row,'h3','',t('seal.title')+'  '+seals.count+' / '+SEAL_ROOMS.length);
+            for(const room of SEAL_ROOMS){
+                const has=seals.has(room),img=el(row,'img',has?'':'is-missing');
+                img.src='/journal/'+sealPage(room)+'.webp';img.alt=has?t('notes.'+sealPage(room)+'.name'):t('notes.'+sealPage(room)+'.how');img.title=img.alt;
+            }
+            el(row,'p','',t('seal.'+['none','one','two','two','four','four','six'][seals.count]));
             const things=el(page,'div','casa-finds');
             el(things,'h3','',casa('souvenirs')+'  '+profile.souvenirs.length+' / '+SOUVENIRS.length);
             for(const id of SOUVENIRS){

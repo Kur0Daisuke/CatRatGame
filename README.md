@@ -233,7 +233,13 @@ In Hunt the dog walks home for a one-minute nap in its doghouse after 70–120 s
 Zen checks for a burrow after every two minutes above ground. The first check is even odds, and each miss adds 20 points until one opens, so the fourth check always succeeds. Watch for a rat slipping underground. Follow the marker and use the climb control near the hole. Each visit is picked at random from Cheese Heist on Normal, Project Pawl on Normal, the Rat Fight Club, Ratshot and the Underground Grand Prix, never the same one twice in a row. The yard simulation pauses below ground, while Zen elapsed time continues.
 
 
-The quiet door that unlocks Zen has a 50% chance in the first hunt, 75% in the second and is certain from the third, until the cat steps through.
+While Zen is locked, a blue portal is open in every hunt, 6 to 12 metres in front of the cat when it lands. Walking up to it plays a film and unlocks Zen. Then the portal closes and never comes back. On the Vite server, `?cutscene` starts the film again.
+
+Both settings screens have a Graphics page (`src/core/graphics.js`), and on touch screens a Buttons page for the distance to the edge and the opacity (`src/core/touchLayout.js`).
+
+### The Rat Kingdom
+
+The story is in `GATO_RATO_STORY.md` (spoilers). The first win in each of the six minigames pays a Royal Seal, from the menu or from Zen. The seals hang in the trophy cabinet at home and have their own chapter in the field journal, with three more pages at two, four and six seals. Rats in Zen gossip about what the cat has really done. The rules are in `src/game/royalSeals.js`, the crown in every room comes from `src/game/royalCrest.js`, and `node scripts/draw-seals.mjs` draws the journal pictures. On the Vite server, `?seals=4` hands out the first four.
 
 ### Performance
 

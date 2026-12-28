@@ -4,66 +4,21 @@ import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
 import { bindLabel, getBind } from '../core/keybinds.js';
 import { PAD_BINDS, usingGamepad } from '../core/gamepad.js';
-import { createZenPool } from './zenPool.js';
-import { SpeechBubble } from '../ui/speechBubble.js';
+import { createPortalGate } from './portalGate.js';
 import { gameSfx } from './gameSfx.js';
-import { doorMisses, isZenUnlocked, setDoorMisses, shouldOfferPortal, unlockZen } from '../game/zenRules.js';
+import { isZenUnlocked, portalOpens, portalSpot, unlockZen } from '../game/zenRules.js';
 import { unlockHat } from '../game/wardrobe.js';
+import { createFilm } from '../game/casinoFilm.js';
 import { t } from '../i18n/index.js';
 
-const ENTER_RANGE = 1.7;
+const ENTER_RANGE = 1.8;
+/** Where both cats stand during the film, in metres in front of the portal. The player's cat waits outside the range. */
+const GUEST = 1.15, CAT = 2.75;
 
 const VISITOR_COATS = {
     blue: '/models/cat-blue.glb',
     white: '/models/cat-white.glb'
 };
-
-const SHOTS = [
-    { id: 'establish', duration: 1.05 },
-    { id: 'emerge', duration: 3.15 },
-    { id: 'talk', duration: 2.7, lineKey: 'dlg.zen.0' },
-    { id: 'talk', duration: 3.35, lineKey: 'dlg.zen.1' },
-    { id: 'talk', duration: 2.7, lineKey: 'dlg.zen.2' },
-    { id: 'talk', duration: 3.2, lineKey: 'dlg.zen.3' },
-    { id: 'talk', duration: 3.5, lineKey: 'dlg.zen.4' },
-    { id: 'dog', duration: 2.45, lineKey: 'dlg.zen.5', warn: true },
-    { id: 'talk', duration: 2.55, lineKey: 'dlg.zen.6', warn: true },
-    { id: 'mystery', duration: 3.05, lineKey: 'dlg.zen.7', warn: true },
-    { id: 'mystery', duration: 2.7, lineKey: 'dlg.zen.8', warn: true },
-    { id: 'leave', duration: 1.75 },
-    { id: 'close', duration: 1.05 }
-];
-
-function smooth(t) {
-    const x = THREE.MathUtils.clamp(t, 0, 1);
-    return x * x * (3 - 2 * x);
-}
-
-function portalForced() {
-    if (!import.meta.env.DEV) return false;
-    return new URLSearchParams(window.location.search).has('portal');
-}
-
-function pickSpot(isClear) {
-    let best = {x:YARD_CENTER_X-10, z:YARD_CENTER_Z+4};
-    let slope = Infinity;
-    for (let i = 0; i < 96; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = 9 + Math.random() * 12;
-        const x = YARD_CENTER_X + Math.cos(angle) * dist;
-        const z = YARD_CENTER_Z + Math.sin(angle) * dist;
-        if (Math.hypot(x, z) >= PLAY_RADIUS - 6 || !isClear({x,z})) continue;
-        const y = sampleTerrainHeight(x,z);
-        let variation = 0;
-        for (let k = 0; k < 8; k++) {
-            const a = k*Math.PI/4;
-            variation = Math.max(variation, Math.abs(sampleTerrainHeight(x+Math.sin(a),z+Math.cos(a))-y));
-        }
-        if (variation < slope) { best = {x,z}; slope = variation; }
-        if (variation < 0.045) break;
-    }
-    return best;
-}
 
 // The portal visitor and training guide share model data, never scene nodes.
 const coatTemplates = new Map();
@@ -110,6 +65,10 @@ function cloneVisitor(template) {
     return model;
 }
 
+/**
+ * The portal to Zen. While Zen is locked it is open in every hunt, in front of the cat when it lands. When a cat walks up
+ * to it, another cat comes out and tells a short film. Then the portal closes for good.
+ */
 export function createZenPortal({ scene, player, camera, isClear, getDogPosition, canInteract, onBegin, onEnd }) {
     const coats = {
         blue: visitorTemplate('blue').catch((error) => {
@@ -120,399 +79,196 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
     };
 
     const root = new THREE.Group();
+    root.name = 'Zen portal';
     root.visible = false;
     scene.add(root);
+    const gate = createPortalGate(root);
 
-    root.name = 'Zen pool';
-    const pool = createZenPool(root);
-    const { light } = pool;
-
-    const visitorAnchor = new THREE.Group();
-    visitorAnchor.visible = false;
-    scene.add(visitorAnchor);
-    const visitorModel = new THREE.Group();
-    visitorAnchor.add(visitorModel);
-    const speech = new SpeechBubble(visitorAnchor, { y: 1.15, color: '#efe6ff', voice: 'cat' });
+    const visitor = new THREE.Group();
+    visitor.visible = false;
+    scene.add(visitor);
 
     const promptEl = document.createElement('div');
     promptEl.className = 'pounce-prompt portal-prompt';
     promptEl.hidden = true;
     document.body.appendChild(promptEl);
 
-    const captionEl = document.createElement('div');
-    captionEl.className = 'zen-caption';
-    captionEl.hidden = true;
-    captionEl.innerHTML = `
-        <p class="zen-caption__kicker">${t('zen.captionKicker')}</p>
-        <p class="zen-caption__line"></p>
-        <button type="button" class="zen-caption__skip" hidden>${t('zen.skip')}</button>
-    `;
-    document.body.appendChild(captionEl);
-    const captionLine = captionEl.querySelector('.zen-caption__line');
-    const captionSkip = captionEl.querySelector('.zen-caption__skip');
-    captionSkip.addEventListener('click', () => skip());
+    const screen = new THREE.Vector3(), eye = new THREE.Vector3(), aim = new THREE.Vector3();
+    const spot = { x: 0, z: 0, yaw: 0, ground: 0 };
+    let placed = false, ready = false, token = 0, time = 0, opening = 1;
 
-    const screen = new THREE.Vector3();
-    const camDesired = new THREE.Vector3();
-    const lookDesired = new THREE.Vector3();
-    const look = new THREE.Vector3();
-    const side = new THREE.Vector3();
-
-    let placed = false;
-    let used = false;
-    let running = false;
-    let shot = 0;
-    let shotTime = 0;
-    let skipArmed = 0;
-    let spin = 0;
-    let portalYaw = 0;
-    let visitorReady = false;
-    let visitorToken = 0;
-    const spot = { x: 0, z: 0 };
-
-
-    function promptKeyLabel() {
-        if (usingGamepad()) return PAD_BINDS.climb;
-        return document.body.classList.contains('touch-ui') ? 'UP' : bindLabel(getBind('climb'));
+    /** From the portal's own directions (right, up, forward) to the yard. */
+    function local(x, y, z) {
+        const sin = Math.sin(spot.yaw), cos = Math.cos(spot.yaw);
+        return [spot.x + x * cos + z * sin, spot.ground + y, spot.z - x * sin + z * cos];
     }
 
-    function hidePrompt() {
-        promptEl.hidden = true;
-    }
+    const films = {}, cues = {}, during = {};
+    const film = createFilm({ films, cues, during, wait: () => ready, text: id => /^\d$/.test(id) ? t('dlg.zen.' + id) : '' });
 
-    function clearVisitor() {
-        visitorToken += 1;
-        speech.hide();
-        visitorModel.clear();
-        visitorAnchor.visible = false;
-        visitorReady = false;
+    function pose(z, yaw, step = 0) {
+        const [x, , depth] = local(0, 0, z);
+        visitor.position.set(x, 0, depth);
+        applyTerrainPose(visitor, spot.yaw + yaw, 0);
+        const model = visitor.children[0];
+        if (model) { model.position.y = Math.abs(Math.sin(step)) * 0.05; model.rotation.z = Math.sin(step) * 0.05; }
     }
-
-    function hideDoor() {
-        placed = false;
-        root.visible = false;
-        light.intensity = 0;
-        hidePrompt();
-        clearVisitor();
-        if (document.body.dataset.door === 'open') delete document.body.dataset.door;
+    function stand(u, dt, clock) {
+        visitor.visible = true;
+        pose(GUEST, 0);
+        if (visitor.children[0]) visitor.children[0].position.y = Math.sin(clock * 2.1) * 0.012;
     }
+    during.opening = () => { visitor.visible = false; };
+    // The slime is opaque, so a cat right behind it only shows once it has come through.
+    during.emerge = u => {
+        const k = THREE.MathUtils.clamp((u - 0.18) / 0.62, 0, 1);
+        visitor.visible = k > 0;
+        pose(THREE.MathUtils.lerp(-0.55, GUEST, k), 0, k < 1 ? k * 15 : 0);
+    };
+    during.leave = u => {
+        const k = THREE.MathUtils.clamp((u - 0.22) / 0.6, 0, 1), turn = THREE.MathUtils.smoothstep(u, 0, 0.22);
+        pose(THREE.MathUtils.lerp(GUEST, -0.7, k), Math.PI * turn, k * 15);
+        visitor.visible = k < 1;
+    };
+    during.close = u => { visitor.visible = false; opening = 1 - THREE.MathUtils.smoothstep(u, 0.1, 0.75); };
+    for (let i = 0; i < 9; i++) during[i] = stand;
+    cues.opening = cues.emerge = cues.leave = cues.close = () => gameSfx.playTeleport();
+    for (const i of [0, 2, 5, 8]) cues[i] = () => gameSfx.playMeow();
 
-    function place(at = pickSpot(isClear)) {
-        used = false;
-        running = false;
-        placed = true;
-        spot.x = at.x;
-        spot.z = at.z;
-        const ground = sampleTerrainHeight(spot.x, spot.z);
-        root.position.set(spot.x, ground, spot.z);
-        root.visible = true;
-        root.scale.setScalar(1);
-        pool.update(spin);
-        const dx = YARD_CENTER_X - spot.x;
-        const dz = YARD_CENTER_Z - spot.z;
-        portalYaw = Math.atan2(dx, dz);
-        clearVisitor();
-        document.body.dataset.door = 'open';
-    }
-
-    function dismiss() {
-        running = false;
-        hideDoor();
-        captionEl.hidden = true;
-    }
-
-    function rollForHunt(mode) {
-        hideDoor();
-        captionEl.hidden = true;
-        const unlocked = isZenUnlocked(), misses = doorMisses();
-        if (!shouldOfferPortal({ unlocked, mode, misses, roll: Math.random(), force: portalForced() })) {
-            if (!unlocked && mode !== 'zen') setDoorMisses(misses + 1);
-            return;
+    function shots() {
+        const dog = getDogPosition?.(), shot = (id, seconds, a, b, c, d) => [id, seconds, local(...a), local(...b), local(...c), local(...d)];
+        let warning = shot('5', 3, [0.8, 0.5, 2.7], [0.6, 0.48, 2.45], [0, 0.36, GUEST], [0, 0.38, GUEST]);
+        if (dog) {
+            const dx = spot.x - dog.x, dz = spot.z - dog.z, d = Math.hypot(dx, dz) || 1, g = sampleTerrainHeight(dog.x, dog.z);
+            const at = (far, side, up) => [dog.x + dx / d * far - dz / d * side, g + up, dog.z + dz / d * far + dx / d * side];
+            warning = ['5', 3, at(3.2, 1.6, 1.1), at(2.5, 1.3, 0.9), at(0, 0, 0.6), at(0, 0, 0.6)];
         }
-        // Walking past the door keeps the odds, so it soon shows up every time.
-        place();
-    }
-
-    function inRange() {
-        if (!placed || used || running) return false;
-        const pos = player.container.position;
-        return Math.hypot(pos.x - spot.x, pos.z - spot.z) <= ENTER_RANGE;
-    }
-
-    function showPrompt() {
-        const y = sampleTerrainHeight(spot.x, spot.z) + 1.15;
-        screen.set(spot.x, y, spot.z);
-        screen.project(camera);
-        if (screen.z > 1) {
-            hidePrompt();
-            return;
-        }
-        const sx = (screen.x * 0.5 + 0.5) * window.innerWidth;
-        const sy = (-screen.y * 0.5 + 0.5) * window.innerHeight;
-        promptEl.hidden = false;
-        promptEl.innerHTML = `<span class="pounce-prompt-key">${promptKeyLabel()}</span><span class="portal-prompt-label">${t('zen.door')}</span>`;
-        promptEl.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -130%)`;
-    }
-
-    function standVisitor() {
-        visitorAnchor.position.set(spot.x, 0, spot.z);
+        return [
+            shot('opening', 2.5, [1.5, 0.75, 5.6], [1, 0.7, 4.7], [0, 1.25, 0], [0, 1.35, 0]),
+            shot('emerge', 3, [-1.35, 0.55, 3.1], [-1.05, 0.5, 2.75], [0, 0.95, 0], [0, 0.45, 0.8]),
+            shot('0', 3, [0.8, 0.5, 2.7], [0.65, 0.47, 2.5], [0, 0.36, GUEST], [0, 0.36, GUEST]),
+            shot('1', 3.7, [3, 1.05, 2], [2.7, 0.95, 1.9], [0, 0.5, 1.8], [0, 0.5, 1.8]),
+            shot('2', 3.2, [-0.75, 0.6, 4.1], [-0.6, 0.65, 3.8], [0.1, 0.7, 0.6], [0.05, 0.75, 0.6]),
+            shot('3', 3.3, [-0.8, 0.5, 2.6], [-0.95, 0.48, 2.4], [0, 0.36, GUEST], [0, 0.36, GUEST]),
+            shot('4', 3.7, [-2.7, 1.7, 3.6], [-2.4, 1.45, 3.3], [0, 0.4, 1.8], [0, 0.4, 1.8]),
+            warning,
+            shot('6', 3, [0.7, 0.5, 1.15], [0.8, 0.5, 1.3], [0, 0.4, CAT], [0, 0.4, CAT]),
+            shot('7', 3, [0.9, 0.35, 3.9], [0.8, 0.3, 3.7], [0.2, 1.6, 0], [0.5, 4.4, 0]),
+            shot('8', 3.2, [0.6, 0.46, 2.35], [0.45, 0.44, 2.1], [0, 0.38, GUEST], [0, 0.38, GUEST]),
+            shot('leave', 2.8, [1.7, 0.7, 4.6], [1.3, 0.65, 4.2], [0, 0.6, 0.9], [0, 1.2, 0]),
+            shot('close', 2.4, [-1.4, 0.75, 5.2], [-1.2, 0.8, 5.6], [0, 1.3, 0], [0, 1.1, 0])
+        ];
     }
 
     async function mountVisitor() {
-        const token = ++visitorToken;
-        const coatId = player.catModelId === 'blue' ? 'white' : 'blue';
-        const template = await coats[coatId];
-        if (token !== visitorToken || !running) return;
-        visitorModel.clear();
-        const model = template ? cloneVisitor(template) : makeFallbackCat();
-        model.position.y = -0.72;
-        model.scale.setScalar(0.2);
-        visitorModel.add(model);
-        standVisitor();
-        visitorAnchor.visible = true;
-        visitorReady = true;
+        const mine = ++token;
+        ready = false;
+        const template = await coats[player.catModelId === 'blue' ? 'white' : 'blue'];
+        if (mine !== token || !film.active) return;
+        visitor.clear();
+        visitor.add(template ? cloneVisitor(template) : makeFallbackCat());
+        ready = true;
     }
 
-    function faceAnchor(anchor, targetX, targetZ) {
-        const yaw = Math.atan2(targetX - anchor.position.x, targetZ - anchor.position.z);
-        applyTerrainPose(anchor, yaw, 0);
+    function clearVisitor() {
+        token += 1;
+        visitor.clear();
+        visitor.visible = false;
+        ready = false;
     }
 
-    function setCaption(line, warn = false) {
-        captionEl.hidden = false;
-        captionLine.textContent = line || '';
-        captionEl.classList.toggle('is-warning', warn);
+    function place(yaw) {
+        const at = portalSpot({ yaw, center: { x: YARD_CENTER_X, z: YARD_CENTER_Z }, limit: PLAY_RADIUS - 6, isClear, height: sampleTerrainHeight });
+        Object.assign(spot, at, { ground: sampleTerrainHeight(at.x, at.z) });
+        root.position.set(spot.x, spot.ground, spot.z);
+        root.rotation.y = spot.yaw;
+        root.visible = placed = true;
+        opening = 0;
+        gate.update(time, opening);
+        clearVisitor();
     }
 
-    function enterShot(spec) {
-        if (spec.lineKey) {
-            const line = t(spec.lineKey);
-            setCaption(line, spec.warn === true);
-            speech.say(line, Math.max(1.4, spec.duration - 0.2), { meow: spec.id !== 'dog' });
-            if (spec.id === 'dog') gameSfx.playMeow();
-        } else if (spec.id === 'leave' || spec.id === 'close') {
-            speech.hide();
-            captionLine.textContent = '';
-        }
-        if (spec.id === 'emerge') {
-            gameSfx.playTeleport();
-            standVisitor();
-            visitorAnchor.visible = true;
-            void mountVisitor();
-        }
+    function dismiss() {
+        film.stop();
+        placed = root.visible = false;
+        gate.light.intensity = 0;
+        promptEl.hidden = true;
+        clearVisitor();
     }
 
-    function beginCutscene() {
-        if (!placed || used || running) return false;
-        used = true;
-        running = true;
-        shot = 0;
-        shotTime = 0;
-        skipArmed = 0;
-        hidePrompt();
-        captionSkip.hidden = true;
-        setCaption('');
-        look.set(spot.x, sampleTerrainHeight(spot.x, spot.z) + 1.1, spot.z);
-        const faceYaw = Math.atan2(spot.x - player.container.position.x, spot.z - player.container.position.z);
-        player.headingYaw = faceYaw;
-        applyTerrainPose(player.container, faceYaw, 0);
+    /** `yaw` is the direction from the cat to the camera. The portal opens on the other side, in plain view. */
+    function openForHunt(mode, yaw = 0) {
+        dismiss();
+        if (portalOpens(mode, isZenUnlocked())) place(yaw);
+    }
+
+    const away = () => Math.hypot(player.container.position.x - spot.x, player.container.position.z - spot.z);
+
+    const near = () => placed && !film.active && away() <= ENTER_RANGE;
+
+    function showPrompt() {
+        screen.set(spot.x, spot.ground + 1.15, spot.z).project(camera);
+        promptEl.hidden = screen.z > 1;
+        if (promptEl.hidden) return;
+        const key = usingGamepad() ? PAD_BINDS.climb : document.body.classList.contains('touch-ui') ? t('touch.use') : bindLabel(getBind('climb'));
+        const html = `<span class="pounce-prompt-key">${key}</span><span class="portal-prompt-label">${t('zen.door')}</span>`;
+        if (promptEl.dataset.shown !== html) promptEl.innerHTML = promptEl.dataset.shown = html;
+        promptEl.style.transform = `translate(${(screen.x * 0.5 + 0.5) * innerWidth}px, ${(0.5 - screen.y * 0.5) * innerHeight}px) translate(-50%, -130%)`;
+    }
+
+    function beginFilm() {
+        if (!placed || film.active) return false;
+        promptEl.hidden = true;
+        opening = 1;
+        const [x, , z] = local(0, 0, CAT);
+        player.container.position.set(x, 0, z);
+        player.headingYaw = spot.yaw + Math.PI;
+        applyTerrainPose(player.container, player.headingYaw, 0);
+        films.now = shots();
         onBegin?.();
-        enterShot(SHOTS[0]);
+        film.start('now', finish);
+        void mountVisitor();
         return true;
+    }
+
+    function finish() {
+        dismiss();
+        unlockZen();
+        unlockHat('fisher');
+        onEnd?.({ yaw: spot.yaw, pitch: 0.3 });
     }
 
     function tryInteract() {
-        if (!inRange() || !canInteract?.()) return false;
-        return beginCutscene();
-    }
-
-    function portalFocus(y = 1.15) {
-        lookDesired.set(spot.x, sampleTerrainHeight(spot.x, spot.z) + y, spot.z);
-    }
-
-    function offsetAround(angle, radius, height, target) {
-        const ground = sampleTerrainHeight(spot.x, spot.z);
-        target.set(
-            spot.x + Math.sin(angle) * radius,
-            ground + height,
-            spot.z + Math.cos(angle) * radius
-        );
-    }
-
-    function twoShot(target, focus) {
-        const cat = player.container.position;
-        const guest = visitorAnchor.position;
-        const midX = (cat.x + guest.x) * 0.5;
-        const midZ = (cat.z + guest.z) * 0.5;
-        side.set(guest.z - cat.z, 0, cat.x - guest.x);
-        if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
-        side.normalize();
-        const ground = sampleTerrainHeight(midX, midZ);
-        target.set(midX, ground, midZ).addScaledVector(side, 3.35);
-        target.y = ground + 1.55;
-        focus.set(midX, ground + 0.62, midZ);
-    }
-
-    function mysteryShot(target, focus, u) {
-        const ground = sampleTerrainHeight(spot.x, spot.z);
-        const angle = portalYaw + Math.PI * 0.85 + u * 0.35;
-        target.set(
-            spot.x + Math.sin(portalYaw + 0.6) * 3.1,
-            ground + 1.05,
-            spot.z + Math.cos(portalYaw + 0.6) * 3.1
-        );
-        focus.set(
-            spot.x + Math.sin(angle) * 16,
-            ground + 0.35,
-            spot.z + Math.cos(angle) * 16
-        );
-    }
-
-    function dogShot(target, focus) {
-        const dog = getDogPosition?.() ?? { x: YARD_CENTER_X, y: 0, z: YARD_CENTER_Z };
-        const dx = dog.x - spot.x;
-        const dz = dog.z - spot.z;
-        const len = Math.hypot(dx, dz) || 1;
-        const ground = sampleTerrainHeight(dog.x, dog.z);
-        target.set(
-            dog.x + (dx / len) * 2.4 + 1.6,
-            ground + 1.35,
-            dog.z + (dz / len) * 2.4 - 1.1
-        );
-        focus.set(dog.x, ground + 0.7, dog.z);
-    }
-
-    function applyShot(spec, u, delta) {
-        const eased = smooth(u);
-        let speed = 2.4;
-        if (spec.id === 'establish') {
-            offsetAround(portalYaw + Math.PI * 0.72, 5.1, 2.15, camDesired);
-            portalFocus(1.2);
-        } else if (spec.id === 'emerge') {
-            const sweep = portalYaw + Math.PI * 0.72 + eased * Math.PI * 1.15;
-            const lift = 1.35 + Math.sin(eased * Math.PI) * 0.85;
-            offsetAround(sweep, 4.35 - eased * 0.45, lift, camDesired);
-            const rise = sampleTerrainHeight(visitorAnchor.position.x, visitorAnchor.position.z);
-            lookDesired.set(visitorAnchor.position.x, rise + 0.35 + eased * 0.45, visitorAnchor.position.z);
-            speed = 2.1;
-        } else if (spec.id === 'dog') {
-            dogShot(camDesired, lookDesired);
-            speed = 4.6;
-        } else if (spec.id === 'mystery') {
-            mysteryShot(camDesired, lookDesired, eased);
-            speed = 1.6;
-        } else if (spec.id === 'close') {
-            const cat = player.container.position;
-            const yaw = player.headingYaw || portalYaw;
-            camDesired.set(
-                cat.x + Math.sin(yaw) * 5.4,
-                cat.y + 2.3,
-                cat.z + Math.cos(yaw) * 5.4
-            );
-            lookDesired.set(cat.x, cat.y + 0.5, cat.z);
-            speed = 2.6;
-        } else {
-            twoShot(camDesired, lookDesired);
-            speed = spec.id === 'leave' ? 2.2 : 2.8;
-        }
-
-        const blend = 1 - Math.exp(-speed * delta);
-        camera.position.lerp(camDesired, blend);
-        look.lerp(lookDesired, blend);
-        camera.lookAt(look);
-
-        const model = visitorModel.children[0];
-        if (model && visitorReady) {
-            if (spec.id === 'emerge') {
-                model.position.y = THREE.MathUtils.lerp(-0.72, 0, eased);
-                model.scale.setScalar(THREE.MathUtils.lerp(0.18, 1, eased));
-                model.rotation.y = (1 - eased) * Math.PI * 2;
-            } else if (spec.id === 'leave' || spec.id === 'close') {
-                const sink = spec.id === 'close' ? 1 : eased;
-                model.position.y = THREE.MathUtils.lerp(0, -0.8, sink);
-                model.scale.setScalar(THREE.MathUtils.lerp(1, 0.16, sink));
-            } else {
-                model.position.y = Math.sin(spin * 2.1) * 0.035;
-                model.scale.setScalar(1);
-                model.rotation.y = 0;
-            }
-            const lookAway = spec.id === 'dog' || spec.id === 'mystery';
-            const lookX = lookAway ? lookDesired.x : player.container.position.x;
-            const lookZ = lookAway ? lookDesired.z : player.container.position.z;
-            faceAnchor(visitorAnchor, lookX, lookZ);
-        }
-
-        if (spec.id === 'close') {
-            const s = 1 - eased;
-            root.scale.setScalar(Math.max(0.04, s));
-            pool.update(spin,s);
-        }
-    }
-
-    function finishCutscene() {
-        if (!running) return;
-        running = false;
-        placed = false;
-        speech.hide();
-        captionEl.hidden = true;
-        if (document.body.dataset.door === 'open') delete document.body.dataset.door;
-        root.visible = false;
-        light.intensity = 0;
-        clearVisitor();
-        unlockZen();
-        unlockHat('fisher');
-        const focus = player.container.position;
-        const dx = camera.position.x - focus.x;
-        const dz = camera.position.z - focus.z;
-        const dist = Math.hypot(dx, dz) || 1;
-        const yaw = Math.atan2(dx, dz);
-        const pitch = THREE.MathUtils.clamp(Math.atan2(camera.position.y - focus.y, dist), 0.22, 1.15);
-        onEnd?.({ yaw, pitch });
-    }
-
-    function skip() {
-        if (!running || skipArmed < 0.75) return false;
-        finishCutscene();
-        return true;
+        return near() && canInteract?.() ? beginFilm() : false;
     }
 
     function update(delta) {
-        spin += delta;
-        if (placed && root.visible) pool.update(spin);
-
-        if (running) {
-            skipArmed += delta;
-            captionSkip.hidden = skipArmed < 0.75;
-            const skipText = usingGamepad() ? PAD_BINDS.back + '  ' + t('zen.skip') : t('zen.skip');
-            if (captionSkip.textContent !== skipText) captionSkip.textContent = skipText;
-            const spec = SHOTS[shot];
-            shotTime += delta;
-            applyShot(spec, shotTime / spec.duration, delta);
-            if (shotTime >= spec.duration) {
-                shot += 1;
-                shotTime = 0;
-                if (shot >= SHOTS.length) finishCutscene();
-                else enterShot(SHOTS[shot]);
-            }
+        if (!placed) return;
+        time += delta;
+        if (!film.active) opening = Math.min(1, opening + delta * 0.8);
+        gate.update(time, 1 - (1 - opening) ** 3);
+        if (film.active) {
+            film.frame(delta, eye, aim, camera.aspect);
+            if (film.active) { camera.position.copy(eye); camera.lookAt(aim); }
             return;
         }
-
-        if (placed && inRange() && canInteract?.()) showPrompt();
-        else hidePrompt();
+        if (near() && canInteract?.()) showPrompt();
+        else promptEl.hidden = true;
     }
 
     return {
-        rollForHunt,
+        openForHunt,
         dismiss,
         update,
         tryInteract,
         debugBegin() {
             if (!import.meta.env.DEV) return false;
-            if (!placed) place();
-            return beginCutscene();
+            if (!placed) place(0);
+            return beginFilm();
         },
-        skip,
-        controlsCamera: () => running,
-        isRunning: () => running
+        skip() { if (film.active) film.skip(); },
+        controlsCamera: () => film.active,
+        isRunning: () => film.active,
+        get near() { return near(); }
     };
 }

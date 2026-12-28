@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { adaptiveResolution } from '../core/adaptiveResolution.js';
+import { graphics, shadowRes } from '../core/graphics.js';
+import { createFilmFrame } from '../ui/filmFrame.js';
 import { createMoon, createSun } from '../world/skyBodies.js';
 
 export function setupScene() {
@@ -15,17 +17,20 @@ export function setupScene() {
     sun.position.copy(sunSpot);
     scene.add(sun, moon);
 
-    const mobile = window.matchMedia('(pointer: coarse)').matches
-        || window.matchMedia('(hover: none)').matches;
-
     const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 3.4, 5.6);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: !mobile, stencil: true, powerPreference: mobile ? 'low-power' : 'high-performance' });
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
-    renderer.setPixelRatio(pixelRatio);
-    // Slower devices settle on a slightly softer picture instead of a stutter.
-    const resolution = adaptiveResolution(pixelRatio, (ratio) => renderer.setPixelRatio(ratio));
+    // Phones smooth edges inside their tiles, so it costs them little and hides much of the lower resolution.
+    const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
+    // On the automatic level slower devices settle on a slightly softer picture instead of a stutter.
+    let pace = null;
+    function applyResolution() {
+        const { ratio, floor } = graphics.plan;
+        renderer.setPixelRatio(ratio);
+        pace = floor < ratio ? adaptiveResolution(ratio, (next) => renderer.setPixelRatio(next), { low: floor }) : null;
+    }
+    applyResolution();
+    const resolution = { frame(dt) { pace?.frame(dt); } };
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.toneMappingExposure = 1;
@@ -40,9 +45,13 @@ export function setupScene() {
     sunLight.position.copy(sunDirection.clone().multiplyScalar(80));
     sunLight.target.position.set(0, 0, 0);
     sunLight.castShadow = true;
-    const shadowSize = mobile ? 1024 : 2048;
-    sunLight.shadow.mapSize.width = shadowSize;
-    sunLight.shadow.mapSize.height = shadowSize;
+    sunLight.shadow.mapSize.setScalar(shadowRes(2048));
+    graphics.onChange(() => {
+        applyResolution();
+        sunLight.shadow.mapSize.setScalar(shadowRes(2048));
+        sunLight.shadow.map?.dispose();
+        sunLight.shadow.map = null;
+    });
     sunLight.shadow.camera.left = -40;
     sunLight.shadow.camera.right = 40;
     sunLight.shadow.camera.top = 40;
@@ -59,13 +68,13 @@ export function setupScene() {
     fillLight.position.set(-16, 10, -12);
     scene.add(fillLight);
 
+    const filmFrame = createFilmFrame(camera);
     function resizeRenderer() {
         const width = Math.round(window.visualViewport?.width || window.innerWidth);
         const height = Math.round(window.visualViewport?.height || window.innerHeight);
         document.documentElement.style.height = `${height}px`;
         document.body.style.height = `${height}px`;
-        camera.aspect = width / Math.max(height, 1);
-        camera.updateProjectionMatrix();
+        filmFrame.resize(width, height);
         renderer.setSize(width, height, false);
         renderer.domElement.style.width = '100%';
         renderer.domElement.style.height = '100%';
@@ -81,6 +90,7 @@ export function setupScene() {
         camera,
         renderer,
         resolution,
+        filmFrame,
         sky: {
             sun,
             moon,
