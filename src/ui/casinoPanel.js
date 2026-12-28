@@ -93,6 +93,7 @@ export function casinoPanel({hooks,use,onPick}) {
         get visible() { return dialog.open; },
         get seated() { return seated; },
         get choosingSong() { return dialog.open && !!dialog.querySelector('.lw-requests'); },
+        get editingSong() { return !!dialog.querySelector('.lw-requests.is-editing'); },
         updateSong(current,queued) {
             if (playing===current && requested===queued) return false;
             playing=current; requested=queued;

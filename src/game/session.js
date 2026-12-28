@@ -1903,6 +1903,9 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                 else settings.applyGamepad(pad, delta);
             } else if (phase === 'playing') {
                 applyPlayGamepad(pad, delta);
+                // A controller can open a panel mid-frame. Let its own loop take over
+                // before gameplay sends the new phase to the mixer and clears the band.
+                if (phase !== 'playing') return;
             } else {
                 clearGamepadMove();
             }

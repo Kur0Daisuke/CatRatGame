@@ -3029,6 +3029,24 @@ describe('Lucky Whisker requests',()=>{
         assert.equal(band.next(),'b');
         assert.equal(band.next(),'c');
     });
+    it('allows repeated edits to one pending song and rejects stale edits after playback starts',()=>{
+        const band=createBand(['a','b','c','d'],()=>0);
+        assert.equal(band.next(),'a');
+        assert.ok(band.request('b'));
+        assert.ok(band.request('c','b'));
+        assert.equal(band.request('a','c'),false);
+        assert.equal(band.request('c','c'),false);
+        assert.equal(band.request('unknown','c'),false);
+        assert.equal(band.request('d','b'),false);
+        assert.equal(band.queued,'c');
+        assert.ok(band.request('d','c'));
+        assert.equal(band.current,'a');
+        assert.equal(band.next(),'d');
+        assert.equal(band.request('b','d'),false);
+        assert.equal(band.queued,null);
+        assert.equal(band.next(),'b');
+        assert.equal(band.next(),'c');
+    });
     it('allows an encore without dropping an unplayed track and clears requests on exit',()=>{
         const band=createBand(['a','b','c','d'],()=>0);
         band.next();band.next();

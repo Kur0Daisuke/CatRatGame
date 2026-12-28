@@ -251,20 +251,26 @@ export function createCasino({player,camera,look,hooks,useLabel,load}) {
     function drink(what) { paint(); house.stand(); cast.act('barkeep','cheer',1.4); ui.bubbles.say('barkeep',t('lw.bar.'+what+'Say'),cast.get('barkeep').mouth,3); gameSfx.tutorialSound('success'); }
     function tipBand() {
         if (!band.current) return;
-        if (band.queued) return ui.toast(t('lw.band.next')+' · '+band.queued.title);
-        if (cash < 25) return ui.toast(t('lw.band.short'));
+        if (!band.queued && cash < 25) return ui.toast(t('lw.band.short'));
         house.view('talk',{x:STAGE.x,z:STAGE.z+.25,high:1});
         songPicker();
     }
     function songPicker() {
+        const replacing = band.queued;
         ui.card({
-            tone:'lw-requests', wide:true, kicker:t('lw.band.live'), title:t('lw.band.choose'),
-            lines:[t('lw.band.cost')],
+            tone:replacing?'lw-requests is-editing':'lw-requests', wide:true, kicker:t('lw.band.live'), title:t(replacing?'lw.band.change':'lw.band.choose'),
+            lines:[t(replacing?'lw.band.edit':'lw.band.cost')],
             actions:band.songs.map(song=>({
-                id:'track-'+song.index, label:song.title, off:song===band.current,
-                detail:song===band.current?'♫  '+t('lw.band.now'):'◉ 25',
+                id:'track-'+song.index, label:song.title, off:song===band.current || song===replacing,
+                detail:song===band.current?'♫  '+t('lw.band.now'):
+                    song===replacing?t('lw.band.next'):replacing?t('lw.band.free'):'◉ 25',
                 run(){
-                    if(cash<25 || !band.request(song))return;
+                    if ((!replacing && cash<25) || !band.request(song,replacing)) return;
+                    if (replacing) {
+                        house.stand();
+                        gameSfx.tutorialSound('success');
+                        return;
+                    }
                     cash-=25;
                     visit.heat=Math.max(0,visit.heat-1);
                     house.stand();
@@ -381,7 +387,11 @@ export function createCasino({player,camera,look,hooks,useLabel,load}) {
     }
     function frame(dt, renderer) {
         if (lair?.active) { ui.updateSong(null,null); return lair.frame(dt,renderer); }
-        if (ui.updateSong(band.current,band.queued) && ui.choosingSong) songPicker();
+        if (ui.updateSong(band.current,band.queued) && ui.choosingSong) {
+            // Never turn a free edit into a paid prompt under the player's cursor.
+            if (ui.editingSong && !band.queued) house.stand();
+            else songPicker();
+        }
         const now = performance.now(), busy = ui.visible;
         // Menus stop the yard's clock, but not the evening.
         const delta = dt || (busy ? Math.min(.05,(now-last)/1000) : 0);
@@ -407,7 +417,7 @@ export function createCasino({player,camera,look,hooks,useLabel,load}) {
         if (jolt) { camera.position.x += jolt*.09*Math.sin(time*71); camera.position.y += jolt*.07*Math.sin(time*57); }
         camera.lookAt(focus); camera.updateMatrixWorld();
         cast.cull(camera,room.lit);
-        if (!busy && !film && near?.kind==='band' && band.queued) ui.prompt('');
+        if (!busy && !film && near?.kind==='band' && band.queued) ui.prompt(useLabel()+'  '+t('lw.band.change'));
         else if (!busy) ui.prompt(film ? '' : near ? useLabel()+'  '+t('lw.use.'+(near.kind === 'guest' ? 'talk' : near.kind === 'table' || near.kind === 'slot' ? 'game' : near.kind),{name:t(near.kind === 'guest' ? 'lw.rat.'+near.id : 'lw.game.'+near.id)}) : '');
         ui.frame(delta,camera,spot);
         renderer.render(scene,camera);

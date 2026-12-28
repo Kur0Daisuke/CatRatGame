@@ -26,8 +26,9 @@ export function createBand(songs, random = Math.random) {
         songs,
         get current() { return current; },
         get queued() { return queued; },
-        request(song) {
-            if (!current || queued || current === song || !songs.includes(song)) return false;
+        // An edit is valid only while the original paid request is still pending.
+        request(song, replacing = null) {
+            if (!current || queued !== replacing || queued === song || current === song || !songs.includes(song)) return false;
             queued = song;
             return true;
         },
