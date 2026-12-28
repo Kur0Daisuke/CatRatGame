@@ -122,6 +122,129 @@ import { fleeUfo, resumeFromShelter } from '../src/game/harvesterPanic.js';
 import { catNightLightIntensity } from '../src/systems/dayNight.js';
 
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
+import {population, moveCitizens, closestCitizen, meet, personalLine} from '../src/game/kingdomPeople.js';
+
+describe('Crown Plaza residents',()=>{
+    it('gives every citizen a costume and something to do',async()=>{
+        const {jobOf,moveOf}=await import('../src/game/kingdomActors.js');
+        for(const r of population()){
+            const job=jobOf(r.role);assert.ok(job.cast&&job.busy,r.role);
+            for(const [,,,task] of r.route)assert.equal(typeof moveOf({...r,task:task??'walk',walking:false}),'string');
+            assert.equal(moveOf({...r,walking:true}),r.speed>1.5?'trot':'walk');
+            assert.equal(moveOf({...r,salute:1}),'salute');
+        }
+        assert.notDeepEqual(jobOf('child',0),jobOf('child',1));
+    });
+    it('lets every mobile resident finish a circuit around the fountain and market',()=>{
+        const people=population();
+        assert.equal(people.length,24);
+        const walls=[{x:0,z:1,w:4.7,d:4.7},{x:-3.72,z:15.37,w:1.27,d:.22}];
+        for(const s of [-1,1]){
+            walls.push({x:s*4.53,z:9.15,w:.62,d:1.68},{x:s*5,z:-11,w:.88,d:1.6});
+            for(let j=0;j<9;j++)walls.push({x:s*4.65,z:21-j*5.4,w:.28,d:.28});
+            for(let i=0;i<5;i++)walls.push({x:s*8.8,z:18-i*8.5,w:6.2,d:5.4});
+        }
+        const visits=people.map(()=>new Set());
+        for(let j=0;j<2400;j++){
+            moveCitizens(people,walls,{x:0,z:17},.05);
+            people.forEach((r,i)=>{
+                visits[i].add(r.index);
+                assert.ok(Math.max(Math.abs(r.x),Math.abs(r.z-1))>=2.35);
+            });
+        }
+        people.forEach((r,i)=>assert.equal(visits[i].size,r.route.length,r.role));
+    });
+    it('allows a chat over low counters but never through a wall',()=>{
+        const r={x:1,z:0},cat={x:0,z:0},wall={x:.5,z:0,w:.2,d:1};
+        assert.equal(closestCitizen([r],cat,[wall]),null);
+        assert.equal(closestCitizen([r],cat,[{...wall,low:true}]),r);
+        assert.equal(closestCitizen([r],{x:4,z:0},[]),null);
+    });
+    it('holds both speakers, freezes on pause and releases them to resume their route',()=>{
+        const kids=population().filter(r=>r.role==='child'),[a,b]=kids;
+        meet(a,b,2);
+        const cat={x:0,z:17};
+        moveCitizens(kids,[],cat,0);
+        assert.equal(b.hold,2);
+        moveCitizens(kids,[],cat,1);
+        assert.equal(a.look,b);
+        assert.equal(b.look,a);
+        assert.equal(a.walking,false);
+        moveCitizens(kids,[],cat,1);
+        moveCitizens(kids,[],cat,.05);
+        assert.ok(a.walking&&b.walking);
+        assert.equal(a.look,null);
+    });
+    it('salutes once per approach and only recognizes earned milestones',()=>{
+        const guard=population().find(r=>r.role==='sentinel');
+        const approach=dz=>moveCitizens([guard],[],{x:guard.x,z:guard.z+dz},.1);
+        approach(2);
+        assert.ok(guard.salute>0);
+        for(let i=0;i<20;i++)approach(2);
+        assert.equal(guard.salute,0);
+        approach(5);approach(2);
+        assert.ok(guard.salute>0);
+        const seen=new Set();
+        assert.equal(personalLine({rank:1},seen),undefined);
+        for(const id of ['thief','boxing','casino','famous']){
+            assert.equal(personalLine({rank:7,hat:'thief',champion:true,jackpot:true},seen),id);
+            seen.add(id);
+        }
+    });
+});
+
+import { gateProgress, gateSite, repel } from '../src/game/kingdomRules.js';
+
+describe('Chapter IV and the seventh burrow',()=>{
+    function journal(){
+        let saved;
+        return {getItem:()=>saved,setItem:(_,v)=>{saved=v;}};
+    }
+    it('requires the sixth seal before midnight and ignores the clock at noon',()=>{
+        const story=gateProgress(journal());
+        story.start(23.99);
+        assert.equal(story.tick(.01,5,true),false);
+        assert.equal(story.tick(.02,6,true),false);
+        assert.equal(story.tick(12,6,true),false);
+        story.tick(23.97,6,true);
+        assert.equal(story.tick(.04,6,true),true);
+    });
+    it('queues a busy midnight, resumes after a restart and remembers both reveals',()=>{
+        const save=journal(), story=gateProgress(save);
+        story.start(23.8);
+        assert.equal(story.tick(.2,6,false),false);
+        assert.equal(story.state,'pending');
+        const next=gateProgress(save);next.start(6);
+        assert.ok(next.tick(7,6,true));
+        next.open();
+        const gate=gateProgress(save);
+        assert.equal(gate.state,'open');assert.ok(gate.opened);
+        gate.start(23);assert.equal(gate.tick(0,6,true),false);
+        gate.visit();
+        assert.equal(gateProgress(save).state,'visited');
+    });
+    it('keeps the developer preview isolated from real progress',()=>{
+        const save=journal(),preview=gateProgress(save,true);
+        assert.ok(preview.tick(12,0,true));preview.open();preview.visit();
+        assert.equal(preview.state,'visited');
+        assert.equal(gateProgress(save).state,'waiting');
+    });
+    it('keeps the entrance and approach clear and facing into the lawn',()=>{
+        const clear=p=>p.x<0&&p.z<-6;
+        const site=gateSite(clear);
+        assert.ok(clear(site));
+        const step={x:site.x+4*Math.sin(site.yaw),z:site.z+4*Math.cos(site.yaw)};
+        assert.ok(clear(step));
+        assert.ok(Math.hypot(step.x,step.z)<Math.hypot(site.x,site.z));
+        assert.equal(gateSite(()=>false),null);
+    });
+    it('pushes the cat out of the nearest wall without blocking a parallel street',()=>{
+        const p={x:1.9,z:1}, wall={x:0,z:0,w:4,d:6};
+        repel(p,wall,.25);assert.equal(p.x,2.25);
+        p.z=-1;repel(p,wall,.25);assert.deepEqual(p,{x:2.25,z:-1});
+    });
+});
+
 import { createCrownWatch, fineOf, guardCount, PATROL_SECONDS, POSTERS, POSTER_MARKS, rank, SWEEP_MARKS } from '../src/game/crownRules.js';
 import { createSeals, chapterOf, gossip, sealPage, SEAL_ROOMS, wonBefore } from '../src/game/royalSeals.js';
 import { filmBar, moveBars } from '../src/core/filmBars.js';

@@ -2,7 +2,7 @@
 
 **Story and ending plan · Major spoilers**
 
-Chapters I–V, the invasion, the ending and the Portal Cat backstory are agreed. Chapters I to III are in the game; the rest is future work. The [Rat King roadmap](RAT_KING_ROADMAP.md) covers the encounter, cinematics and rewards.
+Chapters I–V, the invasion, the ending and the Portal Cat backstory are agreed. Chapters I–III and the opening of Chapter IV are playable. The Royal Gate leads to the first explorable version of the city. District activities, the palace audience and the finale are future work. The [Rat King roadmap](RAT_KING_ROADMAP.md) covers the encounter, cinematics and rewards.
 
 ## The premise
 
@@ -250,7 +250,7 @@ Keep the final chase and post-credits joke unchanged. The Portal Cat reveal shou
 - [x] Store six distinct seals. They are journal pages, and the chapter follows from their number. Test different completion orders, duplicate clears, offline saves and upgrades from older profiles.
 - [x] Start with one playable story beat. Earn two seals in either order, see the matching crests at home and hear a relevant rat conversation. A crown is hidden in all six rooms.
 - [x] Chapter III: wanted posters with the player’s own coat and hat, Royal Guards and patrols (`src/game/crownHunt.js`).
-- [ ] Add the midnight entrance with a pending event if another encounter is active. Preserve it across quitting, sunrise and later visits.
+- [x] Add the midnight entrance with a pending event if another encounter is active. Preserve it across quitting, sunrise and later visits.
 - [ ] Give Portal Cat the worn collar. The proposal is adopted, and the torn portrait in the journal already shows the collar. Check continuity with the [Zen introduction](src/systems/zenPortal.js).
 - [ ] Implement the [Rat King confrontation](RAT_KING_ROADMAP.md) with checkpoints before the audience and the mothership so a retry never requires six new clears.
 - [ ] Make story scenes skippable and replayable. Localize the dialogue and test keyboard, mapped controllers and touch controls.

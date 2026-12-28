@@ -1,0 +1,20 @@
+.kingdom-talk{position:fixed;inset:0;z-index:16;pointer-events:none}
+.kingdom-talk .fight-bubble{font-size:clamp(13px,1.45vw,17px);max-width:min(39vw,20em)}
+body:not(.in-kingdom) .kingdom-talk,body.settings-open .kingdom-talk{display:none}
+.kingdom-title{
+    position:fixed;top:0;left:0;right:0;z-index:23;box-sizing:border-box;
+    padding:4.2dvh 18vw 0;text-align:center;
+    text-transform:uppercase;letter-spacing:.14em;
+    font:600 clamp(12px,2vw,26px) Oswald,sans-serif;color:#edd3a0;
+    text-shadow:0 2px 5px #000;
+    pointer-events:none;
+}
+.kingdom-exit {
+    position:fixed; z-index:18; bottom:12%; left:50%; transform:translateX(-50%);
+    width:max-content; max-width:78vw; padding:.58em 1.5em;
+    background:linear-gradient(90deg,transparent,#24150ff2 12%,#24150ff2 88%,transparent);
+    border:none; color:#ffdfa1; font:600 clamp(14px,1.6vw,22px) Oswald,sans-serif;
+    text-shadow:0 2px 3px #000; cursor:pointer;
+}
+.kingdom-exit:disabled{pointer-events:none;color:#f4d7ab;opacity:1}
+body.settings-open .kingdom-exit,body.in-kingdom .yard-marker,body.in-kingdom .yard-event{visibility:hidden}

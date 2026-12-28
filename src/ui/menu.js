@@ -17,6 +17,7 @@ import { PARTY_SPINS, discoColor, partyFrame } from './menuParty.js';
 import { createMenuHighlights } from './menuHighlights.js';
 import { achievementSummary, unlockedAchievementIds, onAchievementsChange } from '../systems/achievements.js';
 import { RATS_TO_WIN } from '../systems/huntSession.js';
+import { previewKingdom } from '../game/kingdomRules.js';
 import { isZenUnlocked } from '../game/zenRules.js';
 import { bestiary } from '../game/bestiary.js';
 import { minigameSheetHtml, refreshMinigames } from './minigameMenu.js';
@@ -516,7 +517,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
 
     function refreshTraining() {
         trainingBtn.querySelector('.menu-training-count').textContent = progress.done + '/' + chapters.length;
-        const zen = isZenUnlocked();
+        const zen = !!previewKingdom || isZenUnlocked();
         for (const [btn, unlocked] of [[startBtn, progress.unlocked], [zenBtn, zen]]) {
             btn.dataset.locked = String(!unlocked);
             btn.querySelector('.menu-lock').hidden = unlocked;
@@ -596,7 +597,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
 
     function handleItem(item) {
         const action = item.dataset.menu;
-        if (action === 'zen' && !isZenUnlocked()) {
+        if (action === 'zen' && !previewKingdom && !isZenUnlocked()) {
             setStatus(progress.unlocked ? t('menu.zenNeedDoor') : t('menu.zenNeedTutorial'));
             return;
         }

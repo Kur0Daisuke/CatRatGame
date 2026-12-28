@@ -241,6 +241,18 @@ Both settings screens have a Graphics page (`src/core/graphics.js`), and on touc
 
 The story is in `GATO_RATO_STORY.md` (spoilers). The first win in each of the six minigames pays a Royal Seal, from the menu or from Zen. The seals hang in the trophy cabinet at home and have their own chapter in the field journal, with three more pages at two, four and six seals. Rats in Zen gossip about what the cat has really done. The rules are in `src/game/royalSeals.js`, the crown in every room comes from `src/game/royalCrest.js`, and `node scripts/draw-seals.mjs` draws the journal pictures. On the Vite server, `?seals=4` hands out the first four.
 
+**Chapter IV — The Six Seals.** After collecting six distinct seals, stay above ground in Zen until midnight. If an encounter has the camera, the opening waits for a safe moment. The Royal Gate remains available across visits. Use the climb interaction at the steps to descend, then return via the crowned arch behind the arrival point. The kingdom is a truce zone. Use either interact or catch near a resident to talk. Follow the lanterns past the market to Crown Plaza and the palace guards. The palace interior and trading are still closed.
+
+Phase 4 adds 24 residents across 15 roles. Routes, cargo, salutes and sight lines live in `src/game/kingdomPeople.js`. `src/game/kingdomLife.js` directs street conversations and reactions to hats, the Iron Champion, reputation and casino jackpots recorded since this update.
+
+On the Vite development server choose Zen with `?kingdom=1` for the midnight film or `?kingdom=city` for the descent and city reveal. The previews bypass the seal requirement and leave Chapter IV save data untouched. Skip with the skill key, Escape, controller Back or the on-screen skip button. The rules and the gate are in `src/game/kingdomRules.js` and `src/game/kingdom.js`, and both films in `src/game/kingdomFilm.js`. Every shot there has one function for its camera (`cam`) and one for its actors (`act`).
+
+The number of lights in the city must never change, not even by hiding a group with a lamp in it: the graphics card would build every material again, and the game would stop for seconds. `warm` in `kingdomTown.js` and `warmGate` in `kingdom.js` prepare everything before it is seen.
+
+The stairs behind the Royal Gate are in `src/game/gateStairs.js`. The doorway wipes away the lawn behind it with a stencil, and the stairs below ground are drawn only inside it. The Lucky Whisker in the city opens the real casino for 1,000 marks from the pocket, and leaving it leads back to the same street (`gamble` and `comeBack` in `kingdom.js`).
+
+The city is built in `src/game/kingdomTown.js` from the parts in `kingdomKit.js`, whose materials keep one texture size on every wall. `kingdomHouses.js` holds the houses, among them a boot, a teapot, four books and three sardine tins. The citizens in `kingdomActors.js` are the jointed rats of the Fight Club in new clothes: change `JOBS` to give a role another costume. The doors of the minigames are those of Ratshot, the train is made of karts. Shadows in the city are on from the High graphics level, and with Automatic on a computer.
+
 From the fourth seal on, wanted posters with the player's own cat hang in the Zen yard and the Royal Guard patrols it. The rules are in `src/game/crownRules.js`, the scene and the opening film in `src/game/crownHunt.js` and the uniforms and posters in `src/game/crownGear.js`. `?seals=4&crown=march` skips the film and sends a patrol at once.
 
 ### Performance

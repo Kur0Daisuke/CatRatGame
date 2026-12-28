@@ -9,6 +9,15 @@ const STEEL = new T.MeshStandardMaterial({ color: 0xb9c2cc, metalness: .75, roug
 const RED = new T.MeshStandardMaterial({ color: 0xa81f2d, roughness: .85, side: T.DoubleSide }), WOOD = new T.MeshStandardMaterial({ color: 0x6b4527, roughness: .9 }), DARK = new T.MeshStandardMaterial({ color: 0x4b2e19, roughness: .95 });
 
 const FLAME = new T.MeshBasicMaterial({ color: 0xffd27a });
+/** The helmet on its own, `r` wide, with its rim on y = 0 and the face along +z. */
+export function guardHelmet(r) {
+    const g = new T.Group(), put = (geometry, material, x, y, z) => { const m = new T.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+    put(new T.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI * .5), STEEL, 0, 0, 0).scale.set(1, .92, 1.1);
+    const brim = put(new T.TorusGeometry(r * 1.02, r * .09, 8, 28), GOLD, 0, 0, 0); brim.rotation.x = Math.PI / 2; brim.scale.y = 1.1;
+    put(new T.BoxGeometry(r * .16, r * .5, r * .1), STEEL, 0, -r * .12, r * 1.1);
+    for (let i = 0; i < 7; i++) { const a = -.75 + i * .33, m = put(new T.SphereGeometry(r * .23, 10, 8), RED, 0, Math.cos(a) * r * 1.06, -Math.sin(a) * r * 1.12); m.scale.set(.55, 1.25, 1); m.rotation.x = -a; }
+    return mergeParts(g);
+}
 let cloth = null;
 const crest = () => cloth ??= new T.MeshStandardMaterial({ roughness: .85, side: T.DoubleSide, map: canvasMap(256, 256, (c, w, h) => { c.fillStyle = '#a81f2d'; c.fillRect(0, 0, w, h); c.strokeStyle = '#e6b445'; c.lineWidth = 14; c.strokeRect(12, 12, w - 24, h - 24); c.fillStyle = '#e6b445'; crown(c, 128, 126, 140); }) });
 
@@ -24,6 +33,18 @@ function sheetOf(nu, nv, curve) {
  * Helmet with a plume and a cape with the crown, in metres around the rat's paws, looking along +z. The captain also carries
  * the banner, so that a patrol can be seen from the other end of the yard. `fit` is measured on the yard rat.
  */
+/** Everything in the uniform is measured on the rat that wears it. */
+export function measureGuard(rat) {
+    const { ratModel: model, ratContainer: box } = rat, home = box.position.clone(), turn = box.quaternion.clone();
+    box.position.set(0, 0, 0); box.quaternion.identity(); box.updateMatrixWorld(true);
+    const all = new T.Box3(), p = new T.Vector3(), points = [];
+    model.traverse(o => { if (!o.isMesh || /accessor/i.test(o.name + (o.parent?.name ?? ''))) return; const at = o.geometry.attributes.position, step = Math.max(1, Math.floor(at.count / 4000)); for (let i = 0; i < at.count; i += step) { p.fromBufferAttribute(at, i); if (o.isSkinnedMesh) o.applyBoneTransform(i, p); points.push(p.applyMatrix4(o.matrixWorld).clone()); all.expandByPoint(p); } });
+    const long = all.max.z - all.min.z, slice = (a, b) => { const s = new T.Box3(); for (const q of points) if (q.z > all.max.z - long * b && q.z < all.max.z - long * a) s.expandByPoint(q); return s; };
+    box.position.copy(home); box.quaternion.copy(turn);
+    const skull=slice(.08,.3),body=slice(.36,.62);
+    return { head: { y: skull.max.y - (skull.max.y - skull.min.y) * .22, z: all.max.z - long * .2, r: Math.max(.07, (skull.max.x - skull.min.x) * .36) }, back: { y: body.max.y, w: Math.min((body.max.x - body.min.x) / 2, long * .16), front: all.max.z - long * .33, length: long * .34 } };
+}
+
 export function guardUniform(captain, fit) {
     const g = new T.Group(), add = (geometry, material, x = 0, y = 0, z = 0) => { const m = new T.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
     const { head, back } = fit, r = head.r;

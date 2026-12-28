@@ -24,7 +24,7 @@ import '../styles/ratshot.css';
 import '../styles/racing.css';
 import '../styles/events.css';
 
-export function createBackyard({scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,onShotOffer,onShotEnd,onRaceEnd,casinoHooks,saucer}) {
+export function createBackyard({kingdom,scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,onShotOffer,onShotEnd,onRaceEnd,casinoHooks,saucer}) {
     const cat=player.container.position;
     const header=document.createElement('div');
     const marker=document.createElement('div');
@@ -313,9 +313,11 @@ export function createBackyard({scene,renderer,player,rats,camera,look,environme
         }])),
         /** The deck of the Harvester. */
         saucer,
+        /** The city of the rats. */
+        kingdom,
         heist:async()=>{await fetchCode(()=>import('./heistRoom.js'));return {scene:theWarehouse().scene};}
     }});
-    const TITLES={saucer:'ufo.title',casino:'casino.title',don:'lw.rat.don',lab:'xeno.title',fight:'fight.title',ratshot:'ratshot.title',race:'race.title',heist:'heist.title'};
+    const TITLES={kingdom:'gate.city',saucer:'ufo.title',casino:'casino.title',don:'lw.rat.don',lab:'xeno.title',fight:'fight.title',ratshot:'ratshot.title',race:'race.title',heist:'heist.title'};
     const load=name=>loader.load(name,TITLES[name.split('-')[0]]);
     function startCasino(zen=false){
         theCasino();

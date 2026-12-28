@@ -410,7 +410,7 @@ export function createGameMusic() {
         return { volMul, sneak };
     }
 
-    async function update(delta, { phase, player, dog, dogCatch, boss, night = 0, ritualProgress = 0, paused = false, cave = false, caveChase = false }) {
+    async function update(delta, { phase, player, dog, dogCatch, boss, night = 0, ritualProgress = 0, paused = false, quiet = false, cave = false, caveChase = false }) {
         if (!unlocked) return;
         await ensureRunning();
 
@@ -513,7 +513,7 @@ export function createGameMusic() {
             const nightMix = Math.min(1, Math.max(0, night));
             if (nightMix >= 0.62) nightBed = true;
             else if (nightMix <= 0.38) nightBed = false;
-            const bgTarget = boss ? BG_VOLUME * 0.14 :
+            const bgTarget = quiet ? 0 : boss ? BG_VOLUME * 0.14 :
                 BG_VOLUME * bushVolMul * backgroundMix * (chaseOn ? BG_DUCK_DURING_CHASE : 1);
             if (nightBed) {
                 stopBed(bgEl, bgGain);

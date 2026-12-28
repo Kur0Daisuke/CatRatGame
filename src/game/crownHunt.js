@@ -8,7 +8,7 @@ import { t } from '../i18n/index.js';
 import { pickDlg } from '../i18n/say.js';
 import { bestiary } from './bestiary.js';
 import { createFilm } from './casinoFilm.js';
-import { catPhoto, guardUniform, hammer, noticePost, wantedMap } from './crownGear.js';
+import { catPhoto, measureGuard, guardUniform, hammer, noticePost, wantedMap } from './crownGear.js';
 import { createCrownWatch, fineOf, guardCount, GUARD_MARKS, POSTERS, rank, WANTED_SEALS } from './crownRules.js';
 import { Rat } from './rat.js';
 import { getRatKindConfig } from './ratConfig.js';
@@ -71,21 +71,8 @@ export function createCrownHunt({ scene, renderer, camera, player, rats, world, 
     }
 
     // --- the guard -----------------------------------------------------------------------------------------------------
-    /** Everything in the uniform is measured on the rat that wears it. */
-    function measure(rat) {
-        const { ratModel: model, ratContainer: box } = rat, home = box.position.clone(), turn = box.quaternion.clone();
-        box.position.set(0, 0, 0); box.quaternion.identity(); box.updateMatrixWorld(true);
-        const all = new T.Box3(), p = new T.Vector3(), points = [];
-        model.traverse(o => { if (!o.isMesh || /accessor/i.test(o.name + (o.parent?.name ?? ''))) return; const at = o.geometry.attributes.position, step = Math.max(1, Math.floor(at.count / 4000)); for (let i = 0; i < at.count; i += step) { p.fromBufferAttribute(at, i); if (o.isSkinnedMesh) o.applyBoneTransform(i, p); points.push(p.applyMatrix4(o.matrixWorld).clone()); all.expandByPoint(p); } });
-        const long = all.max.z - all.min.z, slice = (a, b) => { const s = new T.Box3(); for (const q of points) if (q.z > all.max.z - long * b && q.z < all.max.z - long * a) s.expandByPoint(q); return s; };
-        box.position.copy(home); box.quaternion.copy(turn);
-        return { slice, all, long };
-    }
     function dress(rat, captain) {
-        if (!fit) {
-            const { slice, all, long } = measure(rat), skull = slice(.08, .3), body = slice(.36, .62);
-            fit = { head: { y: skull.max.y - (skull.max.y - skull.min.y) * .22, z: all.max.z - long * .2, r: Math.max(.07, (skull.max.x - skull.min.x) * .36) }, back: { y: body.max.y, w: Math.min((body.max.x - body.min.x) / 2, long * .16), front: all.max.z - long * .33, length: long * .34 } };
-        }
+        fit ??= measureGuard(rat);
         // In the rat's own space, so that it jumps, sways and falls over together with the rat.
         const gear = guardUniform(captain, fit), hold = new T.Group(), s = rat.ratModel.scale.x;
         hold.scale.setScalar(1 / s); hold.position.y = -.1 / s; hold.rotation.y = -rat.ratModel.rotation.y; hold.add(gear); rat.ratModel.add(hold);
@@ -245,6 +232,7 @@ export function createCrownHunt({ scene, renderer, camera, player, rats, world, 
     }
     return {
         update, use,
+        recall(){ if(watch.marching&&!thief){watch.stop();goHome(false);} },
         /** The film has the camera while the rest of the yard holds its breath. */
         frame(dt) { if (!film.active) return; time += dt; film.frame(dt, eye, aim, camera.aspect); if (film.active) { camera.position.copy(eye); camera.lookAt(aim); } if (stage) { const far = ['march', 'fine'].includes(film.shot); lamp.position.set(...(far ? local(-2, 1.7, 3.6) : local(.7, 1.9, 2.1))); lamp.intensity = 9 * dark; } },
         get filming() { return film.active; }, skip() { if (film.active) film.skip(); },

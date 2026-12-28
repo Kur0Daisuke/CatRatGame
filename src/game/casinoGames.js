@@ -1,4 +1,5 @@
 import {Vector3} from 'three';
+import {jackpotKey} from './kingdomPeople.js';
 import {t} from '../i18n/index.js';
 import {money} from '../ui/casinoPanel.js';
 import {noteCasino} from '../systems/achievements.js';
@@ -420,7 +421,10 @@ export function createGames(house) {
             house.cash += win;
             if (pays >= 3) { gameSfx.tutorialSound('success'); room.cheer(pays > 20 ? 6 : 1.8); }
             if (stops.every(s => REEL[s] === REEL[stops[0]])) house.dare('triple');
-            if (pays >= 100) cast.party(5);
+            if (pays >= 100) {
+                cast.party(5);
+                try { localStorage.setItem(jackpotKey,'1'); } catch {}
+            }
             noteCasino({table:-1,cash:house.cash,won:false});
             house.played(win > me.bet);
             if (house.cash < 1) return bust(t('lw.slotLost'));
