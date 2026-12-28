@@ -2,7 +2,7 @@
 export const CHAPTERS = [
     {id:'yard',parts:[{pages:['dumb','scout','pouncer','golden','council','burglar','shiba','shadow','scarecrow','harvester']}]},
     // The story: one page for every Royal Seal and what the cat makes of them. See royalSeals.js.
-    {id:'royal',parts:[{pages:['seal-heist','seal-fight','seal-lab','seal-casino','seal-ratshot','seal-race']},{id:'clues',pages:['crest','portrait','below']}]},
+    {id:'royal',parts:[{pages:['seal-heist','seal-fight','seal-lab','seal-casino','seal-ratshot','seal-race']},{id:'clues',pages:['crest','portrait','below']},{id:'hunters',pages:['wanted','royal-guard']}]},
     {id:'heist',parts:[{pages:['heist-dumb','heist-scout','heist-pouncer']}]},
     {id:'fight',parts:[{pages:['rookie','boxer','ninja','tank','twins','fight-champion','rogue']}]},
     {id:'casino',parts:[{pages:['shuffler','sharks','nicky','slick','squint','vinnie','dolly','moe','bouncer','pickpocket','don']}]},

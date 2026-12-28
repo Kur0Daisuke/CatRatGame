@@ -456,6 +456,7 @@ export class PounceSystem {
         this.onRatCaught?.({
             kind,
             golden: !!rat.golden,
+            guard: !!rat.guard,
             loot: rat.loot || 0,
             sneak: !!strike.sneak,
             bush: strike.bush === true,

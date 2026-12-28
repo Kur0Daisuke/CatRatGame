@@ -2,7 +2,7 @@
 
 **Story and ending plan · Major spoilers**
 
-Chapters I–V, the invasion, the ending and the Portal Cat backstory are agreed. The six seals and the first clues (chapters I and II) are in the game; the rest is future work. The Rat King’s combat design remains open.
+Chapters I–V, the invasion, the ending and the Portal Cat backstory are agreed. Chapters I to III are in the game; the rest is future work. The [Rat King roadmap](RAT_KING_ROADMAP.md) covers the encounter, cinematics and rewards.
 
 ## The premise
 
@@ -66,6 +66,14 @@ The rats recognize the cat. Wanted posters reproduce the player’s equipped cos
 >
 > **Another rat** — “THAT’S THE ONE FROM THE WANTED POSTER!”
 
+In the game, from the fourth seal on (Zen only):
+
+- A short film opens the chapter, once. Then four posters hang in the yard. They show the player’s own cat in its coat and hat, and each one names a crime the player has really committed.
+- The Royal Guard marches through the yard behind a banner, three strong, or four with all six seals. When one of them sees the cat, all of them come.
+- A guard who knocks the cat over takes a tenth of its loose marks (50 to 500) and runs away with a sack. Catching that guard brings the marks back.
+- Tearing a poster down pays marks and delays the next patrol. Without posters nobody comes until sunrise.
+- The guards keep looking at the sky. The cat notices, and writes it down. That is the first hint of the truth in chapter V.
+
 Only use the vault line after Cheese Heist. Give other operations equivalent callbacks. The player’s own exploits should be the reason the joke works.
 
 ## Chapter IV — The Six Seals
@@ -104,7 +112,7 @@ The Rat King has a very specific list of grievances.
 
 Use the championship exchange when the player has won it. Otherwise let the King complain that the cat used his evacuation route as a racetrack.
 
-**Reserved for later design** — The Rat King confrontation belongs here. Leave his attacks, arena, phases and finishing mechanics open. The King must survive and be able to command his army in the next scene.
+Follow the [Rat King encounter plan](RAT_KING_ROADMAP.md) through the guard battle, sword duel and Royal Mechanical Knight. The final capture QTE becomes **SAVE THE RAT KING**. The cat pulls Reginald to safety before he explains the invasion.
 
 ### The truth
 
@@ -123,6 +131,8 @@ Show the six operations again, this time through the eyes of their workers. Chee
 Before either side can settle the argument, the ceiling cracks. The underground city begins to collapse. Above the lawn, the mothership blots out the sky.
 
 ## Finale — The Enemy of My Enemy
+
+See [The Last Sunrise](ALIEN_INVASION_ROADMAP.md) for the Alliance System, invasion, Collector and Archive fights, homecoming and rewards.
 
 Bring the player back to the familiar backyard. For the first time, everyone is fighting on the same side.
 
@@ -156,13 +166,13 @@ A small, dented ship drops out of the clouds and flies straight into the beam. N
 - Nana must be damaged, but she survives. She lands badly next to the doghouse, still humming.
 - Never announce her. No marker, no warning and no line before the hum.
 
-After the final blow, fade to black. Let birdsong arrive before the picture.
+After the cat destroys the Archive, eleven rats gather around Reginald. Portal Cat channels the ritual into a blue gate. This time the rats deliberately summon the cat and Pawl home. The Collector explodes high above the yard. Fade to black. Let birdsong arrive before the picture.
 
 ## Ending — A Quiet Morning
 
 Match the camera and timing of the first Zen wake-up. It’s sunrise. The cat wakes inside the player’s own house, stretches and walks outside. Preserve the house upgrades and equipped cosmetics.
 
-The dog is asleep. Rats are repairing their burrow entrances. The Rat King approaches with a tiny golden crown.
+Portal Cat sleeps beside two bowls. The dog rests by its repaired house. Engineers work on Nana under Pawl’s supervision. Rats are repairing their burrow entrances. The Rat King approaches with a tiny golden crown.
 
 > **Rat King** — “For your bravery, I hereby grant you the title of Protector of the Backyard.”
 >
@@ -170,7 +180,9 @@ The dog is asleep. Rats are repairing their burrow entrances. The Rat King appro
 >
 > **Rat King** — “No.”
 >
-> **Cat** — “Worth a shot.”
+> **Cat** — “You promised unlimited cheese!”
+>
+> **Rat King** — “That was a wartime agreement.”
 
 If the cat already owns the *Backyard crown* from rank 10, the King looks at it for a while first: “I see you have made your own. Mine is smaller, but it is real.” The Golden Crown must look clearly different: tiny, old and slightly bent.
 
@@ -237,9 +249,9 @@ Keep the final chase and post-credits joke unchanged. The Portal Cat reveal shou
 - [x] Define an accessible first-clear condition for each operation. Existing saves receive credit from their trophies and records (`wonBefore` in `src/game/royalSeals.js`).
 - [x] Store six distinct seals. They are journal pages, and the chapter follows from their number. Test different completion orders, duplicate clears, offline saves and upgrades from older profiles.
 - [x] Start with one playable story beat. Earn two seals in either order, see the matching crests at home and hear a relevant rat conversation. A crown is hidden in all six rooms.
-- [ ] Chapter III: wanted posters with the player’s own coat and hat, Royal Guards and patrols.
+- [x] Chapter III: wanted posters with the player’s own coat and hat, Royal Guards and patrols (`src/game/crownHunt.js`).
 - [ ] Add the midnight entrance with a pending event if another encounter is active. Preserve it across quitting, sunrise and later visits.
 - [ ] Give Portal Cat the worn collar. The proposal is adopted, and the torn portrait in the journal already shows the collar. Check continuity with the [Zen introduction](src/systems/zenPortal.js).
-- [ ] Design the Rat King confrontation separately. Plan checkpoints before the audience and the mothership so a retry never requires six new clears.
+- [ ] Implement the [Rat King confrontation](RAT_KING_ROADMAP.md) with checkpoints before the audience and the mothership so a retry never requires six new clears.
 - [ ] Make story scenes skippable and replayable. Localize the dialogue and test keyboard, mapped controllers and touch controls.
 - [ ] Verify that watching or skipping the credits preserves the home, awards each unlock once and returns to a playable backyard.

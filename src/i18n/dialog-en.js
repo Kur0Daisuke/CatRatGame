@@ -405,5 +405,20 @@ export default {
     'dlg.royal.ratshot.0': "It sat on the tank. It SAT on it.",
     'dlg.royal.ratshot.1': "We are out of corks. Guess why.",
     'dlg.royal.race.0': "A cat has the fastest lap. A CAT.",
-    'dlg.royal.race.1': "It used the evacu… the racetrack. It used the racetrack."
+    'dlg.royal.race.1': "It used the evacu… the racetrack. It used the racetrack.",
+    'dlg.royal.wanted.0': "THAT’S THE ONE FROM THE WANTED POSTER!",
+    'dlg.royal.wanted.1': "The poster makes it look smaller.",
+    'dlg.royal.wanted.2': "Reward? I would have to go near it.",
+    'dlg.royal.wanted.3': "The Guard is asking everybody. Say you saw a dog.",
+    'dlg.guard.march.0': "Left. Left. Left, left, left.",
+    'dlg.guard.march.1': "Eyes open. Tails straight.",
+    'dlg.guard.march.2': "Has anybody seen a cat? A guilty one?",
+    'dlg.guard.march.3': "By order of the Crown, move along.",
+    'dlg.guard.march.4': "My helmet itches.",
+    'dlg.guard.spotted.0': "HALT! In the name of the Crown!",
+    'dlg.guard.spotted.1': "It’s the cat! FORMATION!",
+    'dlg.guard.spotted.2': "There! The one from the poster!",
+    'dlg.guard.fine.0': "One tenth. Rules are rules.",
+    'dlg.guard.fine.1': "The Crown thanks you for your donation.",
+    'dlg.guard.fine.2': "Sign here. Never mind, we have a paw print."
 };

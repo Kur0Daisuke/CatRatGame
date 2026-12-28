@@ -18,7 +18,7 @@ export function createYardWatch(book = bestiary) {
             };
             for (const rat of rats) {
                 if (!rat.ratModel || rat.isConsumed) continue;
-                const page = rat === thief ? 'burglar' : rat.golden ? 'golden' : rat.kind;
+                const page = rat === thief ? 'burglar' : rat.golden ? 'golden' : rat.guard ? 'royal-guard' : rat.kind;
                 if (!book.met(page) && inView(rat.ratContainer.position,page === rat.kind ? NEAR.rat : NEAR.loud)) book.see(page);
             }
             if (circle && !book.met('council') && inView(circle,NEAR.dog)) book.see('council');

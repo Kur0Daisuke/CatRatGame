@@ -122,6 +122,7 @@ import { fleeUfo, resumeFromShelter } from '../src/game/harvesterPanic.js';
 import { catNightLightIntensity } from '../src/systems/dayNight.js';
 
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
+import { createCrownWatch, fineOf, guardCount, PATROL_SECONDS, POSTERS, POSTER_MARKS, rank, SWEEP_MARKS } from '../src/game/crownRules.js';
 import { createSeals, chapterOf, gossip, sealPage, SEAL_ROOMS, wonBefore } from '../src/game/royalSeals.js';
 import { filmBar, moveBars } from '../src/core/filmBars.js';
 import { graphicsPlan } from '../src/core/graphics.js';
@@ -542,9 +543,48 @@ describe('royal seals', () => {
         for (const rooms of [[], ['lab'], ['lab', 'race'], [...SEAL_ROOMS]]) for (let i = 0; i < 400; i++) {
             const line = gossip({ count: rooms.length, rooms }); if (!line) continue;
             const topic = line[0].slice(10);
-            assert.ok(topic === 'kitten' ? !rooms.length : topic === 'any' ? rooms.length > 1 : rooms.includes(topic), topic);
+            assert.ok(topic === 'kitten' ? !rooms.length : topic === 'any' ? rooms.length > 1 : topic === 'wanted' ? rooms.length > 3 : rooms.includes(topic), topic);
             for (let n = 0; n < line[1]; n++) assert.ok(text[line[0] + '.' + n]);
             assert.equal(text[line[0] + '.' + line[1]], undefined);
+        }
+    });
+});
+
+describe('public enemy no. 1', () => {
+    const run = (watch, seconds, state = {}) => { const seen = []; for (let t = 0; t < seconds; t += 0.1) { const e = watch.update(0.1, state); if (e) seen.push(e); } return seen; };
+
+    it('sends patrols that come and go, but never leaves in a chase or barges into something else', () => {
+        const watch = createCrownWatch(() => 0.5);
+        assert.deepEqual(run(watch, 200, { calm: false }), []);
+        assert.deepEqual(run(watch, 60), ['march']);
+        assert.deepEqual(run(watch, PATROL_SECONDS * 2, { hunting: true }), []);
+        assert.deepEqual(run(watch, PATROL_SECONDS), ['leave']);
+        assert.ok(watch.wait > 60);
+    });
+
+    it('stays away once all posters are down, until sunrise', () => {
+        const watch = createCrownWatch(() => 0.5), marks = [];
+        for (let i = 0; i < POSTERS + 1; i++) marks.push(watch.tear());
+        assert.deepEqual(marks, [POSTER_MARKS, POSTER_MARKS, POSTER_MARKS, POSTER_MARKS + SWEEP_MARKS, 0]);
+        assert.ok(watch.swept);
+        assert.deepEqual(run(watch, 600, { night: 0.2 }), []);
+        assert.deepEqual(run(watch, 300, { night: 1 }), []);
+        assert.deepEqual(run(watch, 1, { night: 0.1 }), ['posters']);
+        assert.equal(watch.torn, 0);
+        assert.deepEqual(run(watch, 200, { night: 0.1 }).slice(0, 1), ['march']);
+    });
+
+    it('takes a tenth of the loose marks and never more than there is', () => {
+        assert.deepEqual([0, 30, 200, 3000, 90000].map(fineOf), [0, 30, 50, 300, 500]);
+        assert.deepEqual([4, 5, 6].map(guardCount), [3, 3, 4]);
+    });
+
+    it('marches two and two behind the banner', () => {
+        for (const yaw of [0, 1, 2.5, -2]) {
+            const at = { x: 3, z: 4 }, all = [0, 1, 2, 3].map(i => rank(at, yaw, i));
+            assert.deepEqual(all[0], at);
+            for (const p of all.slice(1)) assert.ok((p.x - at.x) * Math.sin(yaw) + (p.z - at.z) * Math.cos(yaw) < -1);
+            for (let i = 0; i < 4; i++) for (let k = 0; k < i; k++) assert.ok(Math.hypot(all[i].x - all[k].x, all[i].z - all[k].z) > 0.9);
         }
     });
 });

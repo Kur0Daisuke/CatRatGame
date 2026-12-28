@@ -22,20 +22,20 @@ export function crownedRat(c, x, y, s) {
     crown(c, x, y - s * 1.02, s * 1.05);
 }
 
-function canvasMap(w, h, draw) {
+export function canvasMap(w, h, draw) {
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     draw(canvas.getContext('2d'), w, h);
     const map = new T.CanvasTexture(canvas); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
     return map;
 }
 /** Words that shrink until they fit. `lines` may hold several, one below the other. */
-function words(c, text, x, y, width, size, face = 'Oswald,"Noto Sans JP","Noto Sans Myanmar",sans-serif') {
+export function words(c, text, x, y, width, size, face = 'Oswald,"Noto Sans JP","Noto Sans Myanmar",sans-serif') {
     const lines = text.split('\n'), font = () => { c.font = `700 ${size}px ${face}`; };
     c.textAlign = 'center'; c.textBaseline = 'middle'; font();
     while (size > 14 && lines.some(line => c.measureText(line).width > width)) { size -= 2; font(); }
     lines.forEach((line, i) => c.fillText(line, x, y + (i - (lines.length - 1) / 2) * size * 1.35));
 }
-function worn(c, w, h, color, count = 260) {
+export function worn(c, w, h, color, count = 260) {
     c.fillStyle = color; c.fillRect(0, 0, w, h);
     for (let i = 0; i < count; i++) { c.fillStyle = `rgba(50,28,12,${(i * 7 % 10) / 140})`; c.fillRect(i * 97 % w, i * 61 % h, 20 + i % 40, 2); }
 }

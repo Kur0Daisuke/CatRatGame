@@ -405,5 +405,20 @@ export default {
     'dlg.royal.ratshot.0': "戦車の上にすわった。すわったんだぞ。",
     'dlg.royal.ratshot.1': "コルクが品切れだ。だれのせいだと思う？",
     'dlg.royal.race.0': "最速ラップが猫だ。猫だぞ。",
-    'dlg.royal.race.1': "あいつ、避難…サーキットを使った。サーキットをな。"
+    'dlg.royal.race.1': "あいつ、避難…サーキットを使った。サーキットをな。",
+    'dlg.royal.wanted.0': "手配書のあいつだ！！",
+    'dlg.royal.wanted.1': "手配書だと、もっと小さく見えるな。",
+    'dlg.royal.wanted.2': "賞金？ でも近づかなきゃいけないだろ。",
+    'dlg.royal.wanted.3': "近衛隊が聞きこみをしてる。犬を見たと言っとけ。",
+    'dlg.guard.march.0': "左、左、左、左。",
+    'dlg.guard.march.1': "目を開け。しっぽはまっすぐ。",
+    'dlg.guard.march.2': "だれか猫を見なかったか？ 悪いやつだ。",
+    'dlg.guard.march.3': "王命である。立ち止まるな。",
+    'dlg.guard.march.4': "かぶとがかゆい。",
+    'dlg.guard.spotted.0': "止まれ！王の名において！",
+    'dlg.guard.spotted.1': "猫だ！隊列を組め！",
+    'dlg.guard.spotted.2': "いたぞ！手配書のやつだ！",
+    'dlg.guard.fine.0': "一割だ。決まりは決まりだ。",
+    'dlg.guard.fine.1': "王国へのご寄付、感謝する。",
+    'dlg.guard.fine.2': "ここに署名を。いや、肉球の型ならもうある。"
 };

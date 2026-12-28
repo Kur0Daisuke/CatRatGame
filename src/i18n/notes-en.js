@@ -43,7 +43,12 @@ export default {
     'notes.crest.how': 'Two seals would be enough to compare.',
     'notes.portrait.how': 'Four seals might open an old archive.',
     'notes.below.how': 'Six seals. Then we shall see.',
+    'notes.hunters': 'Who is looking for me?',
+    'notes.wanted.how': 'Four seals will not go unnoticed.',
+    'notes.royal-guard.how': 'Somebody has to put the posters up.',
     ...pages({
+        wanted: ['My Portrait','Wanted poster','The Likeness: my coat, my hat, my ears. They have been following my wardrobe.','The Price: a thousand marks for every seal. I have started to collect these too.','Every poster names a different crime. They keep a list, and it is in the right order.','I would turn myself in for that much. Twice.'],
+        'royal-guard': ['The Tin Hats','Royal Guard','The March: two and two behind a banner. They walk past every poster to check that I am still wanted.','The Fine: knocks me over, takes a tenth, and leaves a receipt.','They came from below, but they keep looking up. Every few steps, all of them, at the sky.','They do not guard the yard from me. They guard something from up there. I am only in the way.'],
         // The Rat Kingdom
         'seal-heist': ['The Cheese Seal','Royal Seal · Cheese Heist','The Vault: enough cheese for a thousand rats. I only counted nine guards.','The Stamp: a little crown, burnt into every crate.','Nobody stores that much for a party. Somebody down here is expecting a very long winter.','I took one wheel. They wrote it down.'],
         'seal-fight': ['The Fighter’s Seal','Royal Seal · Fight Club','The Banners: a rat with a crown. Not one of the fighters. They bow to it.','The Training: they do not practise winning. They practise holding a door.','It is called a club. It has shifts, ranks and a doctor.','I asked who the rat on the banner is. The room went quiet.'],

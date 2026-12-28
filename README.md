@@ -241,6 +241,8 @@ Both settings screens have a Graphics page (`src/core/graphics.js`), and on touc
 
 The story is in `GATO_RATO_STORY.md` (spoilers). The first win in each of the six minigames pays a Royal Seal, from the menu or from Zen. The seals hang in the trophy cabinet at home and have their own chapter in the field journal, with three more pages at two, four and six seals. Rats in Zen gossip about what the cat has really done. The rules are in `src/game/royalSeals.js`, the crown in every room comes from `src/game/royalCrest.js`, and `node scripts/draw-seals.mjs` draws the journal pictures. On the Vite server, `?seals=4` hands out the first four.
 
+From the fourth seal on, wanted posters with the player's own cat hang in the Zen yard and the Royal Guard patrols it. The rules are in `src/game/crownRules.js`, the scene and the opening film in `src/game/crownHunt.js` and the uniforms and posters in `src/game/crownGear.js`. `?seals=4&crown=march` skips the film and sends a patrol at once.
+
 ### Performance
 
 - Bushes, flowers and garden props are drawn as instances (`src/world/instances.js`). Copies outside the picture are left out, and far flowers and flower shadows use a thinner model. Also, rat hats, chains and glasses are merged per material (`src/core/mergeParts.js`).
