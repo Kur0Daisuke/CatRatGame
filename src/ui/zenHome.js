@@ -14,6 +14,7 @@ import {gameSfx} from '../systems/gameSfx.js';
 import {START_LIVES} from '../systems/huntSession.js';
 import {bindWardrobe,wardrobeHtml} from './wardrobePanel.js';
 import {bar,el,num,rankPage} from './zenJournal.js';
+import {RATE} from '../game/royalMarket.js';
 import '../styles/zenHome.css';
 
 const label=(id,vars)=>t('home.'+id,vars),casa=(id,vars)=>t('casa.'+id,vars);
@@ -28,9 +29,16 @@ const PLACES={
     fence:icon('M4 7l2-3 2 3v2h2.500V5L12 2.5 13.5 5v4H16V7l2-3 2 3v13h-4v-3h-2.500v3h-3v-3H8v3H4zm4 4.500v3h2.500v-3zm5.5 0v3H16v-3z'),
     trunk:icon('M12 3a2.6 2.6 0 0 1 1.2 4.900v1.300l8 5.800c1.5 1.1.8 3-1 3H3.800c-1.8 0-2.5-1.9-1-3l8.4-6V6.600c1.3 0 1.7-.5 1.7-1.100a.9.9 0 0 0-1.8 0H9.400A2.6 2.6 0 0 1 12 3zm0 7.800L5.5 15.600h13z'),
     notes:icon('M2 5.500C5 4 9 4 11.200 5.800V20C9 18.300 5 18.300 2 19.500zm20 0C19 4 15 4 12.800 5.800V20c2.200-1.700 6.200-1.700 9.200-.5zM4 8v1.500c2-.6 3.800-.5 5.200.2V8.100C7.800 7.500 6 7.400 4 8zm0 4v1.500c2-.6 3.800-.5 5.200.2v-1.600C7.800 11.500 6 11.400 4 12zm16-4c-2-.6-3.800-.5-5.200.1v1.600c1.400-.7 3.200-.8 5.200-.2z'),
-    tin:icon('M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3v12c0 1.7-3.1 3-7 3s-7-1.3-7-3zm7-1.300c-3 0-5 .8-5 1.300s2 1.3 5 1.3 5-.8 5-1.3-2-1.3-5-1.300zM12 11l-3.5 2.500L12 16l3.5-2.500z')
+    tin:icon('M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3v12c0 1.7-3.1 3-7 3s-7-1.3-7-3zm7-1.300c-3 0-5 .8-5 1.300s2 1.3 5 1.3 5-.8 5-1.3-2-1.3-5-1.300zM12 11l-3.5 2.500L12 16l3.5-2.500z'),
+    purse:icon('M8 3h8l-1.6 3.600C18 8.500 21 12.800 21 16c0 3.500-3 5-9 5s-9-1.500-9-5c0-3.200 3-7.500 6.600-9.400zM8.500 16.500h7v1.700h-7zm0-5 2 1.500L12 10.500l1.500 2.500 2-1.500-.5 4h-6z')
 };
 const TIN='<svg viewBox="0 0 30 30" aria-hidden="true"><ellipse cx="15" cy="23" rx="11" ry="4" fill="#143047"/><path d="M4 11h22v12c0 2.200-4.900 4-11 4S4 25.200 4 23z" fill="#2f6f9c"/><path d="M4 14.500c3 2 19 2 22 0v3c-3 2-19 2-22 0z" fill="#f0e3c8"/><ellipse cx="15" cy="11" rx="11" ry="4" fill="#e8ab3f"/><circle cx="11" cy="8.500" r="4" fill="#ffd978" stroke="#a86f1c"/><circle cx="18" cy="8" r="4.300" fill="#f7c04b" stroke="#a86f1c"/></svg>';
+
+const TOKEN='<svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="#a3182b" stroke="#ffd467" stroke-width="2.500"/><path d="M7.500 11.500l3.500 2.800L15 8.500l4 5.800 3.500-2.800L21 20.500H9z" fill="#ffd467"/></svg>';
+const LOOSE='<svg viewBox="0 0 30 30" aria-hidden="true"><path d="M11 4h8l-2 4.500c5 2 8 7 8 11 0 4.500-4 6.500-10 6.500S5 24 5 19.500c0-4 3-9 8-11z" fill="#8a5a2e"/><path d="M10.500 9h9" stroke="#ffd467" stroke-width="2"/><circle cx="15" cy="18" r="4" fill="#f7c04b" stroke="#7a4a12"/></svg>';
+const CHIP='<svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="#f2e8d5"/><circle cx="15" cy="15" r="11" fill="none" stroke="#b3261f" stroke-width="4" stroke-dasharray="6 5.500"/><circle cx="15" cy="15" r="7" fill="#b3261f"/></svg>';
+/** Chips that are waiting at the Lucky Whisker of the minigame menu. */
+function chips(){try{const p=JSON.parse(localStorage.getItem('lucky-whisker-purse'));return Math.max(0,(Number(p?.chips)||0)+(Number(p?.safe)||0));}catch{return 0;}}
 
 export function createZenHome({scene,environment,player,huntSession,close,useLabel,news,onTheft,openNotes,world}){
     const wallet=huntSession.wallet,{profile}=wallet;
@@ -41,7 +49,7 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
     const panel=document.createElement('dialog');
     panel.className='casa';
     panel.innerHTML=`<header class="casa-sign"><small></small><h1></h1></header>
-        <div class="casa-marks">${TIN}<b></b><span></span></div>
+        <button type="button" class="casa-marks" data-purse>${TIN}<b></b><span></span><em>${TOKEN}<b></b></em></button>
         <div class="casa-slip" role="status" hidden></div>
         <p class="casa-bubble" hidden></p><span class="casa-zzz" hidden>Z z z</span><span class="casa-point" hidden></span>
         <section class="wood-board casa-board" aria-labelledby="casa-title" hidden>
@@ -84,7 +92,7 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
         const house=profile.owned.includes('mansion')?'mansion':profile.owned.includes('cottage')?'cottage':'box';
         find('sign').querySelector('small').textContent=casa('title')+'  ·  '+label(house);
         find('sign').querySelector('h1').textContent=profile.name||t('coat.'+player.catModelId);
-        find('marks').querySelector('b').textContent=num(profile.bank);
+        find('marks').querySelector('b').textContent=num(profile.bank);find('marks').querySelector('em b').textContent=num(profile.market.tokens);find('marks').setAttribute('aria-label',casa('purse'));
         find('marks').querySelector('span').textContent=inYard?label('pocket')+' '+num(wallet.pocket):label('bank');
         find('sign').classList.toggle('gilded',wallet.guild.rank()>=8||prize?.kind==='plate');
         leave.textContent=label(inYard?'yard':'back');
@@ -199,6 +207,31 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
             shelf('looks',STYLES,s=>profile.styles.includes(s.id),()=>null,id=>casa('style.'+id));
             el(page,'p','casa-copy',label('policy'));
         },
+        /** Everything the cat owns, and the counter where one becomes the other. */
+        purse(){
+            const list=el(page,'div','casa-purse'),row=(art,name,n,how)=>{const r=el(list,'article','');r.innerHTML=art;const words=el(r,'div','');el(words,'b','',name);el(words,'small','',how);el(r,'strong','',num(n));};
+            row(TIN,t('purse.bank'),profile.bank,t('purse.bank.how'));
+            if(inYard)row(LOOSE,t('purse.loose'),wallet.pocket,t('purse.loose.how'));
+            row(TOKEN,t('market.tokens'),profile.market.tokens,t('purse.tokens.how'));
+            if(chips())row(CHIP,t('purse.chips'),chips(),t('purse.chips.how'));
+            if(inYard&&wallet.pocket)button(page,label('deposit',{n:num(wallet.pocket)}),()=>{const n=wallet.deposit();gameSfx.tutorialSound('success');paint(label('saved',{n:num(n)}));},'wood-btn is-go casa-wide');
+            el(page,'h3','',t('purse.exchange'));
+            const {market}=wallet,desk=(buying)=>{
+                const box=el(page,'div','casa-change'),head=el(box,'p','');head.innerHTML=buying?TIN+'<i>→</i>'+TOKEN:TOKEN+'<i>→</i>'+TIN;el(head,'span','',t(buying?'purse.buy':'purse.sell',{n:buying?RATE.buy:RATE.sell}));
+                const max=buying?Math.floor(profile.bank/RATE.buy):profile.market.tokens,line=el(box,'div',''),input=el(line,'input','');
+                input.type='number';input.min=1;input.max=Math.max(1,max);input.step=1;input.inputMode='numeric';input.value=Math.max(1,Math.min(max,5));input.setAttribute('aria-label',t('purse.amount'));
+                let sure=false;const all=button(line,t('purse.all'),()=>{input.value=Math.max(1,max);tell();},'wood-btn'),go=button(line,'',()=>{
+                    const n=Math.floor(Number(input.value));if(!(n>=1&&n<=max)){input.focus();return;}
+                    if(!sure&&n*2>=max&&n>1){sure=true;go.textContent=t('purse.sure');return;}
+                    if(!(buying?market.exchange(n):market.sell(n)))return;
+                    gameSfx.perkTin('coins');paint(t(buying?'purse.bought':'purse.sold',{n:num(n),marks:num(n*(buying?RATE.buy:RATE.sell))}));page.querySelectorAll('.casa-change')[buying?0:1]?.querySelector('.is-go:not(:disabled)')?.focus({preventScroll:true});
+                },'wood-btn is-go');
+                function tell(){sure=false;const n=Math.floor(Number(input.value)),fine=n>=1&&n<=max;go.disabled=!fine;go.textContent=max?t(buying?'purse.give':'purse.get',{n:fine?num(n):'…',marks:fine?num(n*(buying?RATE.buy:RATE.sell)):'…'}):t('purse.none');}
+                all.disabled=input.disabled=!max;input.oninput=tell;tell();
+            };
+            desk(true);desk(false);
+            el(page,'p','casa-copy',t('purse.earn'));
+        },
         cushion(){
             el(page,'p','casa-copy is-big',casa('nap'));
             const rest=button(page,'',()=>{nap=3;zzz.hidden=false;notify(label('sleeping'));restLabel();paintDock();},'wood-btn is-go casa-wide');
@@ -250,7 +283,7 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
         if(['trunk','all','notes'].includes(at)){sheet.hidden=true;}
         else{
             sheet.hidden=false;sheet.dataset.page=at;page.replaceChildren();
-            sheet.querySelector('.wood-kicker').textContent=at==='cabinet'?achievementSummary():at==='tin'?label('bank')+'  '+num(profile.bank):casa('title');
+            sheet.querySelector('.wood-kicker').textContent=at==='cabinet'?achievementSummary():at==='tin'?label('bank')+'  '+num(profile.bank):at==='purse'?t('purse.kicker'):casa('title');
             sheet.querySelector('h2').textContent=casa(at);
             pages[at]();page.scrollTop=scroll;
             notify(message);
@@ -275,6 +308,8 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
         // What a controller has selected has to be on the page as well.
         if(open()&&page.contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'});
         else dock.querySelector(`[data-place="${from}"]`)?.focus({preventScroll:true});
+        // The purse is there to be looked at first.
+        if(id==='purse')page.scrollTop=0;
         paintDock();
     }
     function done(){
@@ -289,7 +324,7 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
 
     panel.oncancel=e=>{e.preventDefault();back();};
     for(const b of panel.querySelectorAll('[data-back]')){b.onclick=back;b.setAttribute('aria-label',t('menu.close'));}
-    leave.onclick=()=>done();
+    leave.onclick=()=>done();find('marks').onclick=()=>go('purse');
     panel.onkeydown=e=>{
         e.stopPropagation();
         const input=e.target.tagName==='INPUT';
@@ -323,26 +358,26 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
 
     // --- In the yard -------------------------------------------------------------------------------
     function ensure(){return art??=zenHomeModel(scene,player,environment);}
-    function hide(){marker.hidden=true;near=false;art?.off();}
-    const ARROWS=['↑','↖','←','↙','↓','↘','→','↗'];
-    function track(allowed,look,dt,thief){
+    function hide(){marker.hidden=true;near=false;mark=null;art?.off();}
+    /** For the compass: the way home, or to the rat with the marks. */
+    let mark=null;
+    function track(allowed,dt,thief){
+        mark=null;
         if(!art?.site.visible)return;
         wait=Math.max(0,wait-dt);
         const p=player.container.position,h=art.site.position;
         const d=Math.hypot(h.x-p.x,h.z-p.z),b=art.boardPos,bd=Math.hypot(b.x-p.x,b.z-p.z);
         board=allowed&&bd<2.45&&bd<d;
         near=board||(allowed&&d<2.85);
-        marker.hidden=!allowed;marker.disabled=!near;
+        // The board only comes out at the door. Until then a small house on the compass is enough.
+        marker.hidden=!allowed||!near;marker.disabled=!near;
         if(!allowed)return;
-        const goal=thief&&!near?thief:h,far=Math.hypot(goal.x-p.x,goal.z-p.z);
-        const turn=Math.atan2(p.x-goal.x,p.z-goal.z)-look;
-        const arrow=ARROWS[(Math.round(turn*4/Math.PI)%8+8)%8],chasing=goal!==h;
-        marker.classList.toggle('is-thief',chasing);
-        const parts=[near?'⌂':arrow,chasing?casa('thief'):label(board?'board':'home'),near?useLabel():Math.ceil(far)+' m',chasing?Math.ceil(thief.time)+' s':num(wallet.pocket)];
+        if(!near)mark=thief?{icon:'thief',urgent:true,label:casa('thief')+'  '+Math.ceil(thief.time)+' s',at:thief}:{icon:'home',label:label('home'),at:h};
+        const parts=['⌂',label(board?'board':'home'),useLabel(),num(wallet.pocket)];
         [...marker.children].forEach((node,i)=>{if(node.textContent!==parts[i])node.textContent=parts[i];});
     }
     return {
-        marker,hide,track,get site(){return art?.site;},get board(){return near&&board;},get near(){return near;},
+        marker,hide,track,get mark(){return mark;},get site(){return art?.site;},get board(){return near&&board;},get near(){return near;},
         refresh(){art?.refresh(profile,wallet.guild.rank());},
         place(props){
             const start=ensure().place(props,profile.owned);
@@ -386,7 +421,7 @@ export function createZenHome({scene,environment,player,huntSession,close,useLab
             const box=(open()?(at==='trunk'?trunk.firstElementChild:sheet):dock).getBoundingClientRect(),rail=dock.getBoundingClientRect();
             const free={left:0,top:open()?0:innerHeight*.06,right:open()&&box.left>innerWidth*.2?box.left:innerWidth,bottom:rail.top};
             world(art.camera,dt);
-            const look=choice?'shop':prize?.kind==='lights'||prize?.kind==='plate'?'tag':prize?.id?'trunk':at;
+            const look=at==='purse'?'tin':choice?'shop':prize?.kind==='lights'||prize?.kind==='plate'?'tag':prize?.id?'trunk':at;
             art.draw(renderer,free,timer,dt,{at:look,resting:nap>0,yaw:yaw+(look==='trunk'&&!drag?.35*Math.sin(timer*.5):0)});
             if(!bubble.hidden){const p=art.anchor('guest');bubble.style.left=Math.min(innerWidth-20,p.x)+'px';bubble.style.top=p.y+'px';}
             if(!zzz.hidden){const p=art.anchor('cushion');zzz.style.left=p.x+'px';zzz.style.top=p.y-30+'px';}

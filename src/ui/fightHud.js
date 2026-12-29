@@ -1,7 +1,7 @@
 import {t} from '../i18n/index.js';
 import {bindLabel,getBind} from '../core/keybinds.js';
 import {PAD_BINDS,usingGamepad} from '../core/gamepad.js';
-import {FOES,MAX_HEARTS,REQUIRED_ROUNDS,STAMINA,TITLES} from '../game/fightRules.js';
+import {MAX_HEARTS,REQUIRED_ROUNDS,STAMINA,TITLES} from '../game/fightRules.js';
 import {createSpeechBubbles} from './speechBubbles.js';
 
 /** Hearts, opponent health, announcer banner and control prompts for the arena. Signs, meters and key hints are the yard's own. */
@@ -49,7 +49,17 @@ export function createFightHud({skip}) {
         call.classList.add('is-live');
         callTime = .95;
     }
+    let tip = '';
+    /** A fight outside the club brings its own words: {kicker, name, line, note, tip}. */
+    function special(words) {
+        root.hidden = false; painted = '';
+        [words.kicker,words.name,words.line].forEach((text,i) => { banner.children[i].textContent = text; });
+        banner.classList.add('is-live'); bannerTime = 3.2;
+        name.textContent = words.name; note.textContent = words.note; tip = words.tip;
+        breath.querySelector('.stamina-meter-label').textContent = t('fight.stamina'); bubbles.clear();
+    }
     function round(game) {
+        tip = '';
         const title = TITLES[game.round], champion = game.round === REQUIRED_ROUNDS;
         root.hidden = false;
         banner.children[0].textContent = champion ? t('fight.titleBout') : t('fight.round',{n:game.round+1,total:REQUIRED_ROUNDS});
@@ -76,7 +86,7 @@ export function createFightHud({skip}) {
         else if (type === 'ko') shout(t('fight.ko'),'is-big');
         else if (type === 'hit' && strong) shout(t('fight.counter'),'is-perfect');
         else if (type === 'snack') shout(t('fight.snack'),'is-perfect');
-        else if (type === 'bell') note.textContent = t('fight.tip.'+TITLES[game.round]);
+        else if (type === 'bell') note.textContent = tip || t('fight.tip.'+TITLES[game.round]);
     }
     function update(dt, game, ready, camera) {
         bubbles.update(dt,camera);
@@ -96,7 +106,7 @@ export function createFightHud({skip}) {
             bars.replaceChildren(...game.rivals.map(foe => {
                 const bar = document.createElement('span');
                 bar.className = 'fight-bar';
-                bar.style.setProperty('--left',foe.hp/FOES[foe.kind].hp);
+                bar.style.setProperty('--left',foe.hp/foe.def.hp);
                 return bar;
             }));
             keys.replaceChildren(...[['skill','dodge'],['climb','swipe'],['pounce','pounce']].map(([action,verb],i) => {
@@ -111,7 +121,9 @@ export function createFightHud({skip}) {
         if (!prompt.hidden) prompt.textContent = key('pounce')+'  '+t(game.counter > 0 ? 'fight.counterNow' : 'fight.pounceNow');
         dim.className = 'fight-dim'+(game.slow > 0 && game.phase === 'fight' ? ' is-slow' : '');
     }
-    return {round,event,update,
+    return {round,special,event,update,element:root,
+        /** A sentence under the name, until the next one. */
+        note(text) { note.textContent = text; },
         say(who, id, where) { bubbles.say(who,t(id),where,2.7,who === 'crowd' ? 'is-crowd' : ''); },
         subtitle(id) { subtitles.textContent = id ? t(id) : ''; },
         film(on, label = 'heist.skip') {

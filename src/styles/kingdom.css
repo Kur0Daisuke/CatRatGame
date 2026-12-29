@@ -18,3 +18,5 @@ body:not(.in-kingdom) .kingdom-talk,body.settings-open .kingdom-talk{display:non
 }
 .kingdom-exit:disabled{pointer-events:none;color:#f4d7ab;opacity:1}
 body.settings-open .kingdom-exit,body.in-kingdom .yard-marker,body.in-kingdom .yard-event{visibility:hidden}
+/* An upright phone has its buttons where the line would stand. */
+@media(orientation:portrait){body.touch-ui .kingdom-exit{bottom:24%}}

@@ -241,9 +241,9 @@ export function createCrownHunt({ scene, renderer, camera, player, rats, world, 
         notes() {
             if (!on || film.active) return [];
             const list = [], lead = guards.find(r => alive(r) && r !== thief?.r), p = nearest();
-            if (thief && alive(thief.r)) list.push({ label: t('guard.sack', { n: thief.r.loot.toLocaleString(), s: Math.ceil(thief.left) }), at: thief.r.ratContainer.position });
-            if (lead && (alarm || distance(lead.ratContainer.position, cat) < 24)) list.push({ label: t(alarm ? 'guard.hunting' : 'guard.sign'), at: lead.ratContainer.position });
-            if (p && distance(p, cat) < 13) list.push({ label: t('wanted.sign', { n: watch.torn, all: POSTERS }), at: p, prompt: near() ? t('wanted.tear') : '' });
+            if (thief && alive(thief.r)) list.push({ icon: 'sack', label: t('guard.sack', { n: thief.r.loot.toLocaleString(), s: Math.ceil(thief.left) }), at: thief.r.ratContainer.position });
+            if (lead && (alarm || distance(lead.ratContainer.position, cat) < 24)) list.push({ icon: 'guard', urgent: !!alarm, label: t(alarm ? 'guard.hunting' : 'guard.sign'), at: lead.ratContainer.position });
+            if (p && distance(p, cat) < 13) list.push({ icon: 'poster', label: t('wanted.sign', { n: watch.torn, all: POSTERS }), at: p, prompt: near() ? t('wanted.tear') : '' });
             return list;
         },
         /** A guard has been eaten. */

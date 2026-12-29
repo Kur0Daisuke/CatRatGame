@@ -184,11 +184,11 @@ export function createZenNight({scene,renderer,camera,player,look,getRats,getDog
     /** Lines for the board at the top of the yard: a label and, if there is one, the place it points to. */
     function notes(){
         const list=[],circle=ritual.current;
-        if(stall.visible&&!bought)list.push({label:t('trader.sign',{s:Math.ceil(visits.left)}),at:stall.position,prompt:near()?t('trader.open'):''});
-        if(circle&&(foretold||instincts.wears('whisper')))list.push({label:t('trader.ritual'),at:circle.center});
+        if(stall.visible&&!bought)list.push({icon:'trader',label:t('trader.sign',{s:Math.ceil(visits.left)}),at:stall.position,prompt:near()?t('trader.open'):''});
+        if(circle&&(foretold||instincts.wears('whisper')))list.push({icon:'ritual',label:t('trader.ritual'),at:circle.center});
         else if(foretold)list.push({label:t('trader.ritualSoon',{s:Math.ceil(Math.max(0,ritual.wait))})});
         if(stake.now)list.push({label:t('trader.stakeLine',{n:stake.now.left,amount:num(stake.now.amount*2)})});
-        if(cheese)list.push({label:t('trader.cheese')+'  '+Math.ceil(cheese.left)+' s',at:cheese});
+        if(cheese)list.push({icon:'cheese',label:t('trader.cheese')+'  '+Math.ceil(cheese.left)+' s',at:cheese});
         return list;
     }
     return {

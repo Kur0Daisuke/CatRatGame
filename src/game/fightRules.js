@@ -31,7 +31,7 @@ export const FOES = {
     ninja: {hp:40, speed:2.2, size:.27, idle:[.6,1.2], moves:['smoke','throw','leaps','feint'], jabs:[1,2], windup:.42, shake:.36, pace:8.5, open:1.6},
     tank: {hp:46, speed:1.15, size:.38, idle:[.8,1.4], moves:['charge','charge','slam','spin'], jabs:[0,0], windup:.8, shake:.42, pace:8.8, open:2.8, armored:true},
     twin: {hp:26, speed:1.8, size:.26, idle:[.9,1.5], moves:['lunge','spin','combo','feint'], jabs:[1,1], windup:.56, shake:.38, pace:7.8, open:1.5},
-    champion: {hp:110, speed:2, size:.36, idle:[.6,1.1], moves:['lunge','combo','feint','spin'], jabs:[1,3], windup:.5, shake:.34, pace:9, open:1.7},
+    champion: {hp:110, speed:2, size:.36, idle:[.6,1.1], moves:['lunge','combo','feint','spin'], jabs:[1,3], windup:.5, shake:.34, pace:9, open:1.7, fury:true},
     rogue: {hp:4, speed:1.5, size:.23, idle:[1.4,2.4], moves:['lunge'], jabs:[0,0], windup:.8, shake:.45, pace:6.5, open:1.6}
 };
 /** The Champion borrows more tricks as he loses health. */
@@ -96,12 +96,18 @@ export class Fight {
         this.step = null;
     }
 
+    /** Keeps somebody inside the ring. True if there was a wall in the way. Another arena has its own walls. */
+    contain(p, limit) { return contain(p,limit); }
+    /** True where a circling opponent has to turn round. */
+    atEdge(foe) { return Math.hypot(foe.x,foe.z) > ARENA-.5; }
+    /** Reach and pace of a sweep or a slam. Somebody with a spear sweeps further. */
+    radial(foe) { return foe.def.radial?.[foe.move] ?? RADIAL[foe.move]; }
+
     emit(type, at, extra) { this.events.push({type, x:at?.x ?? 0, z:at?.z ?? 0, ...extra}); }
     drain() { return this.events.splice(0); }
     range([low,high]) { return low + (high-low)*this.random(); }
 
-    addFoe(kind, angle, twin = 0) {
-        const def = FOES[kind];
+    addFoe(kind, angle, twin = 0, def = FOES[kind]) {
         const foe = {kind, def, twin, hp:def.hp, x:Math.sin(angle)*(ARENA-1.1), z:Math.cos(angle)*(ARENA-1.1),
             yaw:angle+Math.PI, state:'enter', t:0, wait:this.range(def.idle), side:this.random()<.5?-1:1,
             recent:[], bluff:false, flat:0, boast:0, span:1, combo:0, guard:0, height:0, hidden:false, slipped:false, travel:0, pushX:0, pushZ:0};
@@ -178,7 +184,7 @@ export class Fight {
         // A bluff never lands, so it cannot be dodged perfectly either.
         if (foe.bluff) return Infinity;
         const wait = foe.state === 'shake' ? foe.t : 0, gone = foe.state === 'strike' ? foe.reach-foe.travel : 0;
-        const radial = RADIAL[foe.move];
+        const radial = this.radial(foe), touch = foe.def.touch ?? TOUCH;
         if (radial) {
             const d = gap(foe,pos);
             return d > foe.reach+.2 || gone > d+.25 ? Infinity : wait+Math.max(0,d-gone-.25)/radial.pace;
@@ -188,8 +194,8 @@ export class Fight {
         const ahead = dx*Math.sin(foe.yaw)+dz*Math.cos(foe.yaw)-(foe.move === 'throw' ? gone : 0);
         const aside = Math.abs(dx*Math.cos(foe.yaw)-dz*Math.sin(foe.yaw));
         const left = foe.state === 'strike' ? foe.travel : foe.reach;
-        if (ahead < -.25 || aside > TOUCH+.22 || ahead > left+TOUCH) return Infinity;
-        return wait+Math.max(0,ahead-TOUCH)/foe.def.pace;
+        if (ahead < -.25 || aside > touch+.22 || ahead > left+touch) return Infinity;
+        return wait+Math.max(0,ahead-touch)/foe.def.pace;
     }
 
     /** Seconds until the soonest blow, for the closing ring. A bluff counts down too, then stops short. */
@@ -326,7 +332,7 @@ export class Fight {
         act.t += dt;
         const u = Math.min(1,act.t/act.len);
         if (act.type === 'pounce') {
-            const {foe,from} = act, a = toward(from,foe), d = Math.max(0,gap(from,foe)-.5)*u;
+            const {foe,from} = act, a = toward(from,foe), d = Math.max(0,gap(from,foe)-(foe.def.room ?? .5))*u;
             pos.x = from.x+Math.sin(a)*d; pos.z = from.z+Math.cos(a)*d;
             if (u === 1) {
                 this.act = null;
@@ -389,7 +395,7 @@ export class Fight {
             this.emit('smoke',foe);
         } else {
             // An uneven rhythm keeps the cat watching instead of counting.
-            const hurry = foe.kind === 'champion' && foe.hp < foe.def.hp*.34 ? .8 : 1;
+            const hurry = foe.def.fury && foe.hp < foe.def.hp*.34 ? .8 : 1;
             foe.state = 'windup'; foe.t = foe.def.windup*hurry*this.range([.85,1.35]);
             foe.bluff = foe.move === 'feint';
             this.emit('alert',foe,{foe});
@@ -407,7 +413,7 @@ export class Fight {
         foe.yaw = toward(foe,pos);
         const d = gap(foe,pos);
         const [extra,limit] = {combo:[.55,2.8], charge:[3.2,12], leaps:[1.2,6], throw:[9,9]}[foe.move] ?? [1.1,6];
-        foe.reach = RADIAL[foe.move]?.reach ?? Math.min(limit,d+extra);
+        foe.reach = this.radial(foe)?.reach ?? Math.min(limit,d+extra);
     }
 
     recover(foe, time, wall = false) {
@@ -423,7 +429,7 @@ export class Fight {
 
     stalk(foe, dt, pos) {
         foe.wait -= dt;
-        const d = gap(foe,pos), near = foe.def.armored ? 3 : 2.1;
+        const d = gap(foe,pos), near = foe.def.near ?? (foe.def.armored ? 3 : 2.1);
         let a = toward(foe,pos), want = near;
         const partner = foe.kind === 'twin' && this.foes.find(f => f !== foe && f.kind === 'twin' && f.hp > 0);
         let vx, vz;
@@ -431,7 +437,7 @@ export class Fight {
             // The second twin keeps to the far side of the cat.
             const b = toward(partner,pos);
             const goal = {x:pos.x+Math.sin(b)*near, z:pos.z+Math.cos(b)*near};
-            contain(goal,ARENA-.5);
+            this.contain(goal,ARENA-.5);
             const g = gap(foe,goal);
             const s = Math.min(1,g)*1.35;
             vx = Math.sin(toward(foe,goal))*s; vz = Math.cos(toward(foe,goal))*s;
@@ -443,7 +449,7 @@ export class Fight {
         const speed = foe.boast > 0 ? 0 : foe.def.speed;
         foe.x += vx*speed*dt; foe.z += vz*speed*dt;
         foe.yaw = a;
-        if (Math.hypot(foe.x,foe.z) > ARENA-.5) foe.side *= -1;
+        if (this.atEdge(foe)) foe.side *= -1;
         if (foe.wait > 0 || d > 4.6) return;
         // Leave a gap between attackers unless they are a pair working together.
         const busy = this.foes.some(f => f !== foe && f.hp > 0 && f !== partner && ['windup','shake','strike'].includes(f.state));
@@ -463,7 +469,7 @@ export class Fight {
         foe.x += foe.pushX*dt; foe.z += foe.pushZ*dt;
         const fade = Math.exp(-9*dt);
         foe.pushX *= fade; foe.pushZ *= fade;
-        if (foe.state === 'ko') { foe.t += dt; contain(foe,ARENA-.35); return; }
+        if (foe.state === 'ko') { foe.t += dt; this.contain(foe,ARENA-.35); return; }
         if (foe.state === 'enter') {
             foe.t += dt;
             foe.height = Math.max(0,1.6*(1-(foe.t/.7)**2));
@@ -486,7 +492,7 @@ export class Fight {
             else if (foe.t <= 0) {
                 if (foe.state === 'vanish') {
                     const behind = {x:pos.x-Math.sin(this.yaw)*1.7, z:pos.z-Math.cos(this.yaw)*1.7};
-                    contain(behind,ARENA-.5);
+                    this.contain(behind,ARENA-.5);
                     // Pinned against the barricade there is no room behind. Use the open side.
                     if (gap(behind,pos) < 1) { behind.x = pos.x*.55; behind.z = pos.z*.55; }
                     foe.x = behind.x; foe.z = behind.z;
@@ -505,7 +511,7 @@ export class Fight {
                 } else { foe.state = 'stalk'; foe.guard = foe.def.armored ? 0 : .5; }
             }
         }
-        if (contain(foe,ARENA-.45) && foe.state === 'strike') {
+        if (this.contain(foe,ARENA-.45) && foe.state === 'strike') {
             if (foe.move === 'charge') {
                 foe.combo = 0;
                 this.emit('crash',foe);
@@ -516,7 +522,7 @@ export class Fight {
 
     /** Sweeps, slams and thrown stars. The rat stays put while the attack travels. */
     spread(foe, dt, pos) {
-        const radial = RADIAL[foe.move];
+        const radial = this.radial(foe);
         foe.travel -= Math.min(foe.travel,(radial?.pace ?? foe.def.pace)*dt);
         const gone = foe.reach-foe.travel;
         const touching = radial ? Math.abs(gap(foe,pos)-gone) < .3
@@ -525,7 +531,7 @@ export class Fight {
     }
 
     lunge(foe, dt, pos) {
-        if (RADIAL[foe.move] || foe.move === 'throw') this.spread(foe,dt,pos);
+        if (this.radial(foe) || foe.move === 'throw') this.spread(foe,dt,pos);
         else this.rush(foe,dt,pos);
         if (foe.travel > .001) return;
         if (foe.combo > 0) {
@@ -543,7 +549,7 @@ export class Fight {
         foe.travel -= step;
         const hop = {combo:.08, charge:0, leaps:.95}[foe.move] ?? .5;
         foe.height = hop*Math.sin(Math.PI*(1-foe.travel/foe.reach));
-        if (!foe.landed && !foe.slipped && gap(foe,pos) < TOUCH && this.hurt(pos,foe)) {
+        if (!foe.landed && !foe.slipped && gap(foe,pos) < (foe.def.touch ?? TOUCH) && this.hurt(pos,foe)) {
             foe.landed = true;
             foe.combo = 0;
             foe.travel = Math.min(foe.travel,.3);
@@ -588,7 +594,7 @@ export class Fight {
                 item.fall = 1.5;
                 this.emit('creak',item);
             } else {
-                contain(item,ARENA-.7);
+                this.contain(item,ARENA-.7);
                 item.fall = type === 'crates' ? 1.25 : 1.05;
                 item.from = this.random()*Math.PI*2;
             }
@@ -641,14 +647,14 @@ export class Fight {
             this.separate(pos);
             if (this.queued > 0 && this.pounceTarget(pos)) this.pounce(pos);
         }
-        contain(pos,ARENA-.35);
+        this.contain(pos,ARENA-.35);
         if (this.phase === 'fight' && this.rivals.every(f => f.hp <= 0)) this.clearRound(pos);
     }
 
     separate(pos) {
         for (const foe of this.foes) {
             if (foe.hp <= 0 || foe.hidden || foe.state === 'strike' || this.act) continue;
-            const d = gap(foe,pos), room = .5;
+            const d = gap(foe,pos), room = foe.def.room ?? .5;
             if (d >= room) continue;
             const a = d > .001 ? toward(foe,pos) : 0;
             pos.x += Math.sin(a)*(room-d)*.5; pos.z += Math.cos(a)*(room-d)*.5;

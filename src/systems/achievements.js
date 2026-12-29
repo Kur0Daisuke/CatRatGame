@@ -217,6 +217,9 @@ export function unlockedAchievementIds() {
     return Object.keys(save.unlocked);
 }
 
+/** Rats caught in all hunts so far. The Rat King keeps count too. */
+export const totalCatches = () => save.catches;
+
 export function unlockedAchievementCount() {
     return Object.keys(save.unlocked).length;
 }

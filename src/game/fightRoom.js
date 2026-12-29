@@ -311,8 +311,6 @@ export function createFightRoom(game) {
             chip.v.set(Math.sin(a)*s,1.4+Math.random()*2*power,Math.cos(a)*s);
         }
     }
-    const slash = flat(put(scene,new T.RingGeometry(.42,.86,24,1,-.95,1.9),glow(0xfff3cf),0,.3,0));
-    slash.visible = false;
     const flashes = pool(5,() => flat(new T.Mesh(new T.RingGeometry(.72,1,36),glow(0xffffff)))).map(mesh => ({mesh,life:0}));
     let flashAt = 0;
     function ring(at, color, size = 1) {
@@ -321,14 +319,13 @@ export function createFightRoom(game) {
         f.mesh.position.set(at.x,.06,at.z); f.mesh.material.color.setHex(color); f.mesh.visible = true;
     }
 
-    let time = 0, shake = 0, slashLife = 0, speaking = false, heckling = false;
+    let time = 0, shake = 0, speaking = false, heckling = false;
     const jolt = amount => { if (!still.matches) shake = Math.max(shake,amount); };
     /** React to one rule event. Sound is handled by the caller. */
     function react(event) {
         const at = {x:event.x,z:event.z,y:.32};
         const view = event.foe && fighters.find(f => f.foe === event.foe);
         switch (event.type) {
-            case 'swipe': slash.visible = true; slashLife = 1; slash.rotation.z = event.yaw-Math.PI/2; slash.position.set(at.x,.3,at.z); break;
             case 'hit':
                 if (view) view.flash = 1;
                 fx.spawnYardSmoke({x:at.x,y:.05,z:at.z}); ring(at,event.strong?0xffd05a:0xfff0d2,event.strong?1.5:.8);
@@ -554,9 +551,6 @@ export function createFightRoom(game) {
         drawHazard();
         drawFighters(dt);
         drawTimer(cat);
-        slashLife = Math.max(0,slashLife-dt*6);
-        slash.visible = slashLife > 0;
-        slash.material.opacity = slashLife*.85; slash.scale.setScalar(1.35-slashLife*.35);
         for (const f of flashes) {
             if (f.life <= 0) { f.mesh.visible = false; continue; }
             f.life -= dt*3.2;
@@ -583,7 +577,7 @@ export function createFightRoom(game) {
     }
     function reset() {
         champion(null); hostMark = null;
-        shake = slashLife = yellUntil = 0; cheer = .3;
+        shake = yellUntil = 0; cheer = .3;
         for (const view of fighters) view.foe = null;
         for (const chip of chips) chip.life = 0;
         for (const f of flashes) f.life = 0;

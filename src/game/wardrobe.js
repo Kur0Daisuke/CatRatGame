@@ -35,6 +35,8 @@ export const HATS = [
     { id: 'crown', label: 'Cheese crown', how: 'Buy it from Slick at the Lucky Whisker.' },
     { id: 'visor', label: 'Dealer’s visor', how: 'Win ten blackjack rounds.' },
     { id: 'aces', label: 'Ace of hearts', how: 'Win a poker showdown.' },
+    { id: 'velvet', label: 'Velvet fedora', how: 'Buy at Tailor & Tail.' },
+    { id: 'jade', label: 'Jade fedora', how: 'Buy at Tailor & Tail.' },
     { id: 'thief', label: 'Thief hat', how: 'Escape with the golden cheese.' },
     { id: 'headband', label: 'Boxer headband', how: 'Win the Fight Club tournament.' },
     { id: 'belt', label: 'Champion belt', how: 'Defeat the Fight Club Champion.' },

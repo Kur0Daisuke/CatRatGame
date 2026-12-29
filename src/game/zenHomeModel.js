@@ -411,6 +411,15 @@ export function zenHomeModel(scene,player,environment){
         }
     }
     {
+        for(const [id,side,color] of [['lantern',-1,0xffca64],['ruby',1,0xf43d52]]){
+            const {ball,rod}=part(id),x=side*1.28;
+            rod('paint',INK,x,.32,1.2,.043,.64,{sides:8});
+            for(const y of [.63,.9])rod('paint',0xc08c41,x,y,1.2,.155,.04,{sides:8});
+            ball('glow',color,x,.77,1.2,.13,.16,.13,{fine:8});
+            kit.bake(parts[id]);
+        }
+    }
+    {
         // Rank nine: a string of bulbs under the eaves instead of two poles in the way of the camera.
         const {ball,rod}=part('lights');
         for(const m of [-1,1])for(let i=0;i<8;i++){const u=i/7,x=m*(.06+u*1.08),y=1.86-u*.71-.05*Math.sin(u*Math.PI*3)**2;ball('glow',[0xffd36a,0xff8a5a,0xbfe58a,0x9ad8ff][i%4],x,y-.05,.985,.032,.042,.032,{fine:8});rod('paint',INK,x+m*.075,y-.012,.985,.004,.19,{sides:4,rz:m*(Math.PI/2-.59)});}
@@ -546,6 +555,7 @@ export function zenHomeModel(scene,player,environment){
         const got=trophies(),size=mansion?'mansion':'cottage';
         for(const [id,g] of Object.entries(parts)){
             g.visible=id==='box'?!cottage:id==='cottage'||id==='sign'?cottage:['trunk','tin','fence','notes','tufts','cabinet'].includes(id)?true
+                :id==='lantern'||id==='ruby'?profile.market?.owned.includes(id)
                 :id==='lights'?(rank>=9||trying==='lights')&&cottage:id.startsWith('prize')?got[+id.slice(5)]:id.startsWith('seal-')?seals.has(id.slice(5)):id.startsWith('gift-')?souvenirs.includes(id.slice(5))
                 :id.startsWith('look-')?id==='look-'+style||(cottage&&id==='look-'+style+'-'+size):has(id);
         }

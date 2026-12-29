@@ -1,4 +1,5 @@
 import { PLAY_RADIUS, YARD_CENTER_X, YARD_CENTER_Z } from '../core/worldBounds.js';
+import { inGateClearing } from '../world/farmPlan.js';
 
 // The fight runs entirely on simulation time. Circles here drive both hits and rendering.
 export const PHASES = [
@@ -114,6 +115,7 @@ export function visitSchedule(random = Math.random, story = () => true, { wait =
 export function clearGardenSpot(p, { trees, bushes, puddles }, margin) {
     return Math.hypot(p.x,p.z) < PLAY_RADIUS - 1.6 &&
         Math.hypot(p.x - YARD_CENTER_X, p.z - YARD_CENTER_Z) > 2.5 &&
+        !inGateClearing(p.x, p.z, margin * .5) &&
         trees.every(t => distance(p,t) > t.trunkRadius + margin) &&
         bushes.every(b => distance(p,b) > b.coverRadius + margin) &&
         puddles.every(w => distance(p,w) > w.radius + margin);

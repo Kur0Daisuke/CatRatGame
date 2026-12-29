@@ -550,10 +550,15 @@ export class Player {
             : this.isSneaking
               ? this.sneakSpeed
               : this.walkSpeed;
-        this.speed = pace * (this.empLeft ? 1 : this.speedBoostMul || 1) * (this.slowMul || 1);
+        const gear=this.marketGear;
+        const boots=gear?.owned.includes('boots') ? .05 : 0;
+        const drink=gear?.effects.tonic>0 ? .25 : gear?.effects.tea>0 ? .15 : 0;
+        const strideBonus=boots+drink;
+        this.speed = pace * (1+strideBonus) * (this.empLeft ? 1 : this.speedBoostMul || 1) * (this.slowMul || 1);
 
         if (!this.underground && this.isRunning && !this.isStunned && !this.isRecovering && !this.leapActive) {
-            this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * (this.harvesterActive || this.alarmed ? ALARM_DRAIN : 1) * delta);
+            const cost=(gear?.owned.includes('flask') ? .85 : 1) * (gear?.effects.roll>0 ? .5 : 1);
+            this.stamina = Math.max(0, this.stamina - this.runStaminaDrain * cost * (this.harvesterActive || this.alarmed ? ALARM_DRAIN : 1) * delta);
         }
 
         this.isDrinking = false;

@@ -143,7 +143,7 @@ function setListenerPose(listener, x, y, z, fx, fy, fz) {
 
 export function createGameSfx() {
     let ctx = null, noiseBuffer = null;
-    let masterGain = null, humLeft = 0; let heartIn = 0;
+    let masterGain = null, humLeft = 0;
     let earFilter = null;
     let unlocked = false;
     const buffers = new Map();
@@ -384,22 +384,12 @@ export function createGameSfx() {
 
         // Short overlapping notes let the sound fade on pause or interruption.
         ritualHum(spot, progress, dt) {
-            if (!spot || !progress) { humLeft = heartIn = 0; return; }
+            if (!spot || !progress) { humLeft = 0; return; }
             if (!ctx || !unlocked || !audioSettings.soundEnabled || (humLeft -= dt) > 0) return;
             humLeft = 0.28;
             const t = ctx.currentTime;
             const panner = makePanner({refDistance: 5, maxDistance: 36, rolloff: 1}, spot);
             panner.connect(masterGain);
-            // A low cluster that never settles, and a slow heart under it.
-            if ((heartIn -= 0.28) <= 0) {
-                heartIn = 1.36 - 0.6 * progress;
-                for (const late of [0, 0.19]) {
-                    const thud = ctx.createOscillator(), level = ctx.createGain();
-                    thud.frequency.setValueAtTime(74, t + late); thud.frequency.exponentialRampToValueAtTime(31, t + late + 0.2);
-                    level.gain.setValueAtTime(0, t + late); level.gain.linearRampToValueAtTime(late ? 0.26 : 0.4, t + late + 0.012); level.gain.exponentialRampToValueAtTime(0.0001, t + late + 0.3);
-                    thud.connect(level).connect(panner); thud.start(t + late); thud.stop(t + late + 0.32);
-                }
-            }
             for (const multiplier of [1, 1.06, 1.414, 2.12]) {
                 const tone = ctx.createOscillator(), gain = ctx.createGain();
                 tone.type = multiplier > 2 ? 'sine' : 'triangle';

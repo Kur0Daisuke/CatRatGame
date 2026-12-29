@@ -1,4 +1,5 @@
 import '../styles/kingdom.css';
+import {createCommerce} from './kingdomCommerce.js';
 import * as T from 'three';
 import {sampleTerrainHeight} from '../core/collision.js';
 import {gameSfx} from '../systems/gameSfx.js';
@@ -10,15 +11,17 @@ import {seals} from './royalSeals.js';
 import {loadArenaRats} from './arenaRats.js';
 import {createActor} from './kingdomActors.js';
 import {createKingdomFilms} from './kingdomFilm.js';
-import {gateProgress,gateSite,previewKingdom,repel} from './kingdomRules.js';
+import {KINGDOM_GATE} from '../world/farmPlan.js';
+import {gateProgress,previewKingdom,repel} from './kingdomRules.js';
 import {royalGate,palaceRat} from './kingdomCity.js';
 import {openGround,stairsAt} from './gateStairs.js';
 
 const smooth=(v,a=0,b=1)=>T.MathUtils.smoothstep(v,a,b);
-const preview=['1','city'].includes(previewKingdom);
+const preview=!!previewKingdom;
 const pos=(x,y,z)=>new T.Vector3(x,y,z);
 
-export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,recall,begin,end,key,say,rank,load,casino,world:garden}) {
+export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall,begin,end,key,say,rank,load,casino,world:garden,commerce,keys,ask,card}) {
+    let market,fair;
     let storage;
     try { storage=localStorage; } catch { /* session only */ }
     let evening=0,glow,library=null;
@@ -28,7 +31,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
     // While the cat is in the casino it is a guest, and the city waits. `news` is what happened there.
     let guest=false,news='',newsLeft=0;
     const cat=player.container,point=pos(0,0,0);
-    const filming=()=>!!films?.film.active;
+    const filming=()=>!!films?.film.active||indoors&&palace.filming||!!fair?.film.active;
     const title=document.createElement('div');
     title.className='kingdom-title';title.hidden=true;
     document.body.append(title);
@@ -87,9 +90,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
     }
     function setup(){
         if(site)return;
-        const spot=gateSite(clear);
-        if(!spot)return;
-        prepare();site=spot;
+        prepare();site=KINGDOM_GATE;
         gate.root.position.set(site.x,sampleTerrainHeight(site.x,site.z),site.z);
         gate.root.rotation.y=site.yaw;gate.root.updateMatrixWorld(true);
         blue.position.copy(local(-1.49,0,3.42));blue.rotation.y=site.yaw;
@@ -158,7 +159,27 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
     async function room(){
         const {buildKingdom}=await import('./kingdomTown.js');
         city??=buildKingdom(rank);
-        return {scene:city.scene,ready:city.cast.ready,warm:city.warm};
+        market??=createCommerce({city,player,camera,...commerce});
+        const {createFair}=await import('./kingdomFair.js');
+        fair??=createFair({city,player,camera,look,begin,end,key,keys,card,market:()=>commerce.wallet.market,walk:stroll});
+        return {scene:city.scene,ready:Promise.all([city.cast.ready,fair.ready]),warm:city.warm};
+    }
+    /** The throne room is a scene of its own. While the cat is in there the city stands still. */
+    let palace=null,indoors=false;
+    async function palaceRoom(){
+        const {createPalace}=await import('./palace.js');
+        palace??=createPalace({player,camera,look,prompt,begin,end,key,keys,ask,exit:leavePalace});
+        return {scene:palace.scene,ready:palace.ready,warm:palace.warm};
+    }
+    async function visitPalace(){
+        if(opening)return;
+        opening=true;const ok=await load('palace');opening=false;
+        if(!ok||!inside||indoors||filming())return;
+        market?.reset();city.life.clear();indoors=true;palace.enter();
+    }
+    function leavePalace(){
+        palace.leave();indoors=false;city.scene.add(cat);
+        arrive(0,-18.35,0);
     }
     let opening=false;
     async function enter(){
@@ -167,6 +188,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
         if(!ok||!active||site!==here||inside)return;
         inside=true;player.underground=true;city.scene.add(cat);
         document.body.classList.add('in-cellar','in-kingdom');
+        if(previewKingdom==='palace'){progress.visit();arrive();void visitPalace();return;}
         if(progress.state==='visited'){arrive();return;}
         begin();
         films.descent(()=>{progress.visit();arrive();end();});
@@ -181,7 +203,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
         if(opening)return;
         opening=true;const ok=await load('casino');opening=false;
         if(!ok||!inside||filming())return;
-        city.life.clear();inside=false;guest=true;prompt.hidden=true;
+        market.reset();city.life.clear();inside=false;guest=true;prompt.hidden=true;
         document.body.classList.remove('in-kingdom');
         casino.enter();
     }
@@ -195,6 +217,8 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
         return true;
     }
     function leave(){
+        if(indoors)leavePalace();
+        market.reset();fair.stop();
         city.life.clear();
         inside=false;player.underground=false;scene.add(cat);
         document.body.classList.remove('in-cellar','in-kingdom');prompt.hidden=true;
@@ -207,32 +231,47 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
     const atPalace=()=>Math.abs(cat.position.x)<1.7&&cat.position.z<-18.3;
     const atExit=()=>Math.hypot(cat.position.x,cat.position.z-22)<2.5;
     function talk(){
-        if(inside&&!filming()&&!atExit())city.life.talk(cat.position);
+        if(inside&&indoors){palace.pounce();return;}
+        if(inside&&fair.active){fair.strike();return;}
+        if(inside&&!filming()&&!atExit()&&!market.interact())city.life.talk(cat.position);
     }
     function near(){
         if(!active||filming()||!site||!progress.opened)return false;
-        if(inside)return atExit()||atCasino()&&casino.open()||!!city.life.nearby(cat.position);
+        if(inside&&indoors)return palace.near;
+        if(inside&&fair.active)return false;
+        if(inside)return atExit()||atPalace()||!!fair.prompt()||!!market.prompt()||atCasino()&&casino.open()||!!city.life.nearby(cat.position);
         const p=relative();return Math.abs(p.x)<1.9&&p.z>0&&p.z<4.6;
     }
     function use(){
-        if(inside){if(filming())return true;if(atExit())leave();else if(atCasino()&&casino.open())void gamble();else talk();return true;}
+        if(inside&&indoors){if(!filming())palace.use();return true;}
+        if(inside){if(filming()||market.active||fair.active)return true;if(atPalace()){void visitPalace();return true;}if(atExit())leave();else if(atCasino()&&casino.open())void gamble();else if(fair.use()){market.reset();prompt.hidden=true;}else talk();return true;}
         if(!near())return false;
         enter();return true;
     }
+    /** The cat walks through the streets and the camera follows. */
+    function stroll(dt){
+        if(dt>0)player.update(dt,[],look.yaw,[],[],[],[]);
+        cat.rotation.set(0,player.headingYaw,0);
+        city.constrain(cat.position);cat.position.y=city.floor(cat.position);
+        const view=city.follow(cat.position,look);
+        camera.position.copy(view.eye);camera.lookAt(view.target);
+    }
+    const eye=pos(0,0,0),aim=pos(0,0,0);
     function frame(dt){
         time+=dt;
+        if(inside&&indoors)return palace.frame(dt);
         if(inside)city.update(time,cat.position,camera);
-        if(filming())films.frame(dt,time);
-        else if(inside){
-            if(dt>0)player.update(dt,[],look.yaw,[],[],[],[]);
-            cat.rotation.set(0,player.headingYaw,0);
-            city.constrain(cat.position);cat.position.y=city.floor(cat.position);
-            const view=city.follow(cat.position,look);
-            camera.position.copy(view.eye);camera.lookAt(view.target);
+        if(inside&&market.active){market.drive(dt);return city.scene;}
+        if(films?.film.active)films.frame(dt,time);
+        else if(inside&&fair.frame(dt,time,eye,aim)){
+            prompt.hidden=true;if(fair.marks.length)city.life.update(dt,cat.position,camera);else city.stroll(dt);
+        }else if(inside){
+            stroll(dt);
             city.life.update(dt,cat.position,camera);
-            const door=atCasino(),action=atExit()?t('gate.exit'):door&&casino.open()?t('gate.casino'):city.life.prompt(cat.position);
+            market.street(dt);
+            const door=atCasino(),action=atExit()?t('gate.exit'):atPalace()?t('palace.enter'):door&&casino.open()?t('gate.casino'):fair.prompt()||market.prompt()||city.life.prompt(cat.position);
             newsLeft-=dt;
-            const note=newsLeft>0?t(news):door?t('gate.poor'):atPalace()?t('gate.audience'):cat.position.z>15?t('gate.hint'):'';
+            const note=newsLeft>0?t(news):door?t('gate.poor'):cat.position.z>15?t('gate.hint'):'';
             prompt.hidden=!action&&!note;
             prompt.disabled=!action;
             const label=action&&!(newsLeft>0)?key()+'  '+action:note;
@@ -240,7 +279,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
         }
         return inside?city.scene:scene;
     }
-    prompt.onclick=()=>{if(near())use();};
+    prompt.onclick=()=>{if(near()||indoors)use();};
     function reset(){
         document.body.classList.remove('royal-film');
         active=false;evening=0;films?.stop();restore?.();
@@ -257,14 +296,24 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
             progress.start(hour);
             if(preview||seals.count>=6)setup();
         },
-        reset,frame,use,room,comeBack,
+        reset,frame,use,room,palaceRoom,comeBack,
+        /** Inside the palace, and what the keys can do there. */
+        get indoors(){return indoors;},
+        get canPounce(){return indoors&&palace.canPounce;},
+        get checking(){return inside&&!indoors&&fair.checking;},
+        /** Places for the compass while the cat carries letters. */
+        get marks(){return inside&&!indoors?fair.marks:[];},
+        get fighting(){return indoors&&palace.fighting;},
+        strike(){return indoors?palace.strike():inside&&fair.checking&&fair.strike();},
+        get playing(){return inside&&!indoors&&fair.active;},
+        get market(){return market;},
         get quiet(){return active&&!progress.opened&&evening>=3;},
         get withdraw(){return active&&!progress.opened&&evening>=2;},
         get inside(){return inside;},
         get guest(){return guest;},
         get near(){return near();},
         get filming(){return filming();},
-        skip(){if(filming())films.film.skip();},
+        skip(){if(indoors)palace.skip();else if(fair?.film.active)fair.film.skip();else if(filming())films.film.skip();},
         tick(dt,hour,safe){
             if(!active||(!preview&&seals.count<6))return;
             if(progress.state==='waiting' && !preview && safe){
@@ -279,7 +328,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
             }
             if(!site)setup();
             if(progress.tick(hour,seals.count,safe&&!!site&&warmed)){
-                if(previewKingdom==='city'){progress.open();gate.root.visible=true;enter();}
+                if(['city','palace'].includes(previewKingdom)){progress.open();gate.root.visible=true;enter();}
                 else stageGate();
             }
             if(site&&progress.opened&&!inside){time+=dt;light(1);mow();if(gate.root.position.distanceTo(cat.position)<26)march(dt,time);}
@@ -293,7 +342,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,clear,
         },
         notes(){
             if(!site||!progress.opened||inside||filming())return [];
-            return [{label:t('gate.label'),at:local(0,0,1.4),prompt:near()?t('gate.enter'):''}];
+            return [{icon:'gate',label:t('gate.label'),at:local(0,0,1.4),prompt:near()?t('gate.enter'):''}];
         }
     };
 }

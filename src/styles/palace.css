@@ -1,0 +1,31 @@
+/* The throne room and the street games. Signs, bars, hearts and stamina come from the arena. */
+.palace-hud[hidden],body:not([data-phase="playing"]) .palace-hud,body.settings-open .palace-hud{display:none}
+.palace-hud [hidden]{display:none!important}
+body.in-kingdom .palace-hud .yard-event{visibility:visible;white-space:normal}
+.palace-hud .pounce-qte-overlay{pointer-events:auto}
+.palace-hud .fight-bubble{font-size:clamp(13px,1.45vw,17px);max-width:min(39vw,20em)}
+.palace-hud:lang(my) :is(.fight-name,.fight-event,.fight-bubble,.pounce-qte-label){font-family:"Noto Sans Myanmar",sans-serif;letter-spacing:0;line-height:1.6}
+.palace-panel .heist-card{--slab-accent:#ffd467}
+.palace-hud .fight-bar{height:11px}
+.palace-hud .fight-event:not(:empty){padding:3px 16px 4px;background:#140e0bd0;color:#ffe3ab}
+/* The street games */
+.fair-pips{display:flex;gap:9px;margin-top:9px}
+.fair-pips i{width:13px;height:13px;border-radius:50%;background:#140e0bc0;box-shadow:0 0 0 1.5px #e8ab3f80,0 2px 4px #0008}
+.fair-pips .is-on{background:#ffcf5a}.fair-pips .is-gold{background:#8be9ff;box-shadow:0 0 0 1.5px #e9fcff,0 0 9px #8be9ff}
+.fair-pips .is-next{box-shadow:0 0 0 2.5px #ffdb83}.fair-pips .is-lost{background:#a33d31;box-shadow:0 0 0 1.5px #ff9d86}
+.fair-hud .pounce-qte-overlay{padding-top:52vh}
+.fair-steps{position:absolute;right:3vw;bottom:4vh;display:grid;grid-template:repeat(3,50px)/repeat(3,50px);gap:6px;pointer-events:auto}
+.fair-steps button{border:0;cursor:pointer;color:#ffe9c2;font:22px/1 system-ui;background:linear-gradient(180deg,#3a2618ee,#1b120cee);box-shadow:inset 0 0 0 1.5px #e8ab3f73;border-radius:9px;touch-action:none}
+.fair-steps .is-up{grid-area:1/2;--c:#b8323a}.fair-steps .is-left{grid-area:2/1;--c:#2f6fa8}.fair-steps .is-right{grid-area:2/3;--c:#d9a13c}.fair-steps .is-down{grid-area:3/2;--c:#3b8f6a}
+.fair-steps button{border-bottom:5px solid var(--c)}.fair-steps .is-lit{background:var(--c)}.fair-steps.is-waiting button:not(.is-lit){opacity:.5}
+body.touch-ui .fair-steps{grid-template:repeat(3,52px)/repeat(3,52px);right:calc(env(safe-area-inset-right) + 18px);bottom:12px}
+body.is-on-stage .touch-controls :is(.touch-actions,.touch-actions *,.touch-stick,.touch-stick *){visibility:hidden}
+.royal-stars{display:flex;justify-content:center;gap:10px;margin:0 0 12px!important}
+.royal-stars i{font:normal 38px/1 system-ui;color:#0006;text-shadow:0 1px #ffe9b030}.royal-stars .is-won{color:#ffcf4a;text-shadow:0 0 14px #ffb84a99,0 2px 0 #7a4a12}
+.royal-note{font-size:12.5px!important;opacity:.85}
+.heist-tiers.is-single{grid-template-columns:1fr 1fr}
+.fair-hud:lang(my) :is(.fight-name,.fight-call,.pounce-qte-label){font-family:"Noto Sans Myanmar",sans-serif;letter-spacing:0;line-height:1.6}
+@media(max-height:520px){.fair-hud .pounce-qte-overlay{padding-top:44vh}.fair-pips i{width:10px;height:10px}}
+body.is-delivering .fair-hud .fight-top{top:74px}
+@media(max-width:840px),(max-height:520px){body.is-delivering .fair-hud .fight-top{top:50px}}
+.palace-hud .fight-banner{top:24%;bottom:auto}

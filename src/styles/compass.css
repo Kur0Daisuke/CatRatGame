@@ -1,0 +1,31 @@
+/* The strip at the top of the yard: small signs, one name */
+.compass{position:fixed;z-index:15;top:calc(env(safe-area-inset-top) + 14px);left:50%;width:min(38vw,520px);height:30px;transform:translateX(-50%);pointer-events:none;font:500 14px/1.2 Oswald,sans-serif;color:#ffe9c2}
+.compass-line{position:absolute;inset:50% -14px auto;height:2px;background:linear-gradient(90deg,transparent,#ffe2ac80 12% 88%,transparent);box-shadow:0 1px 3px #0009}
+.compass-line::after{content:'';position:absolute;left:50%;top:-5px;width:2px;height:12px;margin-left:-1px;background:#ffdb83}
+.compass-sign{position:absolute;top:50%;display:grid;place-items:center;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#1d130dd9;box-shadow:0 0 0 1px #e8ab3f73,0 2px 5px #0008;color:#f0cf94;transition:transform .18s,opacity .18s}
+.compass-sign svg{width:15px;height:15px}
+.compass-sign.is-behind{opacity:.5;transform:scale(.78)}
+.compass-sign.is-near{color:#ffe08a;box-shadow:0 0 0 1.5px #ffcf5a,0 2px 5px #0008}
+.compass-sign.is-talking{z-index:2;opacity:1;transform:scale(1.22);background:#3a2415}
+.compass-sign.is-urgent{z-index:3;color:#fff0dc;background:#8f2a20;box-shadow:0 0 0 1.5px #ffb59b;animation:compass-call 1s infinite}
+@keyframes compass-call{50%{box-shadow:0 0 0 1.5px #ffb59b,0 0 12px 3px #ff6a4a}}
+.compass-name{position:absolute;top:calc(100% + 5px);margin:0;transform:translateX(-50%);white-space:pre;letter-spacing:.03em;text-shadow:0 1px 3px #000,0 0 8px #000a;opacity:0;transition:opacity .2s}
+.compass-name.is-on{opacity:1}
+body:not([data-phase=playing]) .compass,body:is(.in-cellar,.in-saucer,.settings-open,.heist-film) .compass,body:has(.hunt-end-overlay:not([hidden])) .compass,body:has(.zen-wake) .compass{display:none}
+body.in-kingdom.is-delivering:not(.settings-open,.heist-film)[data-phase=playing] .compass{display:block}
+.compass:lang(my) .compass-name{font-family:"Noto Sans Myanmar",sans-serif;letter-spacing:0;line-height:1.6}
+/* Text lines of the yard stand below the strip */
+body:not(.in-cellar) .yard-event{top:74px}
+@media(max-width:840px),(max-height:520px){.compass{width:34vw;height:22px;top:calc(env(safe-area-inset-top) + 8px);font-size:11px}.compass-sign{width:19px;height:19px;margin:-9.500px 0 0 -9.500px}.compass-sign svg{width:12px;height:12px}body:not(.in-cellar) .yard-event{top:52px}}
+
+/* Bars that have nothing to say step aside */
+.play-status .game-hud :is(.stamina-meter,.noise-meter){max-height:44px;transition:max-height .3s,opacity .25s,margin .3s}
+.play-status .game-hud :is(.stamina-meter,.noise-meter).is-idle{max-height:0;margin-block:0!important;padding-block:0;opacity:0;overflow:hidden}
+.play-status .hud-bars{transition:padding .3s}
+.play-status .hud-bars:has(.stamina-meter.is-idle):has(.noise-meter.is-idle){padding-bottom:9px}
+/* The keys are explained once, not all evening */
+.hunt-inputs{transition:opacity .6s}
+body:is(.knows-keys,:has(.cat-corner-speech.is-in)) .hunt-inputs:not(.fight-keys,.xeno-keys){opacity:0}
+@media(prefers-reduced-motion:reduce){.compass-sign,.play-status .game-hud *{transition:none;animation:none}}
+/* An upright phone: score and pause share the first line, the strip gets the second */
+@media(max-width:620px) and (orientation:portrait){.compass{width:62vw;top:calc(env(safe-area-inset-top) + 88px)}body:not(.in-cellar) .yard-event{top:134px}body.is-delivering .fair-hud .fight-top{top:134px}}

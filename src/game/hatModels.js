@@ -302,4 +302,6 @@ function racer() {
     put(new T.CylinderGeometry(.012,.012,.07,8).rotateZ(Math.PI/2),steel,0,.15,.415);
     hat.userData.brim = .03; return hat;
 }
-export const hatModels = {royal,fedora,don,propeller,crown,visor,aces,graduate,helmet,hood,antenna,racer};
+const velvet=()=>fedora(0x651335,0xf6bd53,0x361328);
+const jade=()=>fedora(0x125f56,0xf0d6a2,0x153d3b);
+export const hatModels = {velvet,jade,royal,fedora,don,propeller,crown,visor,aces,graduate,helmet,hood,antenna,racer};

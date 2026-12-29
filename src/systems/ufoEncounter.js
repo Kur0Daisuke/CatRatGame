@@ -865,7 +865,7 @@ export function createUfoEncounter({ scene, sky, player, getRats, onRatAbducted,
         if (state === 'omen') {
             // One thing at a time.
             if (busy) return;
-            const hidden = player.bushCoverActive || player.invisible;
+            const hidden = player.bushCoverActive || player.invisible || player.marketGear?.effects.veil>0;
             hiddenFor = hidden ? hiddenFor + delta : 0;
             omen -= delta;
             if (Math.floor(omen / 4) !== Math.floor((omen + delta) / 4) && omen > 0) gameSfx.harvesterCue('scan');

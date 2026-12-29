@@ -15,7 +15,7 @@ export function catStride(model) {
         if (y > HIP || !(front || hind)) continue;
         // Keep the belly still between the legs.
         const hold = MathUtils.smoothstep(Math.abs(x),.6,2.4)*MathUtils.smoothstep(HIP-y,0,7);
-        if (hold > .01) legs.push({i,y,z,hold,drop:HIP-y,beat:(x > 0) === front ? 0 : Math.PI});
+        if (hold > .01) legs.push({i,y,z,hold,drop:HIP-y,kicks:hind && x > 0,beat:(x > 0) === front ? 0 : Math.PI});
     }
     return {
         step(phase, amount = 1) {
@@ -23,6 +23,15 @@ export function catStride(model) {
                 const swing = Math.sin(phase+beat)*.38*amount*hold;
                 position.setY(i,y+drop*(1-Math.cos(swing))+Math.max(0,Math.cos(phase+beat))*1.7*amount*hold);
                 position.setZ(i,z+drop*Math.sin(swing));
+            }
+            position.needsUpdate = true;
+        },
+        /** Stretches one hind leg straight back, from 0 to 1. The other three stay where they are. */
+        kick(amount) {
+            const swing = -1.45*amount, reach = 1+.45*amount;
+            for (const {i,y,z,hold,drop,kicks} of legs) {
+                const a = kicks ? swing*hold : 0;
+                position.setY(i,y+drop*(1-Math.cos(a))); position.setZ(i,z+drop*Math.sin(a)*reach);
             }
             position.needsUpdate = true;
         },

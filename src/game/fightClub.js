@@ -7,6 +7,7 @@ import {noteFightEvent} from '../systems/achievements.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {matchesBind} from '../core/keybinds.js';
 import {aimAssistAmount} from '../core/aimAssist.js';
+import {createFightMoves,createKickTrail,fightSound} from './fightMoves.js';
 import {createFightHud} from '../ui/fightHud.js';
 import {DUEL_SETS,FILM_SETS,fightChatter,shuffled} from './fightChatter.js';
 import '../styles/minigames.css';
@@ -26,6 +27,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
     const cat = player.container.position;
     const eye = new T.Vector3(), aim = new T.Vector3(), old = new T.Vector3();
     const focus = new T.Vector3(), stand = new T.Vector3();
+    const moves = createFightMoves({player,look,game}), trail = createKickTrail(room.scene);
     let active = false, mode = '', time = 0, lift = 0, paused = false, line = -1, stride = null;
     const hud = createFightHud({skip:skipFilm});
     const nextSet = shuffled(FILM_SETS), nextDuel = shuffled(DUEL_SETS);
@@ -61,7 +63,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
     function stop() {
         if (!active) return;
         active = false; mode = '';
-        player.runLocked = false;
+        moves.rest(); trail.draw(null);
         endWalk();
         document.body.classList.remove('in-fight','heist-film');
         player.container.visible = true;
@@ -90,6 +92,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         else if (mode === 'crown') finishCrown();
     }
     function roll(next) {
+        moves.rest(); trail.draw(null);
         mode = next; time = 0; line = -1;
         player.container.visible = true;
         document.body.classList.add('heist-film');
@@ -132,15 +135,9 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
 
     // --- input ----------------------------------------------------------
     const playable = () => active && mode === 'round' && !paused && !player.controlsBlocked;
-    function heading() {
-        const x = player.padStick ? player.padMoveX : player.walkDirectionX;
-        const z = player.padStick ? player.padMoveZ : player.walkDirectionZ;
-        const s = Math.sin(look.yaw), c = Math.cos(look.yaw);
-        return [c*x+s*z,c*z-s*x];
-    }
     function dodge() {
         if (filming()) { skipFilm(); return; }
-        if (playable()) game.dodge(cat,...heading());
+        if (playable()) game.dodge(cat,...moves.heading());
     }
     function swipe() {
         if (filming()) { skipFilm(); return; }
@@ -316,80 +313,6 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
     }
 
     // --- round --------------------------------------------------------------
-    function sounds(event) {
-        const {type} = event;
-        if (type === 'swipe') gameSfx.heistSound('swipe');
-        else if (type === 'hit') { if (event.strong) gameSfx.heistSound('groundHit'); gameSfx.playMouseHit(); }
-        else if (type === 'hurt') gameSfx.playStun();
-        else if (type === 'perfect') gameSfx.playSkillHit(3);
-        else if (type === 'tired') gameSfx.playStun();
-        else if (type === 'dodge' || type === 'leap') gameSfx.playJump();
-        else if (type === 'shake') gameSfx.heistCountdown(3);
-        else if (type === 'smoke') gameSfx.heistSound('teleport');
-        else if (type === 'bluff') gameSfx.heistCountdown(1);
-        else if (type === 'lunge' && event.move === 'slam') gameSfx.heistSound('groundHit');
-        else if (type === 'lunge' && (event.move === 'throw' || event.move === 'spin')) gameSfx.heistSound('swipe');
-        else if (type === 'crash' || type === 'crates' || type === 'barricade') gameSfx.heistSound('obstacleHit');
-        else if (type === 'creak') gameSfx.woodCreak();
-        else if (type === 'clang' || type === 'block') gameSfx.playShield();
-        else if (type === 'splat' || type === 'snack') gameSfx.playBubblePop();
-        else if (type === 'ko') { gameSfx.heistSound('finalHit'); gameSfx.playRatSqueak(); }
-        else if (type === 'bell') gameSfx.fightBell(1);
-        else if (type === 'cleared') gameSfx.fightBell(3);
-        else if (type === 'lost' || type === 'rogue') gameSfx.playLaugh();
-    }
-    function moveCat(dt) {
-        if (!dt) return;
-        const busy = !!game.act;
-        if (!busy && game.phase !== 'lost') {
-            old.copy(cat);
-            const yaw = player.headingYaw;
-            player.runLocked = game.winded;
-            player.update(dt,[],look.yaw,[],[],[],[]);
-            if (player.isRunning && player.isMoving) game.sprint(dt);
-            player.headingYaw += game.steer(cat,old);
-            game.glide(dt,cat,old);
-            if (player.isMoving) game.yaw = player.headingYaw;
-            else {
-                // Standing still, keep squared up to the closest opponent.
-                const foe = game.nearest(cat,99);
-                if (foe) {
-                    const turn = Math.atan2(foe.x-cat.x,foe.z-cat.z)-yaw;
-                    game.yaw = yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-9*dt));
-                } else game.yaw = yaw;
-            }
-        }
-        game.update(dt,cat);
-        for (const foe of game.foes) bestiary.see(fighterPage(foe.kind));
-        if (busy && game.act?.type === 'dodge') game.yaw = Math.atan2(game.act.dx,game.act.dz);
-        player.headingYaw = game.yaw;
-    }
-    function poseCat() {
-        const act = game.act, u = act ? Math.min(1,act.t/act.len) : 0;
-        const hop = act ? Math.sin(Math.PI*u)*{dodge:.42,pounce:.75,knock:.3}[act.type] : 0;
-        cat.y = hop;
-        let tilt = 0;
-        if (act?.type === 'dodge') tilt = .3*Math.cos(Math.PI*u);
-        if (act?.type === 'pounce') tilt = -.45*Math.cos(Math.PI*u);
-        if (act?.type === 'knock') tilt = -.5*Math.sin(Math.PI*u);
-        if (!act && game.swipeCool > .2) tilt = .28*(game.swipeCool-.2)/.16;
-        if (game.phase === 'lost') tilt = 0;
-        player.container.rotation.set(tilt,game.yaw,game.phase === 'lost' ? Math.min(1,game.phaseTime*3)*1.45 : 0,'YXZ');
-        // Blink while protected after a hit.
-        player.container.visible = !(game.safe > .1 && game.hits && !act && game.phase === 'fight' && !game.counter && Math.floor(game.safe*13)%2);
-    }
-    /** Turn the camera toward the opponent unless the player is looking around. */
-    function assistLook(dt) {
-        const foe = game.assist && game.phase === 'fight' && game.nearest(cat,99);
-        if (!foe || performance.now()-(look.touched ?? 0) < 700) return;
-        const away = Math.hypot(foe.x-cat.x,foe.z-cat.z);
-        const off = Math.atan2(cat.x-foe.x,cat.z-foe.z)-look.yaw, turn = Math.atan2(Math.sin(off),Math.cos(off));
-        // Leave a loose band in the middle, and ease off up close, so the view does not swim.
-        const extra = Math.abs(turn)-.3;
-        if (extra <= 0) return;
-        const speed = Math.min(1.9,extra*2.2)*smoothstep(away,.5,1.6)*game.assist;
-        look.yaw += Math.sign(turn)*Math.min(extra,speed*dt);
-    }
     function follow(dt) {
         // Frame the newcomer too while it shows off before the bell.
         const foe = game.nearest(cat,99) ?? (game.phase === 'enter' ? game.foes[0] : null);
@@ -418,11 +341,12 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         time += dt;
         const step = Math.min(game.scale(dt),.05);
         game.assist = aimAssistAmount();
-        assistLook(dt);
-        moveCat(step);
-        for (const event of game.drain()) { room.react(event); sounds(event); hud.event(event,game); chatter.event(event,game); game.earned.push(...noteFightEvent(event,game)); }
+        moves.assistLook(dt);
+        moves.move(step);
+        if (step) for (const foe of game.foes) bestiary.see(fighterPage(foe.kind));
+        for (const event of game.drain()) { room.react(event); fightSound(event); hud.event(event,game); chatter.event(event,game); game.earned.push(...noteFightEvent(event,game)); }
         chatter.update(step,game);
-        poseCat();
+        trail.draw(moves.pose(),cat,game.yaw);
         room.draw(game.freeze > 0 ? 0 : dt*(game.slow > 0 ? .3 : 1),cat);
         follow(dt);
         hud.update(dt,game,!!game.pounceTarget(cat),camera);

@@ -24,6 +24,8 @@ export const COSTUME_FILMS = {
     gold: { title: 'Star Paws', year: 1977, colors: ['#23305c', '#05070f', '#ffe14a'] },
     none: { title: 'The Naked Fur', year: 1988, colors: ['#f2dcae', '#c9a468', '#8c1616'] },
     propeller: { title: 'Dorameow', year: 1980, colors: ['#6cc4f2', '#1a68b4', '#ffffff'] },
+    velvet: {title:'Velvet After Dark',year:2026,colors:['#8a3754','#290f20','#ffcc6f']},
+    jade: {title:'The Jade Courier',year:2026,colors:['#167660','#092323','#ffeebb']},
     fedora: { title: 'Goodfelines', year: 1990, colors: ['#8a8f98', '#17181c', '#ff4a3c'] },
     don: { title: 'The Catfather', year: 1972, colors: ['#6b4a34', '#120b08', '#f4e6cf'] },
     crown: { title: 'The Return of the Cheese', year: 2003, colors: ['#a88a52', '#2c2212', '#ffe9a8'] },

@@ -3,6 +3,7 @@ import {createInstincts,readInstincts} from './instincts.js';
 import {noteVisitWon,readSaga} from './ufoStory.js';
 
 // Score belongs to the current run. The bank and lifetime earnings survive it.
+import {createMarket,readMarket} from './royalMarket.js';
 export const PROFILE_KEY='catrat-zen-profile';
 export const UPGRADES=[
     {id:'cushion',price:500},
@@ -43,6 +44,7 @@ export function createZenProfile(storage){
     try{saved=JSON.parse(storage.getItem(PROFILE_KEY)||'{}')||{};}
     catch{failed=true;}
     const profile={
+        market:readMarket(saved.market),
         name:typeof saved.name==='string'?saved.name.slice(0,24):'',
         bank:count(saved.bank),lifetime:count(saved.lifetime),best:count(saved.best),
         runs:count(saved.runs),rats:count(saved.rats),
@@ -112,6 +114,7 @@ export function createZenProfile(storage){
     }
     return {
         profile,guild,instincts,earn,deposit,exchange,
+        market:createMarket(profile,save,guild.rank),
         get failed(){return failed;},
         get score(){return score;},
         get pocket(){return pocket();},

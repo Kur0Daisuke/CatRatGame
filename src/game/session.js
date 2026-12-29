@@ -60,6 +60,8 @@ import { PounceSystem } from '../systems/pounce.js';
 import { EatParticleBurst } from '../systems/eatParticles.js';
 import { CatVfx } from '../systems/catVfx.js';
 import { CatSoundVisual } from '../systems/soundVisual.js';
+import { dbToMeterFill } from '../systems/catSound.js';
+import { createCompass } from '../ui/compass.js';
 import { StaminaVisual } from '../systems/staminaVisual.js';
 import { PuddleWaveSystem } from '../systems/puddleWaves.js';
 import { createRatRitual, RITUAL_DELAY } from './ratRitual.js';
@@ -95,6 +97,7 @@ import { createPowerups } from '../systems/powerups.js';
 import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { createZenPortal } from '../systems/zenPortal.js';
 import { createKingdom } from './kingdom.js';
+import { resultCard } from '../ui/resultCard.js';
 import { previewKingdom } from './kingdomRules.js';
 import { createDayNight } from '../systems/dayNight.js';
 import { matchesBind, bindLabel, getBind } from '../core/keybinds.js';
@@ -211,6 +214,16 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
 
     const treeClimb = new TreeClimbSystem({ player, trees, camera });
     const soundVisual = new CatSoundVisual(scene);
+    const compass = createCompass();
+    /** A full bar of stamina and a quiet cat need no picture. The keys are shown for the first half minute of a run. */
+    const quietFor = { stamina: 0, sound: 0, keys: 0 };
+    function calmBars(dt) {
+        const rested = player.stamina > player.staminaMax * .985, quiet = dbToMeterFill(player.soundDecibel) < .3;
+        quietFor.stamina = rested ? quietFor.stamina + dt : 0; quietFor.sound = quiet ? quietFor.sound + dt : 0; quietFor.keys += dt;
+        staminaVisual.meterEl.classList.toggle('is-idle', quietFor.stamina > 1.5);
+        soundVisual.meterEl.classList.toggle('is-idle', quietFor.sound > 1.5);
+        document.body.classList.toggle('knows-keys', quietFor.keys > 30);
+    }
     const staminaVisual = new StaminaVisual();
     const puddleWaves = new PuddleWaveSystem(scene, puddles, sky, trees);
 
@@ -450,6 +463,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         kingdom.reset();
         crown.reset();
         if(playMode==='zen')crown.begin();
+        quietFor.keys=0;
         visitors.reset();
         councilBeam.reset();
         dayNight.setActive(playMode === 'zen');
@@ -923,7 +937,8 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     const patrol = createPatrol();
     function updatePatrol(delta) {
         if (!dog.model) return;
-        const event = patrol.update(delta, dog, {
+        const sleepy=dog.state==='sleep'&&player.marketGear?.effects.biscuit>0;
+        const event = patrol.update(sleepy?delta*.5:delta, dog, {
             busy: dogCatch.isActive() || visitors.meeting || !!ufo.boss, goToBed: () => dog.goHome(farm.den, false)
         });
         if (event === 'asleep') dogCatch.catSpeech?.say?.(dlg('dlg.cat.dogAsleep'), 4);
@@ -1421,7 +1436,9 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         if(playMode==='zen')guild.event('win',{room,...data});
         else reputation('win',{room,...data});
         const n=sealed?seals.award(room):0;
-        return n?[t('seal.got',{n})]:[];
+        const rewards=n?[t('seal.got',{n})]:[];
+        if(sealed)rewards.push(t('market.gained',{n:huntSession.wallet.market.win()}));
+        return rewards;
     }
     function showHeistPanel(result,game){
         if(playMode!=='zen')openMinigamePanel(heistMenu);
@@ -1447,7 +1464,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
             heistMenu.show(result,game);
         }
     }
-    const backyard = createBackyard({saucer:()=>saga.room(),kingdom:()=>kingdom.room(),renderer,scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel,
+    const backyard = createBackyard({saucer:()=>saga.room(),kingdom:()=>kingdom.room(),palace:()=>kingdom.palaceRoom(),renderer,scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel,
         casinoHooks:{
             band:gameMusic.band,
             open:openMinigamePanel,resume:resumeMinigame,
@@ -1457,7 +1474,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                 pounce.syncScoreLabel();
             },
             finish(chips){
-                if(chips>1000)wonRoom('casino',{profit:chips-1000});
+                const won=chips>1000?wonRoom('casino',{profit:chips-1000}).at(-1)+'  ':'';
                 if(playMode!=='zen'){returnToMenu();return;}
                 if(chips!==null)this.exchange(chips);
                 resumeMinigame();
@@ -1466,7 +1483,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                     backyard.leave(false,false);
                     kingdom.comeBack(chips===null?'gate.later':chips?'gate.paid':'casino.broke');
                 }else backyard.leave(chips>=1000,true,chips===null?'cellar.backYard':chips?'casino.paid':'casino.broke');
-                after={line:null,time:3.4,show:()=>say(moreOf('casino'),7)};
+                after={line:null,time:3.4,show:()=>say(won+moreOf('casino'),7)};
             }
         },
         onFightOffer:showFightOffer,onFightWin:()=>gameMusic.playVictory(),onFightEnd:showFightResult,onXenoEnd:showPawlResult,onShotOffer:showRatshotOffer,onShotEnd:showRatshotResult,onRaceEnd:showRaceResult});
@@ -1534,14 +1551,33 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         keys:()=>({use:usingGamepad()?PAD_BINDS.climb:document.body.classList.contains('touch-ui')?t('touch.use'):bindLabel(getBind('climb'))}),
         begin:()=>sagaHooks.begin(),end:()=>sagaHooks.end(),earn:n=>earnMarks(n)
     });
+    const kingdomCard=resultCard(resumeMinigame),showCard=(what,answer)=>{openMinigamePanel(kingdomCard);kingdomCard.show(what,answer);};
     const kingdom=createKingdom({
-        renderer,scene,camera,player,look,dog,rats,say,rank:()=>guild.rank(),recall:()=>crown.recall(),
-        clear:(p,gap)=>clearGardenSpot(p,environment,gap)
-            && ufo.garden.props.every(o=>o.used||distance(p,o)>gap+.8)
-            && (!home.site?.visible||distance(p,home.site.position)>7)
-            && distance(p,farm.den)>7,
+        keys:()=>sagaHooks.keys(),ask:(result,answer)=>{
+            // The King's guard pays like every other game downstairs.
+            showCard({kicker:t('palace.title'),title:t(`palace.${result}.title`),text:t(`palace.${result}.text`),reward:result==='won'?t('market.gained',{n:huntSession.wallet.market.win()}):'',
+                away:'stay',buttons:[['again',t('palace.btn.again'),'is-go'],['stay',t('palace.btn.stay'),'is-plain'],['leave',t('palace.btn.leave'),'is-quit']]},answer);
+        },card:showCard,
+        renderer,scene,camera,player,look,dog,rats,say,rank:()=>guild.rank(),
+        commerce:{
+            wallet:huntSession.wallet,refresh:()=>home.refresh(),
+            mapKey:()=>usingGamepad()?PAD_BINDS.journal:document.body.classList.contains('touch-ui')?'':'M',
+            enabled:()=>kingdom.inside&&!kingdom.indoors&&!kingdom.playing&&!kingdom.filming&&phase==='playing'&&!settings.isOpen&&!backyard.loading,
+            lock(on){
+                if(on||phase==='market'){
+                    phase=document.body.dataset.phase=on?'market':'playing';
+                    player.setControlsBlocked(on);clearGamepadMove();
+                }
+            }
+        },recall:()=>crown.recall(),
         world:()=>environment,load:name=>backyard.load(name),casino:{open:()=>huntSession.wallet.pocket>=1000,enter:()=>backyard.startCasino(true)},key:()=>document.body.classList.contains('touch-ui')&&!usingGamepad()?t('touch.use'):treeClimb.promptKeyLabel(),begin:()=>sagaHooks.begin(),end:()=>sagaHooks.end()
     });
+    window.addEventListener('keydown',e=>{
+        if(kingdom.market?.active){kingdom.market.keys(e);return;}
+        if(kingdom.inside&&!kingdom.indoors&&!e.repeat&&(e.code==='KeyM'||matchesBind('journal',e))&&!settings.isOpen&&phase==='playing'){
+            e.preventDefault();e.stopImmediatePropagation();kingdom.market.map();
+        }
+    },true);
     let crownFlag=import.meta.env.DEV&&new URLSearchParams(location.search).get('crown');
     /** The one thing in the paws, on the item key. */
     function useItem(){
@@ -1640,7 +1676,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     // The Harvester comes first: with the ship on the ground, the pounce and skill keys belong to it.
     const requestPounce=pounce.requestPounce.bind(pounce),submitSkill=pounce.submitSkill.bind(pounce),free=()=>phase==='playing'&&!settings.isOpen;
     pounce.requestPounce=()=>{if(kingdom.inside){if(free())kingdom.talk();return;}if(!(free()&&!pounce.isActive()&&(saga.aboard||ufo.act('pounce')||summons.act())))requestPounce();};
-    pounce.submitSkill=()=>free()&&(saga.hop()||ufo.act('skill'))||submitSkill();
+    pounce.submitSkill=()=>free()&&(kingdom.strike()||saga.hop()||ufo.act('skill'))||submitSkill();
     window.addEventListener('keydown',event=>{
         if(!event.repeat&&matchesBind('item',event)&&useItem())event.preventDefault();
     });
@@ -1758,6 +1794,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
             if (canHop()) hop();
             else if (!pounce.submitSkill()) dogCatch.submitSkill();
         }
+        if(pad.just.back&&kingdom.inside&&!kingdom.indoors){kingdom.market.map();return;}
         if(pad.just.back&&openJournal())return;
         if (pad.just.b) useItem();
         if (pad.just.x) pounce.requestPounce();
@@ -1802,17 +1839,17 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                 showLook: inPlay,
                 showPause: phase !== 'menu' && phase !== 'cutscene' && !settings.isOpen && !huntSession.isEnded() && !dogCatch.isActive() && pounce.state !== 'qte',
                 hop: canHop() || saga.aboard,
-                fight: !!backyard.fight || !!backyard.ratshot || !!backyard.race,
+                fight: !!backyard.fight || !!backyard.ratshot || !!backyard.race || kingdom.fighting,
                 race: !!backyard.race,
                 raceItem: !!backyard.race?.hasItem,
                 shot: !!backyard.ratshot,
                 hunt: !!backyard.xeno,
                 checking: !!backyard.xeno?.checking,
-                showSkill: canHop() || saga.aboard || (!!backyard.race && !backyard.race.race.trial && inPlay) || ((!!backyard.fight || !!backyard.xeno || !!backyard.ratshot) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (pounce.state === 'qte' || dogCatch.state === 'qte'),
-                pounceReady: inPlay && (backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : backyard.race ? backyard.race.canBoost : ufo.canAct || summons.canAct || !pounce.promptEl.hidden),
+                showSkill: canHop() || saga.aboard || (!!backyard.race && !backyard.race.race.trial && inPlay) || ((!!backyard.fight || !!backyard.xeno || !!backyard.ratshot) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (kingdom.checking || kingdom.fighting || pounce.state === 'qte' || dogCatch.state === 'qte'),
+                pounceReady: inPlay && (kingdom.inside ? kingdom.canPounce : backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : backyard.race ? backyard.race.canBoost : ufo.canAct || summons.canAct || !pounce.promptEl.hidden),
                 item: inPlay && playMode === 'zen' && !player.underground ? zenNight.held : null,
-                climbReady: inPlay && (kingdom.near || seatNear() || home.near || backyard.near || zenNight.near || crown.near || portal.near || !treeClimb.promptEl.hidden),
-                burrow: kingdom.near || seatNear() || backyard.near || zenNight.near || crown.near || portal.near,
+                climbReady: inPlay && (kingdom.inside ? kingdom.near : kingdom.near || seatNear() || home.near || backyard.near || zenNight.near || crown.near || portal.near || !treeClimb.promptEl.hidden),
+                burrow: kingdom.inside ? kingdom.near : kingdom.near || seatNear() || backyard.near || zenNight.near || crown.near || portal.near,
                 perched: player.isTreePerched
             };
         }
@@ -1876,8 +1913,10 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         filmFrame.update(wallDelta);
         // The field journal lies on top of Casa Gato and keeps the controller to itself.
         const reading=fieldJournal.isOpen, input=pollGamepad();
+        const trading=kingdom.market?.active;
+        if(trading)kingdom.market.pad(input);
         if(reading)fieldJournal.frame(input,delta);
-        const pad=reading?{...input,connected:false,just:{},held:{}}:input;
+        const pad=reading||trading?{...input,connected:false,just:{},held:{}}:input;
         fieldJournal.tick(delta,!['playing','menu'].includes(phase)||settings.isOpen||booting());
         if(phase==='journal'){
             touchControls.sync();journal.frame(pad,delta);return;
@@ -1906,6 +1945,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
             }
             // The trader's stall stands in the yard, not in a burrow.
             if(saga.set)renderer.render(saga.set,camera);
+            else if(kingdom.inside)renderer.render(kingdom.frame(0),camera);
             else if(player.underground)backyard.cellarFrame(0,renderer);
             else backyard.renderYard(renderer);
             minigameMenu.update(pad,delta);
@@ -1953,6 +1993,9 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         const paused = settings.isOpen || !leaveZenEl.hidden;
         if (phase !== 'menu' && !paused) resolution?.frame(wallDelta);
         if (!paused) tickAfter(delta);
+        const yard=playMode==='zen'&&phase==='playing'&&!player.underground;
+        player.marketGear=yard?huntSession.wallet.profile.market:null;
+        if(yard&&!paused)huntSession.wallet.market.tick(delta);
         if(!paused && playMode==='zen' && !kingdom.filming && !kingdom.inside && !wake && phase!=='menu'){
             kingdom.tick(delta,dayNight.hour(),calm() && !player.isLocked && !after && !backyard.loading
                 && !ritual.current && !crown.filming && !saga.filming && !portal.controlsCamera() && !dog.chasing);
@@ -1960,7 +2003,8 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         if(kingdom.inside || kingdom.filming){
             gameSfx.syncScoutWhistles(rats,true);
             const stage=kingdom.frame(paused?0:delta);
-            void gameMusic.update(delta,{phase:'playing',player,paused,cave:kingdom.inside,quiet:kingdom.filming&&!kingdom.inside});
+            if(kingdom.inside)compass.update(delta,kingdom.marks,player.container.position,look.yaw);
+            void gameMusic.update(delta,{phase:'playing',player,paused,cave:kingdom.inside,caveChase:kingdom.fighting?'fight':undefined,quiet:kingdom.filming&&!kingdom.inside});
             if(stage===scene){
                 dayNight.syncCatLight();catVfx.update(delta);
                 updateGrass(camera,puddles,backyard.burrowPosition);
@@ -2079,7 +2123,9 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                         !treeClimb.isActive() && !player.leapActive, ufo.garden.props, playMode === 'zen' ? [...[...(summons.active ? [] : saga.notes()), ...summons.notes(), ...ritualNotes()].map(n => ({ ...n, urgent: true })), ...zenNight.notes(), ...kingdom.notes(), ...crown.notes()] : []);
                     if(playMode==='zen')home.track(!player.underground && !player.isLocked && !pounce.isActive() && !dogCatch.isActive() &&
                         !ufo.isActive() && !player.isStunned && !player.isRecovering && !treeClimb.isActive() &&
-                        !player.leapActive && !player.isAbducted,look.yaw,delta,theft);
+                        !player.leapActive && !player.isAbducted,delta,theft);
+                    compass.update(delta,[...backyard.marks,...(playMode==='zen'&&home.mark?[home.mark]:[])],player.container.position,look.yaw);
+                    calmBars(delta);
                     if(!paused)updateTheft(delta);
                     if(!paused)yardWatch.update(delta,{camera,cat:player.container.position,rats,thief:theft?.rat,circle:ritual.current?.center,
                         dog:dogIsPresent(dog)?dog:null,shadows:visitors.extras,scarecrow:farm.scarecrow,ufo:ufo.isActive()});

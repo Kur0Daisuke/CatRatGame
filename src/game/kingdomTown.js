@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {marketStreet} from './marketStreet.js';
 import { graphics, shadowRes } from '../core/graphics.js';
 import { barrel, crate, dice, sacks } from './heistProps.js';
 import { kingdomActors } from './kingdomActors.js';
@@ -203,6 +204,7 @@ export function buildKingdom(rank) {
     block(0, 24, 6, 2); for (const x of [-2.4, 2.4]) { m.add(cube, M.brick, x, 2, 24, 1.1, 4, 2); m.add(cube, M.trim, x, .2, 23.95, 1.3, .4, 2.2); m.add(orb, M.lamp, x, 2.6, 22.85, .3, .38, .3); lamps.push([x, 2.6, 22.8, 1.2]); }
     m.add(cube, M.trim, 0, 4.25, 24, 6.2, .5, 2.2); m.add(cone, M.tile, 0, 5.3, 24, 7.6, 1.7, 3, 0, 0, 0xa4473a); m.add(cube, M.dark, 0, 2, 24.2, 3.8, 4, .6); for (let i = 0; i < 9; i++) m.add(cube, M.trim, 0, .16 + i * .28, 23.3 + i * .09, 3.5 - i * .05, .07, .3, 0, 0, 0x9a8b78); m.add(cube, M.fire, 0, 2.9, 23.93, 2.6, .9, .05);
     const over = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), new T.MeshBasicMaterial({ map: goldCrown(), transparent: true })); over.position.set(0, 4.75, 22.6); over.rotation.y = Math.PI; scene.add(over);
+    const shops=marketStreet(scene,m,M,walls,people);
     m.finish(); far.finish();
 
     // Pools of light under every lamp, and a haze around it.
@@ -228,7 +230,7 @@ export function buildKingdom(rank) {
         eye.set(p.x + x * arm, p.y + .68 + Math.sin(pitch) * 4.5, p.z + z * arm); return { eye, target };
     }
     return {
-        scene, shaft, shaftLamp, platform: PLATFORM, casinoDoor, follow, life, cast, people, balcony, train, carts, palaceLight: warm.at(-1),
+        scene, shaft, shaftLamp, platform: PLATFORM, shops, walls, casinoDoor, follow, life, cast, people, balcony, train, carts, palaceLight: warm.at(-1),
         /** `at` is what the camera looks at: the shadows and one small light stay with it. */
         update(time, at, camera) {
             const dt = Math.min(.1, Math.max(0, time - last)); last = time; frame++;

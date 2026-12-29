@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAY_RADIUS, randomPointInDisk } from '../core/worldBounds.js';
 import { applyPuddleAnchor } from '../core/collision.js';
+import { inGateClearing } from './farmPlan.js';
 
 export function isClearOfPuddles(x, z, extraMargin, puddles) {
     if (!puddles || puddles.length === 0) return true;
@@ -108,7 +109,7 @@ export function spawnWaterPuddles(scene, terrain, count = 24, puddles = []) {
             const p = randomPointInDisk(spawnRadius);
             x = p.x;
             z = p.z;
-            ok = true;
+            ok = !inGateClearing(x, z, 2.7);
             for (const other of puddles) {
                 if (Math.hypot(x - other.x, z - other.z) < other.radius + 2.8) {
                     ok = false;

@@ -26,7 +26,13 @@ body .casa .casa-dock button:focus{outline-offset:-3px}
 .casa-sign h1{margin:2px 0 0;overflow:hidden;font:400 clamp(32px,5vw,70px)/1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em;text-overflow:ellipsis;white-space:nowrap}
 .casa-sign.gilded h1{color:transparent;background:linear-gradient(100deg,#d99a35,#fff0b4 45%,#dfa23c 70%,#ffe9a0);background-clip:text;-webkit-background-clip:text;text-shadow:none;filter:drop-shadow(0 2px 2px #140904cc)}
 .casa-marks{position:absolute;right:clamp(14px,2.4vw,36px);top:clamp(10px,2.4vh,26px);display:grid;grid-template-columns:40px auto;column-gap:10px;padding:9px 24px 10px 16px;background:repeating-linear-gradient(90deg,#ffdcb40a 0 1px,transparent 1px 8px),linear-gradient(180deg,var(--slab-hi),var(--slab-lo));clip-path:polygon(4% 4%,99% 0,96% 96%,0 100%)}
-.casa-marks svg{grid-row:span 2;width:40px;align-self:center}
+.casa-marks{border:0;text-align:left;cursor:pointer;color:inherit}.casa-marks:hover{filter:brightness(1.15)}
+.casa-marks>svg{grid-row:span 2;width:40px;align-self:center}
+.casa-marks em{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:6px;padding-top:6px;border-top:1px solid #e8ab3f3d;font-style:normal}.casa-marks em svg{width:24px;margin:0 8px}
+.casa-purse{display:grid;gap:7px;margin-bottom:14px}.casa-purse article{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:14px;padding:9px 14px;background:linear-gradient(90deg,#000a,#0004);border-left:4px solid #e8ab3f}.casa-purse svg{width:36px}
+.casa-purse b{display:block;font-size:17px;font-weight:600}.casa-purse small{color:#c9ab7e;font-size:13px;line-height:1.35}.casa-purse strong{color:#ffd98c;font:400 27px/1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
+.casa-change{margin-bottom:10px;padding:11px 14px 13px;background:linear-gradient(180deg,#3a2618,#1b120c);box-shadow:inset 0 0 0 1px #e8ab3f3d}.casa-change p{display:flex;align-items:center;gap:8px;margin:0 0 9px;color:#e8d4b0}.casa-change p svg{width:24px}.casa-change p i{font-style:normal;color:#ffcf72}.casa-change p span{margin-left:6px}
+.casa-change>div{display:grid;grid-template-columns:86px auto 1fr;gap:8px}.casa-change input{min-width:0;box-sizing:border-box;padding:6px 8px;border:2px solid #9b7a4a;background:#120c08;color:#ffdb83;font:600 19px Oswald,sans-serif;text-align:center;user-select:text}.casa-change button:disabled,.casa-change input:disabled{opacity:.45;cursor:default}
 .casa-marks b{color:#ffd98c;font:400 27px/1 "Bebas Neue",Oswald,sans-serif;letter-spacing:.03em}
 .casa-marks span{color:var(--slab-mute);font-size:13px;line-height:1.3}
 .casa.is-open .casa-marks{display:none}
@@ -92,7 +98,7 @@ html[lang=my] :is(.casa,.jc-book) :is(p,q,h2,h3,button,small,dt,b,span){line-hei
 html[lang=ja] :is(.casa,.jc-book) :is(.casa-copy,.casa-note,.casa-slip,.casa-bubble,q){font-family:"Noto Sans JP",Oswald,sans-serif;font-style:normal}
 @media(max-width:900px),(max-height:520px){
     .casa-sign h1{font-size:28px}.casa-sign small{font-size:12px}.casa-sign{top:8px;max-width:36vw}
-    .casa-marks{top:6px;grid-template-columns:28px auto;padding:6px 18px 6px 12px}.casa-marks svg{width:28px}.casa-marks b{font-size:20px}.casa-marks span{font-size:12px}
+    .casa-marks{top:6px;grid-template-columns:28px auto;padding:6px 18px 6px 12px}.casa-marks>svg{width:28px}.casa-marks em{margin-top:3px;padding-top:3px}.casa-marks em svg{width:18px;margin:0 5px}.casa-purse article{padding:6px 10px;gap:10px;grid-template-columns:28px 1fr auto}.casa-purse svg{width:28px}.casa-purse small{font-size:11.5px}.casa-marks b{font-size:20px}.casa-marks span{font-size:12px}
     .casa-dock{bottom:6px;gap:0;padding:4px 10px}.casa-dock button{min-width:66px;min-height:46px;padding:3px 5px;font-size:12px;gap:1px}.casa-dock svg{width:21px;height:21px}
     .casa-leave{left:10px;bottom:auto!important;top:78px;min-height:40px!important;padding:6px 16px}
     .casa .casa-board,.casa .casa-trunk>.wardrobe{top:6px;right:max(8px,env(safe-area-inset-right));bottom:66px;width:54vw;padding:14px 18px 10px}
@@ -142,3 +148,10 @@ body:not([data-phase=playing]) .zen-item{visibility:hidden}
 .casa .wood-btn:focus-visible,body.using-pad .casa .wood-btn:focus{box-shadow:inset 0 0 0 3px #fff3c9,inset 0 0 0 6px #7a4a12;filter:brightness(1.12)}
 .casa-instinct[data-pad]:focus{outline:0}
 body.using-pad .casa-instinct:is(:focus,:focus-within),.casa-instinct:focus-within:has(:focus-visible){box-shadow:inset 0 0 0 2px #ffd77d;background:linear-gradient(90deg,#8a5a1fcc,#2b1a0acc);opacity:1}
+
+/* An upright phone: two rows of places, and the board above them across the whole width */
+@media(max-width:620px) and (orientation:portrait){
+    .casa-dock{flex-wrap:wrap;justify-content:center;width:94vw;box-sizing:border-box;clip-path:none}.casa-dock button{flex:0 1 23%;min-width:0;min-height:42px}
+    .casa .casa-board,.casa .casa-trunk>.wardrobe{left:8px;right:8px;top:30dvh;bottom:112px;width:auto}
+    .casa-change>div{grid-template-columns:86px 1fr}.casa-change>div .is-go{grid-column:1/-1}
+}

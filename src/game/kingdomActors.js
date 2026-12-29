@@ -14,20 +14,24 @@ const { damp } = T.MathUtils, ADULT = .3;
 const MOVES = {
     ...manners,
     salute(aim, time) { manners.stand(aim, time, 0); aim('FR', 2.1, 0, -.55); aim('FL', .1, 0, -.1); aim('head', -.8); },
-    guard(aim, time, breath) { manners.stand(aim, time, breath); aim('FR', 1.05, 0, .35); aim('FL', .2); aim('head', -.74, .34 * Math.sin(time * .5)); aim('cape', -.05 + .04 * breath); },
-    talk(aim, time) { manners.stand(aim, time, 0); aim('FL', .8 + .5 * Math.sin(time * 5.1), 0, .25); aim('FR', .8 + .5 * Math.sin(time * 4.3 + 1.4), 0, -.25); aim('head', -.72 + .12 * Math.sin(time * 8.5), .14 * Math.sin(time * 1.9)); aim('body', .95, .06 * Math.sin(time * 2.3)); },
+    guard(aim, time, breath) { manners.stand(aim, time, breath); aim('FR', .6, 0, .5); aim('FL', .1); aim('head', -.86, .34 * Math.sin(time * .5)); aim('cape', -.05 + .04 * breath); },
+    talk(aim, time) { manners.stand(aim, time, 0); aim('FL', .35 + .35 * Math.sin(time * 5.1), 0, .3); aim('FR', .35 + .35 * Math.sin(time * 4.3 + 1.4), 0, -.3); aim('head', -.72 + .12 * Math.sin(time * 8.5), .14 * Math.sin(time * 1.9)); aim('body', .95, .06 * Math.sin(time * 2.3)); },
     listen(aim, time) { manners.stand(aim, time, 0); aim('head', -.76 + .1 * Math.max(0, Math.sin(time * 3.2)), .1, .2 * Math.sin(time * .8)); aim('FL', .4, 0, .2); aim('FR', .4, 0, -.2); },
     hammer(aim, time) { manners.stand(aim, time, 0); aim('FR', .6 + 1.1 * Math.max(0, Math.sin(time * 6.4)), 0, .1); aim('FL', .8); aim('head', -.95); aim('body', .8 + .06 * Math.sin(time * 6.4)); },
     knead(aim, time) { manners.stand(aim, time, 0); aim('FL', .9 + .3 * Math.sin(time * 5)); aim('FR', .9 - .3 * Math.sin(time * 5)); aim('head', -.92, .16 * Math.sin(time * 1.1)); },
     offer(aim, time) { manners.stand(aim, time, 0); aim('FL', 1 + .25 * Math.sin(time * 2.4), 0, .5 + .3 * Math.sin(time * 1.2)); aim('FR', .5, 0, -.2); aim('head', -.7, .5 * Math.sin(time * .9)); },
-    admire(aim, time) { manners.stand(aim, time, 0); aim('head', -.35 + .05 * Math.sin(time), .3 * Math.sin(time * .7)); aim('FL', .95, 0, .2); aim('FR', .95, 0, -.2); },
+    admire(aim, time) { manners.stand(aim, time, 0); aim('head', -.35 + .05 * Math.sin(time), .3 * Math.sin(time * .7)); aim('FL', .45, 0, .2); aim('FR', .45, 0, -.2); },
     wish(aim, time, breath) { manners.sit(aim, time, breath); aim('FL', 1, 0, .35); aim('FR', 1, 0, -.35); aim('head', -.72 + .03 * breath); },
     lute(aim, time) { manners.stand(aim, time, 0); aim('FL', 1.25, 0, .5); aim('FR', .8 + .16 * Math.sin(time * 14), 0, -.4); aim('head', -.62 + .08 * Math.sin(time * 4.6), -.25 + .1 * Math.sin(time * 2.3)); aim('body', .95, .1 * Math.sin(time * 2.3)); },
     king(aim, time, breath) { manners.stand(aim, time, breath); aim('FR', .75, 0, .42); aim('FL', .25, 0, .1); aim('head', -.8, .3 * Math.sin(time * .8), .03 * breath); },
+    /** On his throne, with cheese in both paws. */
+    eat(aim, time) { manners.sit(aim, time, 0); const bite = Math.max(0, Math.sin(time * 1.7)); aim('body', .8); aim('FL', .55 + .25 * bite, 0, .3); aim('FR', .55 + .25 * bite, 0, -.3); aim('head', -.95 - .12 * bite + .05 * Math.sin(time * 16) * (1 - bite), .1 * Math.sin(time * .6)); },
+    point(aim, time) { manners.stand(aim, time, 0); aim('FR', .5 + .08 * Math.sin(time * 20), 0, .8); aim('FL', -.1, 0, -.2); aim('head', -1.05 + .05 * Math.sin(time * 9)); aim('body', 1, .04 * Math.sin(time * 9)); },
+    read(aim, time) { manners.stand(aim, time, 0); aim('FL', .5 + .04 * Math.sin(time * 2), 0, .1); aim('FR', .5 - .04 * Math.sin(time * 2), 0, -.1); aim('head', -1.15 + .08 * Math.sin(time * 1.6), .1 * Math.sin(time * 2.4)); },
     gasp(aim, time) { manners.stand(aim, time, 0); aim('head', -.5, .04 * Math.sin(time * 30)); aim('FL', 1.5, 0, .3); aim('FR', 1.5, 0, -.3); aim('body', 1.05); },
     trot(aim, time) { const run = time * 15, s = Math.sin(run) * .5; aim('FL', s); aim('HR', s * .85); aim('FR', -s); aim('HL', -s * .85); aim('head', .06 + .07 * Math.sin(run * 2)); aim('body', .03 * Math.sin(run * 2), .05 * Math.sin(run)); aim('tail', -.3, .3 * Math.sin(run * .5)); aim('tail2', -.1, .4 * Math.sin(run * .5 - 1)); aim('cape', -.2 + .06 * Math.sin(run)); }
 };
-const UPRIGHT = new Set(['sit', 'wish', 'nervous', 'cheer', 'proud', 'folded', 'scared']), FEET = new Set(['stand', 'salute', 'guard', 'talk', 'listen', 'hammer', 'knead', 'offer', 'admire', 'lute', 'gasp', 'king', 'wipe', 'drum', 'bass', 'sing']);
+const UPRIGHT = new Set(['sit', 'wish', 'nervous', 'cheer', 'proud', 'folded', 'scared', 'eat']), FEET = new Set(['stand', 'salute', 'guard', 'talk', 'listen', 'hammer', 'knead', 'offer', 'admire', 'lute', 'gasp', 'king', 'wipe', 'drum', 'bass', 'sing', 'point', 'read']);
 
 const cloth = color => new T.MeshStandardMaterial({ color, roughness: .95 });
 /** Small things, built once and shared. They are measured in metres next to an adult rat. */
@@ -93,13 +97,13 @@ export function createActor(library, role, n = 0) {
     // Things in the paws only come out when the rat stands up.
     const held = []; for (const [id, bone, dx, dy, dz, o] of [[job.hold, 'FR', 0, -.02, .02, { rx: 1.2 }], [job.front, 'body', 0, -.02, .16, { rz: -.9, rx: .2 }]]) if (id) held.push(wear(thing(id), bone, dx, dy, dz, o));
     const front = job.bring ? thing(job.bring) : null; if (front) { front.scale.multiplyScalar(k); root.add(front); } if (job.floor) { const f = thing(job.floor); f.position.set(0, 0, .34 * k); f.scale.multiplyScalar(k); root.add(f); }
-    for (const id of [job.spear && 'spear', job.staff]) if (id) { const s = thing(id); s.position.set(-.24 * k, 0, .18 * k); s.scale.multiplyScalar(k); root.add(s); }
+    let staff = null; for (const id of [job.spear && 'spear', job.staff]) if (id) { const s = staff = thing(id); s.position.set(-.24 * k, 0, .18 * k); s.scale.multiplyScalar(k); root.add(s); }
     // The cape hangs from the neck of a rat that stands, so it is hung up while it stands.
     if (job.cape) { for (let i = 0; i < 30; i++) body.pose(MOVES[job.busy], i / 20, .05); root.updateMatrixWorld(true); const p = local('head'), c = thing('cape'); c.position.set(p.x, p.y - .07 * k, p.z - .05 * k); c.rotation.x = .12; c.scale.multiplyScalar(k); root.add(c); root.updateMatrixWorld(true); bones.body.attach(c); }
     const down = model.position.y, heels = ['HL', 'HR'].map(key => { const p = bones[key].getWorldPosition(new T.Vector3()); p.y = 0; return { bone: bones[key], tip: bones[key].worldToLocal(p) }; });
     let move = job.busy, up = 0;
     const actor = {
-        root, role, job, size, get move() { return move; }, play(next) { move = next; }, loaded: null,
+        root, role, job, size, staff, get move() { return move; }, play(next) { move = next; }, loaded: null,
         update(dt, time) {
             body.pose(MOVES[move] ?? move, time + seed, dt || .05); const tall = FEET.has(move); let goal = down;
             if (tall) { model.updateWorldMatrix(true, true); goal = root.position.y - Math.min(...heels.map(({ bone, tip }) => bone.localToWorld(probe.copy(tip)).y)) / 1 + model.position.y; } else if (UPRIGHT.has(move)) goal = down + .14 * size;
@@ -134,9 +138,9 @@ export function kingdomActors(scene, people) {
         update(dt, time, camera) {
             if (camera) { view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(view); }
             people.forEach((r, i) => {
-                pose.position.set(r.x, .011, r.z); pose.rotation.set(0, r.yaw, 0); pose.scale.set(r.role === 'child' ? .3 : .46, 1, r.walking ? .74 : .5); if (r.role === 'child') pose.scale.z *= .6; pose.updateMatrix(); blobs.setMatrixAt(i, pose.matrix);
-                const a = cast.get(r); if (!a) return; a.root.position.set(r.x, 0, r.z); a.root.rotation.y = r.yaw;
-                ball.center.set(r.x, .45, r.z); ball.radius = 1; a.root.visible = !camera || frustum.intersectsSphere(ball); if (!a.root.visible) return;
+                pose.position.set(r.x, .011, r.z); pose.rotation.set(0, r.yaw, 0); pose.scale.set(r.role === 'child' ? .3 : .46, 1, r.walking ? .74 : .5); if (r.role === 'child') pose.scale.z *= .6; if (r.away) pose.scale.setScalar(0); pose.updateMatrix(); blobs.setMatrixAt(i, pose.matrix);
+                const a = cast.get(r); if (!a) return; a.root.position.set(r.x, r.shop ? .32 : 0, r.z); a.root.rotation.y = r.yaw;
+                ball.center.set(r.x, .45, r.z); ball.radius = 1; a.root.visible = !r.away && (!camera || frustum.intersectsSphere(ball)); if (!a.root.visible) return;
                 const want = moveOf(r); a.play(r.role === 'musician' && !r.look ? a.job.busy : want); a.loaded = r.loaded === undefined ? null : r.loaded; a.update(dt, time);
             }); blobs.instanceMatrix.needsUpdate = true;
         }

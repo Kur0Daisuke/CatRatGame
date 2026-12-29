@@ -24,7 +24,7 @@ import '../styles/ratshot.css';
 import '../styles/racing.css';
 import '../styles/events.css';
 
-export function createBackyard({kingdom,scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,onShotOffer,onShotEnd,onRaceEnd,casinoHooks,saucer}) {
+export function createBackyard({kingdom,palace,scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,onShotOffer,onShotEnd,onRaceEnd,casinoHooks,saucer}) {
     const cat=player.container.position;
     const header=document.createElement('div');
     const marker=document.createElement('div');
@@ -315,9 +315,11 @@ export function createBackyard({kingdom,scene,renderer,player,rats,camera,look,e
         saucer,
         /** The city of the rats. */
         kingdom,
+        /** The throne room of the Rat King. */
+        palace,
         heist:async()=>{await fetchCode(()=>import('./heistRoom.js'));return {scene:theWarehouse().scene};}
     }});
-    const TITLES={kingdom:'gate.city',saucer:'ufo.title',casino:'casino.title',don:'lw.rat.don',lab:'xeno.title',fight:'fight.title',ratshot:'ratshot.title',race:'race.title',heist:'heist.title'};
+    const TITLES={kingdom:'gate.city',palace:'palace.title',saucer:'ufo.title',casino:'casino.title',don:'lw.rat.don',lab:'xeno.title',fight:'fight.title',ratshot:'ratshot.title',race:'race.title',heist:'heist.title'};
     const load=name=>loader.load(name,TITLES[name.split('-')[0]]);
     function startCasino(zen=false){
         theCasino();
@@ -548,11 +550,13 @@ export function createBackyard({kingdom,scene,renderer,player,rats,camera,look,e
         const angle=Math.atan2(cat.x-pos.x,cat.z-pos.z)-look.yaw;
         return ['↑','↖','←','↙','↓','↘','→','↗'][(Math.round(angle*4/Math.PI)%8+8)%8];
     }
+    /** Places for the compass. Only words that belong to no place are still written on the board. */
+    const marks=[];
     /** `notes` are lines from elsewhere for the same board: a label, perhaps a place and a prompt. */
     function update(dt,zen,allowed,props,notes=[]){
         safe=allowed;
         if(zen)scheduleHole(dt,allowed && !hole.visible && !launching && !sinking,spawnHole);
-        header.hidden=marker.hidden=true;
+        header.hidden=marker.hidden=true;marks.length=0;
         if(launching){
             if(player.leapActive)return;
             launching=false;
@@ -600,7 +604,7 @@ export function createBackyard({kingdom,scene,renderer,player,rats,camera,look,e
                 nextGold=100+Math.random()*50;
             }
         } else {
-            if((nextGold-=dt)<=0 && !summon(props))nextGold=4;
+            if((nextGold-=dt*(player.marketGear?.effects.lure>0?3:1))<=0 && !summon(props))nextGold=4;
         }
         if(hole.visible && !sinking && age>=60)sinkHole(false);
         const showHole=hole.visible && !sinking;
@@ -612,16 +616,15 @@ export function createBackyard({kingdom,scene,renderer,player,rats,camera,look,e
     }
     function board(notes,showHole=null){
         const lines=[];
-        const track=(label,pos)=>lines.push(label+'   '+direction(pos)+'  '+Math.ceil(distance(cat,pos))+' m');
-        if(goldRat&&showHole!==null)track(t('cellar.golden',{s:Math.ceil(seconds)}),goldRat.ratContainer.position);
-        if(showHole)track(t(casinoDoor && casinoHooks.eligible()?'casino.title':'cellar.underground'),hole.position);
-        for(const n of notes){if(n.at)track(n.label,n.at);else lines.push(n.label);}
-        header.hidden=false;
+        if(goldRat&&showHole!==null)marks.push({icon:'gold',label:t('cellar.golden',{s:Math.ceil(seconds)}),at:goldRat.ratContainer.position});
+        if(showHole)marks.push({icon:'burrow',label:t(casinoDoor && casinoHooks.eligible()?'casino.title':'cellar.underground'),at:hole.position});
+        for(const n of notes){if(n.at)marks.push({icon:n.urgent?'ufo':'gold',...n});else lines.push(n.label);}
+        header.hidden=!lines.length;
         header.textContent=lines.join('\n');
         const offer=notes.find(n=>n.prompt);
         if(offer){marker.hidden=false;marker.textContent=(offer.key??useLabel())+'  '+offer.prompt;}
     }
-    return {reset,update,caught,summon:digBurrow,burrowNames:Object.fromEntries(BURROWS.map(id=>[id,TITLES[id]])),enter,load,get loading(){return loader.busy;},pullDown,startCasino,startHeist,startFight,startXeno,startRatshot,startRace,leave,cellarFrame,renderYard,
+    return {marks,reset,update,caught,summon:digBurrow,burrowNames:Object.fromEntries(BURROWS.map(id=>[id,TITLES[id]])),enter,load,get loading(){return loader.busy;},pullDown,startCasino,startHeist,startFight,startXeno,startRatshot,startRace,leave,cellarFrame,renderYard,
         get xeno(){return xeno?.active ? xeno : null;},
         get ratshot(){return shooter?.active ? shooter : null;},
         get race(){return racer?.active ? racer : null;},

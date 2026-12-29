@@ -8,6 +8,8 @@ This is the agreed encounter plan for future development. The [main story](GATO_
 
 **First playable milestone** — Build a simple throne room with one charging guard. Let the player bait a collision with the throne, pounce on the exposed King and complete one capture QTE. Establish this loop before building the city or commissioning final animations.
 
+**Status, December 2026** — The gate, the city, its market and the throne room are in the game. The audience film reads out saved records. Phase I is a duel with the Captain of the guard by the rules of the Fight Club, in three stages, instead of three captures on the throne: the King does not lose his dignity before his own fight. Next comes phase II, the sword duel with Reginald, on the same rules. The checklist in section 11 stays open until each step is complete.
+
 ## 1. Reginald
 
 Players expect a monster. Give them a small, elderly ruler eating cheese. He is intelligent, dignified, a little arrogant and quite capable of beating the cat in a fair duel. His first concern is the safety of his subjects.

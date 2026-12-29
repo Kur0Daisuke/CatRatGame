@@ -14,6 +14,14 @@ export const SPOTS = {
     truck: at(-110, 42.9, 2.6), woodpile: at(-68, 42.9, 1.9), pumpkins: at(122, 42.9, 2.7),
     laundry: at(28, 43.2, 2.8), hives: at(62, 42.9, 1.7), doghouse: at(-28, 42.9, 1.6), bales: at(-134, 42.9, 2.2)
 };
+/** The door of the Rat Kingdom comes out of the lawn here, in every garden. It faces the middle of the yard. */
+export const KINGDOM_GATE = { x: 20.3, z: 26, yaw: Math.atan2(-20.3, -26) };
+/** The clearing in front of it. No tree, bush, pond, stone or house may stand there, whether the door is open or not. */
+export function inGateClearing(x, z, margin = 0) {
+    const s = Math.sin(KINGDOM_GATE.yaw), c = Math.cos(KINGDOM_GATE.yaw), dx = x - KINGDOM_GATE.x, dz = z - KINGDOM_GATE.z;
+    const front = dx * s + dz * c, side = Math.abs(dx * c - dz * s);
+    return Math.hypot(dx, dz) < 3.6 + margin || (front > 0 && front < 7.5 + margin && side < 2.7 + margin);
+}
 export const SUNFLOWERS = { from: 78 * Math.PI / 180, to: 108 * Math.PI / 180, r: FENCE_RADIUS - 1.6 };
 
 function at(degrees, r, size) {
@@ -45,7 +53,7 @@ export function pathAmount(x, z) {
 /** Keep scattered bushes, flowers and hills out of the set pieces. */
 export function isFarmSpot(x, z, margin = 0) {
     for (const spot of [...Object.values(SPOTS), HOUSE, BARN, TOWER, PUMP]) if (Math.hypot(x - spot.x, z - spot.z) < spot.r + margin) return true;
-    if (Math.hypot(x - GATE.x, z - GATE.z) < 3.4 + margin) return true;
+    if (Math.hypot(x - GATE.x, z - GATE.z) < 3.4 + margin || inGateClearing(x, z, margin)) return true;
     const a = (Math.atan2(z, x) + Math.PI * 2) % (Math.PI * 2), r = Math.hypot(x, z);
     return (a > CORN.from && a < CORN.to && r > CORN.inner && r < CORN.outer) || (a > SUNFLOWERS.from && a < SUNFLOWERS.to && Math.abs(r - SUNFLOWERS.r) < 1 + margin);
 }
