@@ -3,23 +3,22 @@
 
 /** The four visits, in the order in which the story tells them. */
 export const MISSIONS=['rescue','sabotage','heist','showdown'];
-/** After the story every visit brings one of these, in turn. */
+/** After the story the ship only comes when it is called, for the last fight, and brings one of these, in turn. */
 export const TWISTS=['double','fog','decoy','swift'];
 export const STORY_END=MISSIONS.length;
 export const MISSION_MARKS={rescue:1500,sabotage:1500,heist:2000,showdown:2500,reunion:3000},TWIST_MARKS=750;
 
 const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
-/** `chapter` is the number of chapters behind the cat. `last` keeps two visits in a row from being the same. */
+/** `chapter` is the number of chapters behind the cat. `last` is the kind of the last visit that went well. */
 export const readSaga=saved=>({chapter:Math.min(STORY_END,count(saved?.chapter)),wins:count(saved?.wins),last:MISSIONS.includes(saved?.last)?saved.last:null,reunited:saved?.reunited===true,wait:Math.min(2,count(saved?.wait))});
 /** The ship is still looking, and somebody has got Pawl out of the laboratory since. */
 export const reunionDue=(saga,freed)=>saga.chapter>=STORY_END&&!saga.reunited&&freed;
 
-/** The next visit: the chapter that is due, or any other than the last one. A chapter that went wrong comes again. */
-export function nextVisit(saga,random=Math.random,freed=false){
+/** The next visit: the chapter that is due, or the last fight once more. A chapter that went wrong comes again, one that is done never does. */
+export function nextVisit(saga,freed=false){
     if(reunionDue(saga,freed))return {kind:'reunion',twist:null,chapter:null};
     if(saga.chapter<STORY_END)return {kind:MISSIONS[saga.chapter],twist:null,chapter:saga.chapter};
-    const pool=MISSIONS.filter(id=>id!==saga.last);
-    return {kind:pool[Math.floor(random()*pool.length)],twist:TWISTS[saga.wins%TWISTS.length],chapter:null};
+    return {kind:'showdown',twist:TWISTS[saga.wins%TWISTS.length],chapter:null};
 }
 /**
  * Remembers a win. Answers whether it closed a chapter and how the story stands: `finale` when Pawl has come home, `open`

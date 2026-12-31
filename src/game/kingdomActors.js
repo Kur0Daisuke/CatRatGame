@@ -73,6 +73,8 @@ const JOBS = {
     herald: [{ cast: 'announcer', busy: 'sing', bring: 'scroll', size: .32 }],
     musician: [{ cast: 'rogue', busy: 'lute', front: 'lute', dye: [['tweed', 0x7fa0b8]] }, { cast: 'ninja', hide: ['ninja_steel'], busy: 'drum', floor: 'drum', dye: [['black', 0x9a4a5a]] }],
     clerk: [{ cast: 'announcer', hide: ['announcer_'], hat: 'visor', busy: 'listen', bring: 'ledger', fur: 0xcdbba6, size: .285 }],
+    // Old opponents from the Rat Fight Club, in the gear they fight in.
+    boxer: [{ cast: 'boxer', busy: 'guard', size: .4 }], ninja: [{ cast: 'ninja', busy: 'guard', size: .36 }], tank: [{ cast: 'tank', busy: 'guard', size: .47 }], champion: [{ cast: 'champion', busy: 'guard', size: .47 }],
     king: [{ cast: 'announcer', hide: ['announcer_'], fur: 0xc3c8d6, top: 'crown', cape: true, busy: 'king', staff: 'cane', size: .4 }]
 };
 export const jobOf = (role, n = 0) => { const list = JOBS[role] ?? JOBS.tourist; return list[n % list.length]; };
@@ -91,7 +93,7 @@ export function createActor(library, role, n = 0) {
     /** Fastens something to a bone, at a place next to it in metres of an adult rat. */
     function wear(object, bone, dx, dy, dz, { scale = 1, rx = 0, ry = 0, rz = 0 } = {}) { const p = local(bone); object.position.set(p.x + dx * k, p.y + dy * k, p.z + dz * k); object.rotation.set(rx, ry, rz); object.scale.multiplyScalar(scale * k); root.add(object); root.updateMatrixWorld(true); bones[bone].attach(object); return object; }
     if (job.hat) wear(hatModels[job.hat](), 'head', 0, job.hat === 'antenna' || job.hat === 'visor' ? .075 : .085, .075, { scale: job.hat === 'fedora' ? .27 : .29, rx: .06 });
-    if (job.top) wear(thing(job.top), 'head', 0, .1, .06, { rx: .05 }); if (job.helmet) wear(guardHelmet(.112), 'head', 0, .05, .085, { rx: .1 });
+    const crown = !job.top ? null : wear(thing(job.top), 'head', 0, .1, .06, { rx: .05 }); if (job.helmet) wear(guardHelmet(.112), 'head', 0, .05, .085, { rx: .1 });
     let cargo = null; if (job.back) cargo = wear(job.back === 'crate' ? crate(4 + n) : barrel(3 + n), 'body', 0, .1, -.05, { scale: job.back === 'crate' ? .24 : .26, rz: job.back === 'crate' ? 0 : Math.PI / 2, rx: 0 }); if (cargo && job.back === 'barrel') cargo.position.x += 0;
     if (job.side) wear(thing(job.side), 'body', .15, 0, -.02);
     // Things in the paws only come out when the rat stands up.
@@ -99,13 +101,13 @@ export function createActor(library, role, n = 0) {
     const front = job.bring ? thing(job.bring) : null; if (front) { front.scale.multiplyScalar(k); root.add(front); } if (job.floor) { const f = thing(job.floor); f.position.set(0, 0, .34 * k); f.scale.multiplyScalar(k); root.add(f); }
     let staff = null; for (const id of [job.spear && 'spear', job.staff]) if (id) { const s = staff = thing(id); s.position.set(-.24 * k, 0, .18 * k); s.scale.multiplyScalar(k); root.add(s); }
     // The cape hangs from the neck of a rat that stands, so it is hung up while it stands.
-    if (job.cape) { for (let i = 0; i < 30; i++) body.pose(MOVES[job.busy], i / 20, .05); root.updateMatrixWorld(true); const p = local('head'), c = thing('cape'); c.position.set(p.x, p.y - .07 * k, p.z - .05 * k); c.rotation.x = .12; c.scale.multiplyScalar(k); root.add(c); root.updateMatrixWorld(true); bones.body.attach(c); }
+    let cape = null; if (job.cape) { for (let i = 0; i < 30; i++) body.pose(MOVES[job.busy], i / 20, .05); root.updateMatrixWorld(true); const p = local('head'), c = thing('cape'); c.position.set(p.x, p.y - .07 * k, p.z - .05 * k); c.rotation.x = .12; c.scale.multiplyScalar(k); root.add(c); root.updateMatrixWorld(true); bones.body.attach(c); cape = c; }
     const down = model.position.y, heels = ['HL', 'HR'].map(key => { const p = bones[key].getWorldPosition(new T.Vector3()); p.y = 0; return { bone: bones[key], tip: bones[key].worldToLocal(p) }; });
     let move = job.busy, up = 0;
     const actor = {
-        root, role, job, size, staff, get move() { return move; }, play(next) { move = next; }, loaded: null,
+        root, role, job, size, staff, cape, crown, get move() { return move; }, play(next) { move = next; }, loaded: null,
         update(dt, time) {
-            body.pose(MOVES[move] ?? move, time + seed, dt || .05); const tall = FEET.has(move); let goal = down;
+            body.pose(MOVES[move] ?? move, time + seed, dt || .05); const tall = FEET.has(move) || !!move.tall; let goal = down;
             if (tall) { model.updateWorldMatrix(true, true); goal = root.position.y - Math.min(...heels.map(({ bone, tip }) => bone.localToWorld(probe.copy(tip)).y)) / 1 + model.position.y; } else if (UPRIGHT.has(move)) goal = down + .14 * size;
             model.position.y = damp(model.position.y, T.MathUtils.clamp(goal, 0, size * 2), 11, dt || .05); up = damp(up, tall || UPRIGHT.has(move) ? 1 : 0, 9, dt || .05);
             for (const o of held) o.visible = up > .55; if (cargo) cargo.visible = actor.loaded ?? !tall;

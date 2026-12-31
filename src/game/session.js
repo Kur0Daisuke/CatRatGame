@@ -62,6 +62,7 @@ import { CatVfx } from '../systems/catVfx.js';
 import { CatSoundVisual } from '../systems/soundVisual.js';
 import { dbToMeterFill } from '../systems/catSound.js';
 import { createCompass } from '../ui/compass.js';
+import { found } from './foundRooms.js';
 import { StaminaVisual } from '../systems/staminaVisual.js';
 import { PuddleWaveSystem } from '../systems/puddleWaves.js';
 import { createRatRitual, RITUAL_DELAY } from './ratRitual.js';
@@ -462,7 +463,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         zenNight.reset();
         kingdom.reset();
         crown.reset();
-        if(playMode==='zen')crown.begin();
+        if(playMode==='zen'&&!kingdom.story.allied)crown.begin();
         quietFor.keys=0;
         visitors.reset();
         councilBeam.reset();
@@ -637,6 +638,8 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     const settings = createSettings({
         canJournal:()=>phase==='playing' && huntSession.wallet.active && !player.underground,
         onJournal:()=>openJournal(false,true),
+        canGiveUp:()=>phase==='playing'&&kingdom.canGiveUp,
+        onGiveUp(){settings.setOpen(false);kingdom.giveUp();},
         canEvolve:()=>!!backyard.ratshot,
         onSynergies:()=>ratshotMenu.journal(backyard.ratshot.game),
         onChange(open) {
@@ -842,6 +845,8 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         const {wins,cups}=raceCareer();
         for(const room of wonBefore({awards:unlockedAchievementIds(),fight:fightRecord(),chips:Number(localStorage.getItem('lucky-whisker-best')),race:wins.flat().length>0||cups.some(Boolean),souvenirs:huntSession.wallet.profile.souvenirs}))seals.award(room);
         // On the Vite server, `?seals=4` hands out the first four.
+        // Whoever has won a room before knows where it is. The others are found in Zen (`?games=all` opens them on the Vite server).
+        found.adopt([...seals.rooms,...(import.meta.env.DEV&&new URLSearchParams(location.search).get('games')==='all'?SEAL_ROOMS:[])]);
         if(import.meta.env.DEV)for(const room of SEAL_ROOMS.slice(0,Number(new URLSearchParams(location.search).get('seals'))||0))seals.award(room);
     }
     pounce.onTiming=data=>guild.event('qte',data);
@@ -1464,7 +1469,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
             heistMenu.show(result,game);
         }
     }
-    const backyard = createBackyard({saucer:()=>saga.room(),kingdom:()=>kingdom.room(),palace:()=>kingdom.palaceRoom(),renderer,scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel,
+    const backyard = createBackyard({saucer:()=>saga.room(),kingdom:()=>kingdom.room(),palace:()=>kingdom.palaceRoom(),invasion:()=>kingdom.invasionRoom(),renderer,scene,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden:ufo.garden,onHeistEnd:showHeistPanel,
         casinoHooks:{
             band:gameMusic.band,
             open:openMinigamePanel,resume:resumeMinigame,
@@ -1502,6 +1507,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     });
     let journalPaused=false;
     const journal=createJournal({
+        chapter:()=>kingdom,
         wallet:huntSession.wallet,hud:hudTop,say,onRank:()=>home.refresh(),
         close(){
             phase=document.body.dataset.phase='playing';
@@ -1553,11 +1559,17 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     });
     const kingdomCard=resultCard(resumeMinigame),showCard=(what,answer)=>{openMinigamePanel(kingdomCard);kingdomCard.show(what,answer);};
     const kingdom=createKingdom({
-        keys:()=>sagaHooks.keys(),ask:(result,answer)=>{
-            // The King's guard pays like every other game downstairs.
-            showCard({kicker:t('palace.title'),title:t(`palace.${result}.title`),text:t(`palace.${result}.text`),reward:result==='won'?t('market.gained',{n:huntSession.wallet.market.win()}):'',
-                away:'stay',buttons:[['again',t('palace.btn.again'),'is-go'],['stay',t('palace.btn.stay'),'is-plain'],['leave',t('palace.btn.leave'),'is-quit']]},answer);
-        },card:showCard,
+        keys:()=>sagaHooks.keys(),card:showCard,
+        defenseHooks:{
+            home,isClear:p=>sagaHooks.isClear(p),
+            /** `lawn` is a trampled circle {x, z, r}: whatever stood there does not stop anybody any more. */
+            move(dt,lawn=null){
+                const stands=list=>lawn?list.filter(o=>Math.hypot(o.x-lawn.x,o.z-lawn.z)>lawn.r):list;
+                const {x,z}=player.container.position;
+                player.update(dt,stands(bushes),look.yaw,puddles,stands(trees),stands(ufo.garden.props));
+                home.collide(x,z);kingdom.collide();
+            }
+        },
         renderer,scene,camera,player,look,dog,rats,say,rank:()=>guild.rank(),
         commerce:{
             wallet:huntSession.wallet,refresh:()=>home.refresh(),
@@ -1569,18 +1581,31 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                     player.setControlsBlocked(on);clearGamepadMove();
                 }
             }
-        },recall:()=>crown.recall(),
+        },standDown:()=>crown.reset(),recall:()=>crown.recall(),
         world:()=>environment,load:name=>backyard.load(name),casino:{open:()=>huntSession.wallet.pocket>=1000,enter:()=>backyard.startCasino(true)},key:()=>document.body.classList.contains('touch-ui')&&!usingGamepad()?t('touch.use'):treeClimb.promptKeyLabel(),begin:()=>sagaHooks.begin(),end:()=>sagaHooks.end()
     });
     window.addEventListener('keydown',e=>{
+        if(kingdom.invading&&phase==='playing'&&!settings.isOpen){
+            const action=['item','skill','pounce','climb','journal'].find(id=>matchesBind(id,e));
+            if(action||kingdom.defense.open){
+                e.preventDefault();e.stopImmediatePropagation();
+                if(!e.repeat)kingdom.defense.input(action||e.code);
+            }
+            return;
+        }
         if(kingdom.market?.active){kingdom.market.keys(e);return;}
         if(kingdom.inside&&!kingdom.indoors&&!e.repeat&&(e.code==='KeyM'||matchesBind('journal',e))&&!settings.isOpen&&phase==='playing'){
             e.preventDefault();e.stopImmediatePropagation();kingdom.market.map();
         }
     },true);
+    window.addEventListener('keyup',e=>{
+        if(kingdom.defense?.open&&matchesBind('item',e))kingdom.defense.release(settings.isOpen);
+    });
+    window.addEventListener('blur',()=>kingdom.defense?.release(true));
     let crownFlag=import.meta.env.DEV&&new URLSearchParams(location.search).get('crown');
     /** The one thing in the paws, on the item key. */
     function useItem(){
+        if(kingdom.invading)return false;
         const fight=(ufo.boss||summons.active)&&zenNight.fights()&&!player.underground&&!player.isAbducted&&!player.leapActive&&!player.isStunned&&!player.isRecovering&&!pounce.isActive()&&!dogCatch.isActive();
         if(playMode!=='zen'||phase!=='playing'||settings.isOpen||player.isLocked||!fight&&!calm())return false;
         return zenNight.item();
@@ -1593,7 +1618,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         keys(){
             const touch=document.body.classList.contains('touch-ui'),pad=usingGamepad();
             const key=(id,button,word)=>pad?button:touch?t(word):bindLabel(getBind(id));
-            return {pounce:key('pounce',PAD_BINDS.pounce,'touch.pounce'),jump:key('skill',PAD_BINDS.skill,'touch.jump'),skip:touch?'':key('skill',PAD_BINDS.back,'')};
+            return {assist:key('item',PAD_BINDS.item||PAD_BINDS.back,'inv.call'),pounce:key('pounce',PAD_BINDS.pounce,'touch.pounce'),jump:key('skill',PAD_BINDS.skill,'touch.jump'),skip:touch?'':key('skill',PAD_BINDS.back,'')};
         },
         begin(){
             phase=document.body.dataset.phase='cutscene';
@@ -1688,6 +1713,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     look.touched = 0;
 
     function applyLook(dx, dy, sensitivity) {
+        if(kingdom.defense?.open)return kingdom.defense.mouse(dx,dy);
         if (training.active) return training.look(dx * (sensitivity ?? 0.004),dy * (sensitivity ?? 0.004));
         if (phase !== 'playing' || settings.isOpen || pounce.controlsCamera() || dogCatch.controlsCamera() || portal.controlsCamera() || huntSession.isEnded()) return;
         look.touched = performance.now();
@@ -1737,6 +1763,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     }
 
     function canHop() {
+        if(kingdom.invading)return false;
         return !player.underground && phase === 'playing' && !settings.isOpen && leaveZenEl.hidden && !huntSession.isEnded()
             && !pounce.isActive() && !dogCatch.isActive() && (ufo.boss || player.lunarLeft > 0 || summons.hops)
             && !player.controlsBlocked && !player.isStunned && !player.isRecovering && !player.isLocked && ufo.boss?.state !== 'ride';
@@ -1769,6 +1796,11 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
             run,
             sneak
         });
+        if(kingdom.invading){
+            if(pad.just.start){kingdom.defense.release(true);settings.setOpen(true);return;}
+            if(!kingdom.defense.open)applyStickLook(pad.lookX,pad.lookY,delta);
+            kingdom.defense.pad(pad);return;
+        }
         applyStickLook(pad.lookX, pad.lookY, delta);
         if (backyard.fight) {
             backyard.fight.applyPad(pad);
@@ -1806,9 +1838,10 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         player,
         canvas: renderer.domElement,
         onLook: (dx, dy) => applyLook(dx, dy, 0.0052),
-        onPounce: () => training.active ? training.pounce() : backyard.fight ? backyard.fight.pounce() : backyard.xeno ? backyard.xeno.toss() : backyard.ratshot ? backyard.ratshot.pounce() : backyard.race ? backyard.race.boost() : pounce.requestPounce(),
-        onClimb: () => treeClimb.requestUse(),
+        onPounce: () => kingdom.invading ? kingdom.defense.input("pounce") : training.active ? training.pounce() : backyard.fight ? backyard.fight.pounce() : backyard.xeno ? backyard.xeno.toss() : backyard.ratshot ? backyard.ratshot.pounce() : backyard.race ? backyard.race.boost() : pounce.requestPounce(),
+        onClimb: () => kingdom.invading ? kingdom.defense.input("climb") : treeClimb.requestUse(),
         onSkill: () => {
+            if(kingdom.invading)return kingdom.defense.input("skill");
             if (training.active) return training.skill();
             if (backyard.fight) return backyard.fight.dodge();
             if (backyard.xeno) return backyard.xeno.cloak();
@@ -1839,16 +1872,17 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                 showLook: inPlay,
                 showPause: phase !== 'menu' && phase !== 'cutscene' && !settings.isOpen && !huntSession.isEnded() && !dogCatch.isActive() && pounce.state !== 'qte',
                 hop: canHop() || saga.aboard,
-                fight: !!backyard.fight || !!backyard.ratshot || !!backyard.race || kingdom.fighting,
+                uses: kingdom.invading ? t(kingdom.defense.game?.action ? 'touch.use' : 'inv.attack') : '',
+                fight: !!backyard.fight || !!backyard.ratshot || !!backyard.race || kingdom.fighting || kingdom.invading,
                 race: !!backyard.race,
                 raceItem: !!backyard.race?.hasItem,
                 shot: !!backyard.ratshot,
                 hunt: !!backyard.xeno,
                 checking: !!backyard.xeno?.checking,
-                showSkill: canHop() || saga.aboard || (!!backyard.race && !backyard.race.race.trial && inPlay) || ((!!backyard.fight || !!backyard.xeno || !!backyard.ratshot) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (kingdom.checking || kingdom.fighting || pounce.state === 'qte' || dogCatch.state === 'qte'),
-                pounceReady: inPlay && (kingdom.inside ? kingdom.canPounce : backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : backyard.race ? backyard.race.canBoost : ufo.canAct || summons.canAct || !pounce.promptEl.hidden),
-                item: inPlay && playMode === 'zen' && !player.underground ? zenNight.held : null,
-                climbReady: inPlay && (kingdom.inside ? kingdom.near : kingdom.near || seatNear() || home.near || backyard.near || zenNight.near || crown.near || portal.near || !treeClimb.promptEl.hidden),
+                showSkill: kingdom.invading || canHop() || saga.aboard || (!!backyard.race && !backyard.race.race.trial && inPlay) || ((!!backyard.fight || !!backyard.xeno || !!backyard.ratshot) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (kingdom.checking || kingdom.fighting || pounce.state === 'qte' || dogCatch.state === 'qte'),
+                pounceReady: inPlay && (kingdom.invading ? !!kingdom.defense.game.target : kingdom.inside ? kingdom.canPounce : backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : backyard.race ? backyard.race.canBoost : ufo.canAct || summons.canAct || !pounce.promptEl.hidden),
+                item: inPlay && !kingdom.invading && playMode === 'zen' && !player.underground ? zenNight.held : null,
+                climbReady: inPlay && (kingdom.invading ? !!kingdom.defense.game.action : kingdom.inside ? kingdom.near : kingdom.near || seatNear() || home.near || backyard.near || zenNight.near || crown.near || portal.near || !treeClimb.promptEl.hidden),
                 burrow: kingdom.inside ? kingdom.near : kingdom.near || seatNear() || backyard.near || zenNight.near || crown.near || portal.near,
                 perched: player.isTreePerched
             };
@@ -1945,7 +1979,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
             }
             // The trader's stall stands in the yard, not in a burrow.
             if(saga.set)renderer.render(saga.set,camera);
-            else if(kingdom.inside)renderer.render(kingdom.frame(0),camera);
+            else if(kingdom.inside||kingdom.invading)renderer.render(kingdom.frame(0),camera);
             else if(player.underground)backyard.cellarFrame(0,renderer);
             else backyard.renderYard(renderer);
             minigameMenu.update(pad,delta);
@@ -1996,15 +2030,15 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
         const yard=playMode==='zen'&&phase==='playing'&&!player.underground;
         player.marketGear=yard?huntSession.wallet.profile.market:null;
         if(yard&&!paused)huntSession.wallet.market.tick(delta);
-        if(!paused && playMode==='zen' && !kingdom.filming && !kingdom.inside && !wake && phase!=='menu'){
+        if(!paused && playMode==='zen' && !kingdom.filming && !kingdom.inside && !kingdom.invading && !wake && phase!=='menu'){
             kingdom.tick(delta,dayNight.hour(),calm() && !player.isLocked && !after && !backyard.loading
                 && !ritual.current && !crown.filming && !saga.filming && !portal.controlsCamera() && !dog.chasing);
         }
-        if(kingdom.inside || kingdom.filming){
+        if(kingdom.inside || kingdom.filming || kingdom.invading){
             gameSfx.syncScoutWhistles(rats,true);
             const stage=kingdom.frame(paused?0:delta);
             if(kingdom.inside)compass.update(delta,kingdom.marks,player.container.position,look.yaw);
-            void gameMusic.update(delta,{phase:'playing',player,paused,cave:kingdom.inside,caveChase:kingdom.fighting?'fight':undefined,quiet:kingdom.filming&&!kingdom.inside});
+            void gameMusic.update(delta,{phase:'playing',player,paused,cave:kingdom.inside||kingdom.invading,caveChase:kingdom.fighting||kingdom.invading?'fight':undefined,quiet:kingdom.hushed||kingdom.filming&&!kingdom.inside});
             if(stage===scene){
                 dayNight.syncCatLight();catVfx.update(delta);
                 updateGrass(camera,puddles,backyard.burrowPosition);
@@ -2207,8 +2241,9 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                         }
                         if (phase === 'playing') dog.setProgress(playMode, pounce.catches, pounce.score);
                         if (!visitors.meeting) {
-                            if (phase === 'playing') updateNaps(delta, night);
-                            dog.update(delta, player, rats);
+                            const protecting=playMode==='zen'&&kingdom.story.allied;
+                            if (phase === 'playing'&&!protecting) updateNaps(delta, night);
+                            dog.update(delta, player, rats,protecting);
                         }
                     }
                     updateDogEntrance(delta);
@@ -2265,7 +2300,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
             if (!ritualScenes.active) councilBeam.update(ufo.ritualProgress > 0 ? council : null, delta, ufo.ritualProgress, { members: ritual.current?.members, cat: player.container.position });
             if (phase === 'playing') councilBeam.darken(sky, camera.position, delta);
             gameSfx.ritualHum(council, ufo.ritualProgress, delta);
-            if (phase === 'playing' && !huntSession.isEnded() && !player.isAbducted && !ufo.boss && dog.state !== 'sheltering' && !visitors.meeting && (dogIsPresent(dog) || visitors.extras.length)) dogCatch.update(delta, visitors.extras);
+            if (!(playMode==='zen'&&kingdom.story.allied) && phase === 'playing' && !huntSession.isEnded() && !player.isAbducted && !ufo.boss && dog.state !== 'sheltering' && !visitors.meeting && (dogIsPresent(dog) || visitors.extras.length)) dogCatch.update(delta, visitors.extras);
         }
 
         if (phase === 'menu') {

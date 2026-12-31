@@ -7,6 +7,7 @@ import { applyTerrainPose, sampleTerrainHeight } from '../core/collision.js';
 import { clearGardenSpot, distance } from '../systems/harvester.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { interruptRatConversation } from './ratConversation.js';
+import { found } from './foundRooms.js';
 import { burrowSchedule, canTurnGold, pickBurrow } from './backyardRules.js';
 import {clear,heistClockText} from './heistRules.js';
 import {guardKind} from './heist.js';
@@ -24,7 +25,7 @@ import '../styles/ratshot.css';
 import '../styles/racing.css';
 import '../styles/events.css';
 
-export function createBackyard({kingdom,palace,scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,onShotOffer,onShotEnd,onRaceEnd,casinoHooks,saucer}) {
+export function createBackyard({kingdom,palace,invasion,scene,renderer,player,rats,camera,look,environment,powerups,treeClimb,pounce,say,garden,onHeistEnd,onFightOffer,onFightWin,onFightEnd,onXenoEnd,onShotOffer,onShotEnd,onRaceEnd,casinoHooks,saucer}) {
     const cat=player.container.position;
     const header=document.createElement('div');
     const marker=document.createElement('div');
@@ -317,11 +318,14 @@ export function createBackyard({kingdom,palace,scene,renderer,player,rats,camera
         kingdom,
         /** The throne room of the Rat King. */
         palace,
+        /** The night of the invasion, on the lawn itself. */
+        invasion,
         heist:async()=>{await fetchCode(()=>import('./heistRoom.js'));return {scene:theWarehouse().scene};}
     }});
-    const TITLES={kingdom:'gate.city',palace:'palace.title',saucer:'ufo.title',casino:'casino.title',don:'lw.rat.don',lab:'xeno.title',fight:'fight.title',ratshot:'ratshot.title',race:'race.title',heist:'heist.title'};
+    const TITLES={invasion:'inv.title',kingdom:'gate.city',palace:'palace.title',saucer:'ufo.title',casino:'casino.title',don:'lw.rat.don',lab:'xeno.title',fight:'fight.title',ratshot:'ratshot.title',race:'race.title',heist:'heist.title'};
     const load=name=>loader.load(name,TITLES[name.split('-')[0]]);
     function startCasino(zen=false){
+        if(zen)found.find('casino');
         theCasino();
         goUnder();
         casino.start(zen);
@@ -422,7 +426,7 @@ export function createBackyard({kingdom,palace,scene,renderer,player,rats,camera
             lastBurrow=CASINO;
             return descend('casino',()=>startCasino(true));
         }
-        lastBurrow=chosen?BURROWS.indexOf(chosen):pickBurrow(lastBurrow===CASINO?-1:lastBurrow);
+        lastBurrow=chosen?BURROWS.indexOf(chosen):pickBurrow(lastBurrow===CASINO?-1:lastBurrow,Math.random,BURROWS.flatMap((id,i)=>found.has(id)?[]:[i]));
         chosen=null;
         if(BURROWS[lastBurrow]==='race'){
             // One quick race on any circuit, in the vehicle that was driven last.
@@ -433,13 +437,13 @@ export function createBackyard({kingdom,palace,scene,renderer,player,rats,camera
     }
     /** The yard waits at the burrow while the room below gets ready. */
     function descend(name,start){
-        void load(name).then(ok=>{ if(ok && safe && hole.visible && !player.underground)start(); });
+        void load(name).then(ok=>{ if(ok && safe && hole.visible && !player.underground){found.find(name.split('-')[0]);start();} });
         return true;
     }
     /** Somebody drags the cat down by the tail. The burrow opens right there, and that is also the way back. */
     function pullDown(name,pos,start){
         sinking=0;hole.visible=false;chosen=name;openHole(pos);chosen=null;age=riseTime+2;setRise(1);runner?.removeFromParent();
-        void load(name).then(ok=>{if(ok&&!player.underground)start();});
+        void load(name).then(ok=>{if(ok&&!player.underground){found.find(name.split('-')[0]);start();}});
     }
     let safe=false;
     reset();

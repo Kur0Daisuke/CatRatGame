@@ -31,7 +31,7 @@ export function streetMarket(day=Math.floor(Date.now()/86400000)){
     return [...stalls,{id:'shade',x:day%2?-15:15,z:5.35,role:'miner',stock:[0,1,2].map(offset=>goods[(day+offset)%goods.length])}];
 }
 export function price(state,shop,item){
-    return cost[item]-(state.orders[shop]%3===2?1:0);
+    return Math.max(1,cost[item]-(state.orders[shop]%3===2?1:0)-(state.allied?1:0));
 }
 export function createMarket(profile,save,rank,random=Math.random){
     const s=profile.market,owns=id=>s.owned.includes(id);

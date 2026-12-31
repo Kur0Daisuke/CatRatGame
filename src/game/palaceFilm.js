@@ -7,8 +7,8 @@ import { SEAT } from './palaceRoom.js';
 import { palaceFloor } from './throneRules.js';
 
 const { lerp, clamp } = T.MathUtils, ease = (v, a = 0, b = 1) => T.MathUtils.smoothstep(v, a, b), settle = u => 1 - (1 - clamp(u, 0, 1)) ** 3, mix = (a, b, u) => a.map((v, i) => lerp(v, b[i], u));
-/** Shots with their seconds, under 39 in all. The camera of every shot is in `cam`, what the actors do is in `act`. */
-const SHOTS = [['doors', 3.4], ['hall', 3.3], ['throne', 3.1], ['meet', 2.4], ['smaller', 2.3], ['rounder', 3], ['scroll', 2.5], ['c0', 3.1], ['c1', 3.1], ['c2', 3], ['answer', 2.4], ['remove', 3.2], ['lesson', 4.4]];
+/** Shots with their seconds, just under 40 in all. The camera of every shot is in `cam`, what the actors do is in `act`. */
+const SHOTS = [['gates', 3.1], ['spears', 2.8], ['hall', 3.9], ['throne', 2.9], ['meet', 2.4], ['smaller', 2.3], ['rounder', 2.9], ['scroll', 2.3], ['c0', 2.8], ['c1', 2.7], ['c2', 2.7], ['answer', 2.3], ['remove', 3], ['lesson', 3.8]];
 /** Where the Captain waits for his order. */
 const POST = { x: 3.4, z: -2.4 };
 
@@ -30,11 +30,15 @@ export function createPalaceFilm({ room, player, camera, keys, list }) {
     function attend(dt, x = POST.x, z = POST.z, yaw = -Math.PI / 2, state = 'watch', more = {}) { room.captain.draw(guard(), { x, z, yaw, state, ...more }, palaceFloor({ x, z }), dt, time); }
     function sentry(dt, cross = 0, x = 2.6) { sentries().forEach((g, i) => { const s = i ? 1 : -1; g.root.visible = true; g.root.position.set(s * x, 0, 11.5); g.root.rotation.y = cross ? Math.PI : -s * Math.PI / 2 - s * .5; g.play(cross ? 'guard' : 'salute'); g.update(dt, time); if (g.staff) g.staff.rotation.z = s * cross; }); }
 
-    // Two spears, then two doors.
-    act.doors = (u, dt, clock) => { const open = ease(clock, .5, 1.9), v = ease(clock, 1.3, 3.4); room.pose(open); sentry(dt, .78 * (1 - ease(clock, .9, 1.6)) + .001, 1.35 + .7 * ease(clock, 1, 1.8)); place(0, lerp(16, 12.4, v), Math.PI, dt, v > 0 && v < 1 ? 1 : 0); reign('eat', dt); attend(dt); if (clock > .45 && !seen) { seen = 1; gameSfx.heistSound('door'); } };
-    cam.doors = u => slide([1.5, .5, 7.4], [.5, 1.35, 8.3], [0, 1.6, 13], [0, .9, 13], ease(u));
-    act.hall = (u, dt) => { room.pose(1 - ease(u, 0, .4)); sentry(dt); place(.25, lerp(10.4, 1.2, u), Math.PI, dt, 1); reign('eat', dt); attend(dt); };
-    cam.hall = u => { const e = ease(u); slide([-1.05, .4, 10.3], [-1.2, 1.9, 4.4], [.8, 1.9, 5], [.1, 2, -9], e); }; cues.hall = () => gameSfx.fightBell(1);
+    // The hall is dark. Then there is a line of light, and somebody small stands in it.
+    act.gates = (u, dt, clock) => { const open = ease(clock, .45, 2.3), v = ease(clock, 1.1, 3.1); room.mood(.62 * (1 - ease(u, .6, 1))); room.pose(open); sentry(dt, .001, 2.05); place(0, lerp(17, 13.3, v), Math.PI, dt, v > 0 && v < 1 ? 1 : 0); room.evening(open, cat.position); reign('eat', dt); attend(dt); if (clock > .4 && !seen) { seen = 1; gameSfx.heistSound('door'); } };
+    cam.gates = u => slide([.5, .22, 4.6], [.12, .34, 7.1], [0, 1.5, 13], [0, .85, 13], ease(u)); cues.gates = () => { seen = 0; };
+    // Two spears close the way. The cat does not turn round.
+    act.spears = (u, dt, clock) => { const cross = .82 * ease(clock, .15, .4) * (1 - ease(clock, 1.75, 2.35)); room.mood(0); room.pose(1); sentry(dt, cross + .001, 1.32); place(0, lerp(13.3, 12.5, ease(clock, 0, .5)) - .9 * ease(clock, 2.2, 2.9), Math.PI, dt, clock < .4 || clock > 2.2 ? 1 : 0); cat.rotation.x = -.13 * ease(clock, .5, .9) * (1 - ease(clock, 2, 2.4)); room.evening(1, cat.position); reign('eat', dt); attend(dt); if (clock > .36 && !seen) { seen = 1; shake = .05; gameSfx.playShield(); } if (clock > 1.75 && seen < 2) { seen = 2; gameSfx.heistSound('swipe'); } };
+    cam.spears = u => slide([1.35, .5, 9.5], [.8, .42, 9.15], [0, .75, 12.2], [0, .62, 12.2], ease(u)); cues.spears = () => { seen = 0; };
+    // Down the whole length of the carpet, and every head turns.
+    act.hall = (u, dt) => { const out = 1 - ease(u, 0, .35); room.pose(out); sentry(dt, 0, 2.6); cat.rotation.x = 0; place(0, lerp(10.8, 3, u), Math.PI, dt, 1); room.evening(out, cat.position); room.court(u > .4 ? 'listen' : null); reign('eat', dt); attend(dt); };
+    cam.hall = u => { const e = ease(u, .1, 1); slide([.5, .36, 12.6], [-1.5, 2.9, 7.6], [0, .75, 6], [0, 1.9, -9], e); }; cues.hall = () => gameSfx.fightBell(2);
     act.throne = (u, dt, clock) => { place(1.1, lerp(-3.4, -5.8, ease(u, 0, .7)), Math.PI, dt, u < .7 ? 1 : 0); reign('eat', dt); attend(dt); if (clock > 1.6 + seen && seen < 2) { seen++; gameSfx.playBite(); } };
     cam.throne = u => slide([.5, .5, -4.4], [.35, 2.7, -6.1], [0, .7, -9.4], [0, 3.15, -10], ease(u, .08, .92)); cues.throne = () => { seen = 0; };
 
@@ -64,7 +68,7 @@ export function createPalaceFilm({ room, player, camera, keys, list }) {
     act.lesson = (u, dt) => { room.mood(1); place(-.25 * ease(u), 1.2, Math.PI); reign('king', dt); attend(dt, lerp(.9, 0, ease(u, 0, .5)), lerp(-3.6, -4.4, ease(u, 0, .5)), 0, u < .5 ? 'prowl' : 'set'); };
     cam.lesson = u => slide([5, .7, -2.2], [4.7, 1.15, -.7], [0, .5, -1.7], [0, .5, -1.6], ease(u)); cues.lesson = () => gameSfx.fightBell(1);
 
-    function rest() { stride?.rest(); stride = null; cat.rotation.z = 0; room.scroll(-99); room.court(null); room.pose(0); room.cheese.visible = false; for (const g of sentries()) if (g.staff) g.staff.rotation.z = 0; }
+    function rest() { stride?.rest(); stride = null; cat.rotation.z = 0; room.scroll(-99); room.evening(0); cat.rotation.x = 0; room.court(null); room.pose(0); room.cheese.visible = false; for (const g of sentries()) if (g.staff) g.staff.rotation.z = 0; }
     return {
         film,
         start(done) { said = list(); seen = 0; shake = 0; room.captain.cut(); room.mood(0); stride = catStride(player.catModel); films.now = SHOTS.map(([id, s]) => [id, s, [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]); film.start('now', () => { rest(); done(); }); },

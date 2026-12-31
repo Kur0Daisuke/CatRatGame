@@ -1,6 +1,8 @@
 // Chapter IV has its own progress. Earning six seals and seeing the gate are distinct.
 const flag = import.meta.env?.DEV && new URLSearchParams(location.search).get('kingdom');
-export const previewKingdom = ['1','city','palace'].includes(flag) ? flag : null;
+const invasion=import.meta.env?.DEV&&new URLSearchParams(location.search).get('invasion');
+export const invasionPreview=['1','cells','home','legs','guns','core'].includes(invasion)?invasion:null;
+export const previewKingdom = invasionPreview?'invasion': ['1','city','palace','rescue','truth','evening'].includes(flag) ? flag : null;
 export const gateKey = 'catrat-royal-gate-v1';
 
 export function gateProgress(storage, preview = false) {

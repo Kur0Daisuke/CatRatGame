@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {sardineTank} from './ratshotProps.js';
 import {marketStreet} from './marketStreet.js';
 import { graphics, shadowRes } from '../core/graphics.js';
 import { barrel, crate, dice, sacks } from './heistProps.js';
@@ -222,6 +223,27 @@ export function buildKingdom(rank) {
     const clock = new T.Group(); clock.position.set(0, 13.6, -19.95); scene.add(clock); const dial = (mat, size, z) => { const o = new T.Mesh(drum, mat); o.rotation.x = Math.PI / 2; o.scale.set(size, .15, size); o.position.z = z; clock.add(o); }; dial(M.gold, 3.3, 0); dial(M.lamp, 2.96, .06);
     for (let j = 0; j < 12; j++) { const a = TAU * j / 12, o = new T.Mesh(cube, M.dark); o.position.set(1.24 * Math.sin(a), 1.24 * Math.cos(a), .16); o.rotation.z = -a; o.scale.set(.09, j % 3 ? .2 : .34, .04); clock.add(o); } const hand = (w, l) => { const g = new T.Group(), o = new T.Mesh(cube, M.dark); o.position.set(0, l * .42, .2); o.scale.set(w, l, .04); g.add(o); clock.add(g); return g; }, minute = hand(.08, 1.2), hour = hand(.13, .8);
 
+    let repairs,engineer=null;
+    function mobilize(){
+        if(repairs)return;
+        repairs=sardineTank();
+        const {root}=repairs;
+        root.scale.setScalar(.66);root.position.set(-4,-.01,-10.02);root.rotation.y=1.18;
+        scene.add(root);
+        walls.push({x:-4,z:-10.02,w:1.54,d:1.1,low:true});
+        engineer=people.find(r=>r.role==='mechanic'&&!r.shop&&r.x<0);
+        if(engineer){
+            engineer.x=-2.89;engineer.z=-10.2;engineer.yaw=-Math.PI/2;
+            engineer.route=[[engineer.x,engineer.z,0,'work',engineer.yaw]];
+            engineer.index=0;engineer.task='work';engineer.walking=false;
+        }
+        for(const side of [-1,1])for(let n=0;n<3;n++){
+            const parcel=crate(n+9,n===2);
+            parcel.position.set(side*4.96,0,4.48+n*.79);
+            parcel.scale.setScalar(.72);scene.add(parcel);
+        }
+        for(const x of [-4.96,4.96])walls.push({x,z:5.27,w:.63,d:2.4,low:true});
+    }
     const cast = kingdomActors(scene, people), life = kingdomLife(people, walls, rank), eye = new T.Vector3(), target = new T.Vector3(); let last = 0, frame = 0;
     function follow(p, look) {
         target.set(p.x, p.y + .6, p.z);
@@ -230,7 +252,7 @@ export function buildKingdom(rank) {
         eye.set(p.x + x * arm, p.y + .68 + Math.sin(pitch) * 4.5, p.z + z * arm); return { eye, target };
     }
     return {
-        scene, shaft, shaftLamp, platform: PLATFORM, shops, walls, casinoDoor, follow, life, cast, people, balcony, train, carts, palaceLight: warm.at(-1),
+        scene, shaft, shaftLamp, mobilize, get engineer() { return engineer; }, platform: PLATFORM, shops, walls, casinoDoor, follow, life, cast, people, balcony, train, carts, palaceLight: warm.at(-1),
         /** `at` is what the camera looks at: the shadows and one small light stay with it. */
         update(time, at, camera) {
             const dt = Math.min(.1, Math.max(0, time - last)); last = time; frame++;
@@ -242,6 +264,7 @@ export function buildKingdom(rank) {
             for (let i = 0; i < SMOKE; i++) { const [x, y, z] = smokers[i % smokers.length], u = (time * .11 + i * .37) % 1; smokeAt[i * 3] = x + Math.sin(time * .5 + i) * .35 * u + u * .9; smokeAt[i * 3 + 1] = y + u * 5; smokeAt[i * 3 + 2] = z + Math.cos(time * .4 + i * 2) * .3 * u; } smokeGeo.attributes.position.needsUpdate = true;
             if (at) { if (!shaft.visible) { follow1.position.set(at.x, at.y + 1.6, at.z + .4); follow1.intensity = 7; } const gx = Math.round(at.x), gz = Math.round(at.z); key.target.position.set(gx, 0, gz); key.position.set(gx + 7, 26, gz + 9); key.target.updateMatrixWorld(); }
             if (key.castShadow && frame % 3 === 0) key.shadow.needsUpdate = true;
+            if(repairs)repairs.turret.rotation.y=.32*Math.sin(time*.68);
             cast.update(dt, time, camera);
         },
         /**

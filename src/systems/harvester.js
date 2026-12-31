@@ -34,9 +34,9 @@ export const RITUAL_SECONDS = 20;
 export const CRASH_SECONDS = 1 / 3;
 /** Leave if the cat stays unfound for this long. */
 export const SEARCH_GIVE_UP = 20;
-/** Nights between two visits, and the chance at dusk when one is due: likelier while the story is still going. */
+/** Nights between two visits, and the chance at dusk when one is due. After the story it never comes by itself. */
 export const VISIT_NIGHTS = 2;
-const DUSK_CHANCE = { story: 0.55, after: 0.25, sure: 1 };
+const DUSK_CHANCE = { story: 0.55, sure: 1 };
 
 // Ritual outcomes: 20% dark Shiba, 10% smoke, 40% boss, 30% cat summon.
 export function ritualOutcome(roll) {
@@ -91,7 +91,10 @@ export function visitSchedule(random = Math.random, story = () => true, { wait =
         }
 
         if (busy || cooldown || gathering || council) return;
-        if (dusk && nights >= dueNight && random() < DUSK_CHANCE[story() === 'sure' ? 'sure' : story() ? 'story' : 'after']) {
+        // The story is over: no visits, no fly-bys, nobody is collected. Only a ritual still brings the ship.
+        const tale = !zen || story();
+        if (!tale) return;
+        if (dusk && nights >= dueNight && random() < DUSK_CHANCE[tale === 'sure' ? 'sure' : 'story']) {
             nextVisit = gap();
             return summon();
         }

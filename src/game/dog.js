@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {cancelPouncerEngage} from './ratPouncer.js';
 import { thinScene } from '../core/simplifyModel.js';
 import { ModelLoader } from '../core/modelLoader.js';
 import {
@@ -449,7 +450,7 @@ export class Dog {
         }
     }
 
-    update(delta, player, rats = []) {
+    update(delta, player, rats = [], protecting = false) {
         if (!this.deployed || this.dropping) return;
         this.speech.syncNear();
         this.worldTime += delta;
@@ -464,12 +465,25 @@ export class Dog {
 
         let moving = false;
 
+        if(protecting&&this.napping)this.leaveNap('wander');
         if (this.napping) {
             this.updateDen(delta, player);
             return;
         }
 
-        if (this.state === 'caught') {
+        if(protecting){
+            this.stopBark();this.clearHunt();this.feedback.hide();
+            this.state='wander';this.homebound=false;
+            const pos=player.container.position;
+            const enemy=rats.find(r=>r.kind==='pouncer'&&r.isEngaging&&distanceXZ(pos,r.ratContainer.position)<6);
+            const goal=enemy?.ratContainer.position??pos;
+            moving=distanceXZ(this.container.position,goal)>(enemy?1:2.6);
+            if(moving)this.moveToward(goal.x,goal.z,5.2,delta);
+            if(enemy&&distanceXZ(this.container.position,goal)<1.6){
+                cancelPouncerEngage(enemy);enemy.beginFlee(this.container.position,'panic');
+                this.cue('growl');
+            }
+        }else if (this.state === 'caught') {
             if (player?.container) {
                 this.face(player.container.position.x, player.container.position.z, delta);
             }

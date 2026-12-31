@@ -24,6 +24,8 @@ export function wonBefore({ awards = [], fight = 0, chips = 0, race = false, sou
 export function createSeals(book = bestiary) {
     const held = () => SEAL_ROOMS.filter(room => book.met(sealPage(room)));
     return {
+        /** True once the King and the cat fight on the same side. The yard hears about it as well. */
+        allied: false,
         has: room => book.met(sealPage(room)),
         get count() { return held().length; },
         get rooms() { return held(); },
@@ -39,12 +41,13 @@ export function createSeals(book = bestiary) {
 }
 export const seals = createSeals();
 
-const KITTEN = 3, KINGDOM = 6, EXPLOITS = 2, WANTED = 4;
+const KITTEN = 3, KINGDOM = 6, EXPLOITS = 2, WANTED = 4, ALLY = 4;
 /**
  * What the rats of the yard say about the kingdom, as a key and the number of its lines, or null. They only mention what
  * this cat has really done.
  */
-export function gossip({ count, rooms }, random = Math.random) {
+export function gossip({ count, rooms, allied = false }, random = Math.random) {
+    if (allied) return random() < 0.3 ? ['dlg.royal.ally', ALLY] : null;
     if (count < 2) return random() < 0.12 && !count ? ['dlg.royal.kitten', KITTEN] : rooms.length && random() < 0.15 ? ['dlg.royal.' + rooms[0], EXPLOITS] : null;
     if (random() >= 0.24) return null;
     if (count >= 4 && random() < 0.35) return ['dlg.royal.wanted', WANTED];

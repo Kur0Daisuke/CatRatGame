@@ -25,8 +25,11 @@ function slice(triangles,center,normal,right,down,limit){
     return out;
 }
 
-/** The hunter's collar, cut to the neck it goes on. Everything is built in the space of the body mesh. */
-export function catCollar(mesh,box,toModel){
+/**
+ * The hunter's collar, cut to the neck it goes on. Everything is built in the space of the body mesh. With `protector` it is
+ * the old one of the first Protector: worn leather, dull gold, and an empty mounting in the shape of a crown.
+ */
+export function catCollar(mesh,box,toModel,{protector=false}={}){
     const size=box.getSize(new T.Vector3()),mid=box.getCenter(new T.Vector3()),unit=size.y;
     const normal=new T.Vector3(0,.8,.6),right=new T.Vector3(1,0,0),down=new T.Vector3(0,-.6,.8);
     const center=new T.Vector3(mid.x,box.max.y-size.y*.42,box.max.z-size.z*.215);
@@ -46,8 +49,8 @@ export function catCollar(mesh,box,toModel){
     rows.forEach((_,j)=>{for(let i=0;i<STEPS;i++)vertices.push(...point(j,i,unit*puff[j]).toArray());});
     for(let j=0;j<rows.length-1;j++)for(let i=0;i<STEPS;i++){const a=j*STEPS+i,b=j*STEPS+(i+1)%STEPS;faces.push(a,b,a+STEPS,b,b+STEPS,a+STEPS);}
     const band=new T.BufferGeometry();band.setAttribute('position',new T.Float32BufferAttribute(vertices,3));band.setIndex(faces);band.computeVertexNormals();
-    const leather=new T.MeshStandardMaterial({color:0x9c2226,roughness:.55,side:T.DoubleSide});
-    const gold=new T.MeshStandardMaterial({color:0xffbf50,metalness:1,roughness:.26,envMap:ringLight(),envMapIntensity:1.9});
+    const leather=new T.MeshStandardMaterial({color:protector?0x7d2a26:0x9c2226,roughness:protector?.85:.55,side:T.DoubleSide});
+    const gold=new T.MeshStandardMaterial({color:protector?0xc99a4e:0xffbf50,metalness:1,roughness:protector?.45:.26,envMap:ringLight(),envMapIntensity:1.9});
     add(band,leather);
     const loop=(row,extra,r,material)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:STEPS/2},(_,i)=>point(row,i*2,extra)),true),STEPS*2,r,6,true),material);
     loop(0,unit*.013,unit*.0085,gold);loop(4,unit*.013,unit*.0085,gold);
@@ -57,6 +60,17 @@ export function catCollar(mesh,box,toModel){
     const front=down.clone().multiplyScalar(.35).add(normal).normalize();
     face.setFromUnitVectors(new T.Vector3(0,0,1),new T.Vector3(0,.12,1).normalize());
     const hook=point(4,chin,unit*.03);
+    if(protector){
+        // Five points and a base, open in the middle. Small claws stand around it and hold nothing.
+        const crown=k=>[[-1,-.72],[1,-.72],[1.16,.62],[.5,.02],[0,.92],[-.5,.02],[-1.16,.62]].map(([x,y])=>new T.Vector2(x*k*unit*.074,(y+.05)*k*unit*.074));
+        const rim=new T.Shape(crown(1)),mount=new T.Group();rim.holes.push(new T.Path(crown(.7).reverse()));
+        const frame=new T.Mesh(new T.ExtrudeGeometry(rim,{depth:unit*.022,bevelEnabled:true,bevelSize:unit*.004,bevelThickness:unit*.004,bevelSegments:2,curveSegments:2}),gold);
+        const hollow=new T.Mesh(new T.ShapeGeometry(new T.Shape(crown(.86))),new T.MeshStandardMaterial({color:0x1a0f0c,roughness:1,side:T.DoubleSide}));hollow.position.z=unit*.004;
+        for(const [x,y] of [[-1.16,.62],[0,.92],[1.16,.62]]){const pearl=new T.Mesh(new T.SphereGeometry(unit*.0135,12,9),gold);pearl.position.set(x*unit*.074,(y+.13)*unit*.074,unit*.012);mount.add(pearl);}
+        for(const [x,y] of [[-.62,-.42],[.62,-.42],[0,.3]]){const claw=new T.Mesh(new T.ConeGeometry(unit*.006,unit*.022,7).rotateX(Math.PI/2),gold);claw.position.set(x*unit*.074,y*unit*.074,unit*.028);mount.add(claw);}
+        frame.castShadow=true;mount.add(frame,hollow);mount.quaternion.copy(face);mount.position.copy(point(2,chin,unit*.05)).add(new T.Vector3(0,-unit*.03,unit*.03));gear.add(mount);
+        gear.applyMatrix4(new T.Matrix4().copy(toModel).invert());return gear;
+    }
     const ring=add(new T.TorusGeometry(unit*.026,unit*.0065,8,20),gold);ring.position.copy(hook).addScaledVector(front,unit*.004);ring.rotation.y=Math.PI/2;
     const art=document.createElement('canvas');art.width=art.height=128;
     const c=art.getContext('2d');c.fillStyle='#e9ae45';c.fillRect(0,0,128,128);c.strokeStyle='#8c5a17';c.lineWidth=5;c.beginPath();c.arc(64,64,52,0,TAU);c.stroke();c.fillStyle='#7a4a12';

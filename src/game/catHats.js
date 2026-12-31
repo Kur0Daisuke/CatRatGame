@@ -73,7 +73,7 @@ function isHatNode(object) {
     return false;
 }
 
-function bodyMesh(model) {
+export function bodyMesh(model) {
     let best = null;
     let bestVol = -1;
     model.traverse((child) => {
@@ -110,7 +110,7 @@ function meshToModel(model, mesh) {
     return new THREE.Matrix4().multiplyMatrices(invModel, mesh.matrixWorld);
 }
 
-function boundsInModel(model, mesh) {
+export function boundsInModel(model, mesh) {
     const toModel = meshToModel(model, mesh);
     const position = mesh.geometry.getAttribute('position');
     const box = new THREE.Box3();

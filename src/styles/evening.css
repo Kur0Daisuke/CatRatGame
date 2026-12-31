@@ -1,0 +1,14 @@
+/* The last evening in the city: a list on the left, and one line of news below the compass. */
+.evening-board[hidden],.evening-news[hidden],body:not(.in-kingdom) :is(.evening-board,.evening-news),body:not([data-phase=playing]) :is(.evening-board,.evening-news),body:is(.settings-open,.heist-film,.in-palace) :is(.evening-board,.evening-news){display:none}
+.evening-board{position:fixed;z-index:16;left:2.2vw;top:calc(3vh + 54px);box-sizing:border-box;width:max-content;max-width:min(300px,34vw);padding:10px 16px 11px 13px;pointer-events:none;color:#ffe9c2;font:500 15px/1.35 Oswald,sans-serif;background:linear-gradient(100deg,#1d130deb,#1d130dc4 75%,#1d130d70);border-left:3px solid #e8ab3f}
+.evening-board b{display:block;margin-bottom:4px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#ffcf6a}
+.evening-board p{display:flex;gap:8px;margin:3px 0}
+.evening-board i{flex:none;min-width:26px;font-style:normal;color:#ffcf6a;text-align:center}
+.evening-board .is-done{color:#a9c48d}.evening-board .is-done i{color:#b9dc8b}
+.evening-news{position:fixed;z-index:17;left:50%;top:82px;box-sizing:border-box;width:max-content;max-width:min(620px,56vw);margin:0;padding:8px 20px 9px;transform:translateX(-50%);pointer-events:none;text-align:center;color:#fff0cf;font:500 17px/1.35 Oswald,sans-serif;background:#1d130deb;box-shadow:0 0 0 1px #e8ab3f73,0 4px 12px #0008;animation:evening-in .25s ease-out}
+:is(.evening-board,.evening-news):lang(my){font-family:"Noto Sans Myanmar",sans-serif;letter-spacing:0;line-height:1.6}
+@keyframes evening-in{from{opacity:0;transform:translate(-50%,-8px)}}
+body.in-kingdom.is-guided:not(.settings-open,.heist-film,.in-palace)[data-phase=playing] .compass{display:block}
+@media(max-width:840px),(max-height:520px){.evening-board{top:calc(3vh + 40px);padding:5px 9px 6px;font-size:12px;line-height:1.25}.evening-board p{margin:1px 0;gap:5px}.evening-board i{min-width:20px}.evening-news{top:52px;font-size:14px;padding:5px 12px 6px;max-width:50vw}}
+@media(max-width:620px) and (orientation:portrait){.evening-board{top:calc(env(safe-area-inset-top) + 62px);max-width:58vw}.evening-news{top:auto;bottom:34%;max-width:86vw}body.is-guided .evening-board{top:calc(env(safe-area-inset-top) + 142px)}}
+@media(prefers-reduced-motion:reduce){.evening-news{animation:none}}

@@ -123,6 +123,8 @@ import { catNightLightIntensity } from '../src/systems/dayNight.js';
 
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
 import './royalMarket.test.js';
+import './chapterFive.test.js';
+import './defense.test.js';
 import './kingdomFair.test.js';
 import {readMarket} from '../src/game/royalMarket.js';
 import {population, moveCitizens, closestCitizen, meet, personalLine} from '../src/game/kingdomPeople.js';
@@ -196,27 +198,27 @@ describe('Crown Plaza residents',()=>{
     });
 });
 
-import {CAPTAIN,COLUMNS,RoyalDuel,STAGES,charges,keepInHall,palaceFloor,palaceRecord,strikes} from '../src/game/throneRules.js';
+import {CAPTAIN,COLUMNS,KING_STAGES,RoyalDuel,STAGES,charges,keepInHall,palaceFloor,palaceRecord,strikes} from '../src/game/throneRules.js';
 
 describe('The throne room',()=>{
     const dice=seed=>()=>(seed=seed*16807%2147483647)/2147483647,gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
     /** Plays a whole fight. `act` is the player, called before every step. */
-    const play=(seed,act,seconds=240)=>{
-        const cat={x:0,z:1.2},duel=new RoyalDuel(cat,dice(seed)),seen=[];
-        for(let i=0;i<seconds*60&&!duel.over;i++){act?.(duel,cat);duel.update(1/60,cat);seen.push(...duel.drain());for(const q of [cat,duel.captain]){const r={x:q.x,z:q.z,def:q.def};assert.ok(!duel.contain(r)||gap(r,q)<.05,'nobody leaves the hall');}}
+    const play=(seed,act,seconds=240,who='captain')=>{
+        const cat={x:0,z:1.2},duel=new RoyalDuel(cat,dice(seed),who),seen=[];
+        for(let i=0;i<seconds*60&&!duel.over;i++){act?.(duel,cat);duel.update(1/60,cat);seen.push(...duel.drain());for(const q of [cat,duel.main]){const r={x:q.x,z:q.z,def:q.def};assert.ok(!duel.contain(r)||gap(r,q)<.05,'nobody leaves the hall');}}
         return {duel,cat,seen,count:type=>seen.filter(e=>e.type===type).length};
     };
     const walk=(cat,to,speed)=>{const d=gap(cat,to);if(d>.05){cat.x+=(to.x-cat.x)/d*Math.min(d,speed/60);cat.z+=(to.z-cat.z)/d*Math.min(d,speed/60);}keepInHall(cat);};
     /** Dodges in the last moment, and only attacks somebody who is open. */
-    const master=(d,cat)=>{const foe=d.captain;if(d.impact(foe,cat)<.1)d.dodge(cat,Math.cos(foe.yaw),-Math.sin(foe.yaw));if(foe.state==='open'){if(!d.pounce(cat)&&!d.act)walk(cat,foe,4);d.swipe(cat);}};
+    const master=(d,cat)=>{const foe=d.main,first=d.foes.reduce((a,b)=>d.impact(b,cat)<d.impact(a,cat)?b:a);if(d.impact(first,cat)<.1)d.dodge(cat,Math.cos(first.yaw),-Math.sin(first.yaw));if(foe.state==='open'){if(!d.pounce(cat)&&!d.act)walk(cat,foe,4);d.swipe(cat);}};
     it('gives the cat time before the bell and throws out one that never moves',()=>{
         const {duel,seen,count}=play(7);
         assert.equal(duel.phase,'lost');assert.equal(count('hurt'),5);assert.ok(seen.findIndex(e=>e.type==='bell')<seen.findIndex(e=>e.type==='alert'));
         const early=new RoyalDuel({x:0,z:1.2},dice(7));for(let i=0;i<150;i++)early.update(1/60,early.cat);assert.equal(early.phase,'enter');assert.equal(early.dodge(early.cat),false);
     });
     it('can be won without a scratch by a cat that dodges late, and gets harder twice on the way',()=>{
-        for(const seed of [3,11,29,71]){
-            const {duel,count,seen}=play(seed,master);
+        for(const who of ['captain','king'])for(const seed of [3,11,29,71]){
+            const {duel,count,seen}=play(seed,master,240,who);
             assert.equal(duel.phase,'cleared','seed '+seed);assert.ok(duel.hearts>=4);assert.ok(count('perfect')>4);
             assert.deepEqual(seen.filter(e=>e.type==='stage').map(e=>e.n),[1,2]);assert.ok(duel.elapsed>25,'not over in a moment');
         }
@@ -225,13 +227,13 @@ describe('The throne room',()=>{
         const cat={x:0,z:9},duel=new RoyalDuel(cat,dice(5));for(let i=0;i<170;i++)duel.update(1/60,cat);
         for(let n=0;n<3;n++){assert.ok(duel.dodge(cat,1,0));for(let i=0;i<40;i++)duel.update(1/60,cat);}
         assert.ok(duel.stamina<1);assert.equal(duel.dodge(cat,1,0),false);assert.ok(duel.drain().some(e=>e.type==='tired'));
-        const panic=play(13,(d,q)=>{if(d.captain.state==='windup')d.dodge(q,1,0);});assert.equal(panic.duel.phase,'lost','rolling around does not help');
+        const panic=play(13,(d,q)=>{if(d.main.state==='windup')d.dodge(q,1,0);});assert.equal(panic.duel.phase,'lost','rolling around does not help');
         for(const at of [{x:6.9,z:3.7},{x:-6.6,z:-.7},{x:7.4,z:12.3},{x:3,z:-11.9},{x:4.4,z:-9},{x:-4.6,z:6}]){const duel=new RoyalDuel({...at},dice(9));for(let i=0;i<9000&&!duel.over;i++)duel.update(1/60,duel.cat);assert.equal(duel.phase,'lost','no hiding at '+at.x+' '+at.z);}
     });
     it('stops a charge at columns and at the throne and leaves the Captain open for it',()=>{
         assert.equal(strikes({x:0,z:3},Math.PI).what,'throne');assert.equal(strikes({x:0,z:3},0).what,'wall');assert.equal(strikes({x:0,z:COLUMNS[0].z},-Math.PI/2).what,'column');
         for(const [at,from,what] of [[{x:0,z:-7.6},{x:0,z:-3},'throne'],[{x:3.4,z:3.75},{x:-1,z:3.75},'column']]){
-            const cat={...at},duel=new RoyalDuel(cat,dice(2)),foe=duel.captain;for(let i=0;i<160;i++)duel.update(1/60,cat);
+            const cat={...at},duel=new RoyalDuel(cat,dice(2)),foe=duel.main;for(let i=0;i<160;i++)duel.update(1/60,cat);
             Object.assign(cat,at);Object.assign(foe,from,{state:'shake',move:'charge',t:.2,span:.2,bluff:false});duel.track(foe,cat);assert.ok(duel.baited);
             const seen=[];for(let i=0;i<120&&foe.state!=='open';i++){if(foe.state==='strike'&&gap(foe,cat)<1.5)duel.dodge(cat,Math.cos(foe.yaw),-Math.sin(foe.yaw));duel.update(1/60,cat);seen.push(...duel.drain());}
             assert.equal(seen.find(e=>e.type==='crash')?.what,what);assert.equal(foe.state,'open');assert.ok(foe.t>CAPTAIN.open+.9);assert.equal(duel.hearts,5);
@@ -239,10 +241,31 @@ describe('The throne room',()=>{
         assert.equal(palaceFloor({x:0,z:0}),0);assert.ok(palaceFloor({x:0,z:-9})>.3);
         const p={x:0,z:-10.7};assert.ok(keepInHall(p));assert.ok(Math.abs(p.z+10.7)>1.2||Math.abs(p.x)>1.7);
     });
+    it('sends squires one after the other, far enough apart to dodge each, and leaves the caller open if none of them hits',()=>{
+        for(const who of ['captain','king'])for(const seed of [4,8,15]){
+            const cat={x:0,z:1.2},duel=new RoyalDuel(cat,dice(seed),who),foe=duel.main;for(let i=0;i<170;i++)duel.update(1/60,cat);
+            Object.assign(cat,{x:0,z:1.2});duel.hearts=5;duel.safe=0;duel.act=null;duel.stage=2;duel.next='call';foe.guard=0;duel.begin(foe);assert.equal(foe.state,'call');duel.drain();
+            const seen=[],lands=[];for(let i=0;i<1200&&foe.state==='call';i++){for(const q of duel.squires)if(q.state==='strike'&&!q.noted){q.noted=1;lands.push(i/60+duel.impact(q,cat));}
+                const first=duel.foes.reduce((a,b)=>duel.impact(b,cat)<duel.impact(a,cat)?b:a);if(duel.impact(first,cat)<.1)duel.dodge(cat,Math.cos(first.yaw),-Math.sin(first.yaw));duel.update(1/60,cat);const now=duel.drain();for(const e of now)if(e.type==='squire')assert.ok(gap(e,cat)>2.4,'they come from a distance');seen.push(...now);}
+            const n=(who==='king'?KING_STAGES:STAGES)[2].squires;assert.equal(seen.filter(e=>e.type==='squire').length,n);assert.ok(!seen.some(e=>e.type==='hurt'));assert.ok(seen.some(e=>e.type==='clean'));assert.equal(foe.state,'open');
+            assert.equal(lands.length,n);for(let i=1;i<n;i++)assert.ok(lands[i]-lands[i-1]>.4,'time for the next one');
+            for(let i=0;i<120;i++)duel.update(1/60,cat);assert.equal(duel.squires.length,0,'nobody stays behind');
+        }
+        const cat={x:0,z:1.2},duel=new RoyalDuel(cat,dice(4));for(let i=0;i<170;i++)duel.update(1/60,cat);duel.hearts=5;duel.stage=1;duel.next='call';duel.begin(duel.main);let kicked=0;
+        for(let i=0;i<400&&duel.main.state==='call';i++){const q=duel.squires.find(f=>f.state==='shake'&&gap(f,cat)<1.2);if(q){duel.swipe(cat);if(q.state==='ko')kicked++;}else{const f=duel.squires.find(f=>f.state==='shake');if(f&&!duel.act){const d=gap(f,cat);cat.x+=(f.x-cat.x)/d*4.8/60;cat.z+=(f.z-cat.z)/d*4.8/60;}}duel.update(1/60,cat);}
+        assert.ok(kicked>0,'one kick is enough for a squire');
+    });
+    it('makes the King answer a cat that strikes first, and throws a crown that comes back',()=>{
+        const ready=()=>{const cat={x:0,z:-3.9},duel=new RoyalDuel(cat,dice(6),'king');for(let i=0;i<157;i++)duel.update(1/60,cat);duel.phase='fight';Object.assign(cat,{x:0,z:-3.9});Object.assign(duel.main,{x:0,z:-5,state:'stalk',guard:0});duel.safe=duel.swipeCool=0;duel.act=null;duel.hearts=5;duel.drain();return {cat,duel,foe:duel.main};};
+        {const {cat,duel,foe}=ready();duel.next='stance';duel.begin(foe);const hp=foe.hp;assert.ok(duel.swipe(cat));assert.equal(foe.hp,hp,'the blade is up');assert.ok(duel.drain().some(e=>e.type==='riposte'));for(let i=0;i<40;i++)duel.update(1/60,cat);assert.equal(duel.hearts,4);}
+        {const {cat,duel,foe}=ready();duel.next='stance';duel.begin(foe);for(let i=0;i<110&&foe.state==='stance';i++)duel.update(1/60,cat);assert.equal(foe.state,'open','patience is rewarded');assert.equal(duel.hearts,5);}
+        {const {cat,duel,foe}=ready();duel.next='lure';duel.begin(foe);assert.equal(duel.pounceTarget(cat),null,'he only looks open');}
+        {const {cat,duel,foe}=ready();cat.z=-.5;duel.next='crown';duel.begin(foe);let passes=0,was=false;for(let i=0;i<500&&foe.state!=='open';i++){duel.safe=9;duel.update(1/60,cat);const near=foe.state==='strike'&&gap(duel.crownAt(foe),cat)<.5;if(near&&!was)passes++;was=near;}assert.equal(passes,2,'out and back');}
+    });
     it('only learns moves the rules know, and says everything in three languages',async()=>{
         const all=await Promise.all(['en','ja','my'].map(async l=>(await import('../src/i18n/'+l+'.js')).default));
-        for(const {moves} of STAGES)for(const m of moves)assert.ok(['combo','lunge','charge','spin','feint','slam'].includes(m));
-        for(const k of ['captain','captain.line','captain.tip','captain.charge','captain.stage1','captain.stage2','captain.yield','f.remove','f.lesson','won.title','lost.title'])for(const text of all)assert.ok(text['palace.'+k],k);
+        for(const {moves} of [...STAGES,...KING_STAGES])for(const m of moves)assert.ok(['combo','lunge','charge','spin','feint','slam','dash','lure','crown','stance','call'].includes(m));
+        for(const k of ['captain','captain.line','captain.tip','captain.charge','captain.stage1','captain.stage2','captain.call','captain.clean','king','king.line','king.tip','king.stage1','king.stage2','king.call','king.stance','king.lure','king.crown','k.last','k.rise','k.blade','k.eyes','k.well','k.earned','f.remove','f.lesson','kinglost.title','knight','knight.leg','knight.arm','knight.core','knight.hot','knight.last','climb.title','climb.key','rescue.title','rescue.key','m.board','m.pilot','m.trick','m.flicker','m.why','m.what','m.whyme','m.dunno','m.laugh','knightwon.title','knightwon.text','knightlost.title','duels','choose.title','duel.captain','duel.king','duel.knight','duel.won','duel.lost','btn.other','btn.giveup','lost.title'])for(const text of all)assert.ok(text['palace.'+k],k);
         for(const text of all)for(const key of ['{dodge}','{kick}','{pounce}'])assert.ok(text['palace.f.lesson'].includes(key));
     });
     it('reads out only what was saved, three charges at most, and remembers a victory',async()=>{
@@ -254,9 +277,85 @@ describe('The throne room',()=>{
         assert.deepEqual(ids(all),['catches','cup','helmet']);assert.equal(all.answer,'gift');
         assert.equal(charges({cups:1}).answer,'fair');assert.equal(charges({raceWins:1}).answer,'rather');
         let saved=null;const store={getItem:()=>saved,setItem:(_,v)=>{saved=v;}};
-        assert.equal(palaceRecord(store).won,false);palaceRecord(store).win();assert.equal(palaceRecord(store).won,true);
+        assert.equal(palaceRecord(store).captain,false);palaceRecord(store).beat('captain');assert.equal(palaceRecord(store).captain,true);assert.equal(palaceRecord(store).king,false);
+        palaceRecord(store).beat('king');palaceRecord(store).beat('captain');assert.equal(palaceRecord(store).king,true,'never forgotten');saved='won';assert.equal(palaceRecord(store).captain,true,'an older save still counts');
         const en=(await import('../src/i18n/en.js')).default;
         for(const {id} of [...all.list,...charges().list,...charges({raceWins:1,chips:5000}).list])assert.ok(en['palace.c.'+id],id);
+    });
+});
+
+import {Check,FRONT,KnightDuel,PARTS,SPOTS,SWEEPS} from '../src/game/knightRules.js';
+
+describe('The mechanical knight',()=>{
+    const dice=seed=>()=>(seed=seed*16807%2147483647)/2147483647,gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+    const go=(cat,to,v)=>{const d=gap(cat,to);if(d>.05){cat.x+=(to.x-cat.x)/d*Math.min(d,v/60);cat.z+=(to.z-cat.z)/d*Math.min(d,v/60);}};
+    /** Walks at the pace of a cat, dodges late, kicks missiles back and pounces on the open core. */
+    const careful=(d,cat)=>{
+        const foe=d.main;if(d.check){const b=d.check.bar;if(b.qteMarker>b.qteZoneStart+.03&&b.qteMarker<b.qteZoneStart+b.qteRoundZoneWidth-.03)d.press();return;}
+        if(d.missiles.some(m=>m.state==='strike'&&gap(m,cat)<1.7))d.swipe(cat);
+        const [left,q]=d.foes.map(f=>[d.impact(f,cat),f]).sort((a,b)=>a[0]-b[0])[0];if(q.kind!=='missile'&&left<.1){const a=Math.atan2(cat.x-foe.x,cat.z-foe.z)+1.2;d.dodge(cat,Math.sin(a),Math.cos(a));}
+        if(d.thieves.some(f=>f.state!=='ko'&&gap(f,cat)<1.6))d.swipe(cat);
+        if(d.act)return;if(foe.state==='open'){if(!d.pounce(cat))go(cat,foe,2);return;}
+        if(foe.move==='vacuum'&&foe.state==='strike'&&d.drawn(foe,cat)){const s=cat.x>foe.x?1:-1;go(cat,{x:cat.x+Math.cos(foe.yaw)*s,z:cat.z-Math.sin(foe.yaw)*s},2);return;}
+        if(!d.part&&d.barrels.length){const b=[...d.barrels].sort((a,b)=>gap(a,foe)-gap(b,foe))[0];if(gap(b,cat)>.8)go(cat,b,2);}
+    };
+    const play=(seed,act,part=0,seconds=200)=>{const cat={x:0,z:2.6},d=new KnightDuel(cat,dice(seed),part),seen=[];for(let i=0;i<seconds*60&&!d.over;i++){act?.(d,cat,i);d.update(1/60,cat);seen.push(...d.drain());assert.ok(Math.abs(cat.x)<5&&cat.z>-6.2&&cat.z<11,'nobody leaves the hall');}return {d,cat,seen,count:t=>seen.filter(e=>e.type===t).length};};
+    const start=part=>{const cat={x:0,z:2.6},d=new KnightDuel(cat,dice(5),part);for(let i=0;i<160;i++)d.update(1/60,cat);d.drain();d.hearts=5;d.safe=0;return {cat,d,foe:d.main};};
+    it('falls apart in three steps for a careful cat, and flattens one that stands still or only hits buttons',()=>{
+        for(const seed of [3,11,29,71]){const {d,seen}=play(seed,careful);assert.equal(d.phase,'cleared','seed '+seed);assert.deepEqual(seen.filter(e=>e.type==='break').map(e=>e.id),PARTS.map(p=>p.id));assert.ok(d.hearts>=3);assert.ok(d.elapsed>25&&d.elapsed<100,'neither short nor endless');}
+        assert.equal(play(3).d.phase,'lost');assert.equal(play(3,(d,cat,i)=>{if(i%20===0)d.swipe(cat);if(i%45===0)d.dodge(cat,Math.sin(i),Math.cos(i));if(i%50===0)d.pounce(cat);if(i%30===0)d.press();}).d.phase,'lost');
+    });
+    it('loses its leg only to powder, and there is always another keg',()=>{
+        const {cat,d,foe}=start(0);assert.equal(d.barrels.length,3);foe.x=0;foe.z=-3;
+        const stamp=()=>{d.safe=9;foe.state='stalk';foe.wait=0;d.turn=0;d.begin(foe);for(let i=0;i<200&&foe.state!=='reel'&&foe.state!=='stalk';i++)d.update(1/60,cat);};
+        d.barrels=[];d.nextBarrel=99;Object.assign(cat,{x:0,z:1});stamp();assert.equal(d.parts[0].hp,3,'the floor does not hurt it');
+        d.barrels=[];d.place([.8,1],1);Object.assign(cat,{x:0,z:1});stamp();assert.equal(d.parts[0].hp,2);assert.equal(d.barrels.length,0);d.raidClock=99;
+        foe.state='held';for(let i=0;i<60*12;i++)d.update(1/60,cat);assert.equal(d.barrels.length,3);for(const b of d.barrels)assert.ok(SPOTS.some(([x,z])=>x===b.x&&z===b.z));
+        assert.ok(d.swipe(Object.assign(cat,{x:foe.x,z:foe.z+2}))||true);assert.equal(d.parts[0].hp,2,'claws do nothing');
+    });
+    it('gets its own missiles back from a kick, and only from a kick in time',()=>{
+        const {cat,d,foe}=start(1);d.launch(foe,cat,1);foe.state='held';const m=d.missiles[0];for(let i=0;i<200&&!(m.state==='strike'&&gap(m,cat)<1.4);i++)d.update(1/60,cat);
+        assert.equal(m.state,'strike');assert.ok(d.swipe(cat));assert.equal(m.state,'back');for(let i=0;i<90;i++)d.update(1/60,cat);assert.equal(d.parts[1].hp,2);assert.equal(d.hearts,5);
+        const late=start(1);late.d.launch(late.foe,late.cat,1);late.foe.state='held';late.d.swipe(late.cat);for(let i=0;i<200;i++)late.d.update(1/60,late.cat);assert.equal(late.d.hearts,4,'too early is too early');assert.equal(late.d.parts[1].hp,3);
+    });
+    it('can be climbed when it overheats, shakes the cat off after a miss, and overheats again',()=>{
+        const {cat,d,foe}=start(2);assert.equal(d.pounceTarget(cat),null);d.turn=2;foe.state='stalk';d.begin(foe);assert.equal(foe.state,'open');Object.assign(cat,{x:foe.x,z:foe.z+3});assert.ok(d.pounce(cat));for(let i=0;i<40&&!d.check;i++)d.update(1/60,cat);
+        assert.ok(d.check);d.check.bar.qteMarker=0;assert.equal(d.press(),'miss');d.update(1/60,cat);assert.ok(d.check,'the answer stays on the screen for a moment');for(let i=0;i<32;i++)d.update(1/60,cat);assert.equal(d.check,null);assert.equal(d.parts[2].hp,3);assert.equal(d.hearts,5,'a slip costs time, not a heart');
+        let again=false;for(let i=0;i<60*20&&!again;i++){d.safe=9;d.update(1/60,cat);again=foe.state==='open';}assert.ok(again);
+    });
+    it('says at every moment what to do, and holds time until a trick has worked once',async()=>{
+        const {cat,d,foe}=start(0),en=(await import('../src/i18n/en.js')).default;Object.assign(foe,{x:0,z:-3,state:'stalk',wait:9});d.barrels=[];d.place([.8,1],1);Object.assign(cat,{x:-2,z:4});assert.equal(d.hint(cat).id,'go');Object.assign(cat,{x:0,z:1});assert.equal(d.hint(cat).id,'wait');
+        d.turn=0;d.begin(foe);const ids=new Set();for(let i=0;i<300&&!d.lesson;i++){d.update(1/60,cat);ids.add(d.hint(cat).id);}assert.ok(ids.has('still'));assert.equal(d.lesson,'dodge');assert.equal(d.hint(cat).cue,'dodge');assert.ok(d.scale(1)<.1);
+        d.stamina=1;assert.ok(d.dodge(cat,-1,0));for(let i=0;i<60;i++)d.update(1/60,cat);assert.ok(d.learnt.has('dodge'));assert.equal(d.hearts,5);assert.equal(d.parts[0].hp,2);
+        const arm=start(1);arm.d.launch(arm.foe,arm.cat,1);arm.foe.state='held';for(let i=0;i<200&&!arm.d.lesson;i++)arm.d.update(1/60,arm.cat);assert.equal(arm.d.lesson,'kick');assert.equal(arm.d.hint(arm.cat).cue,'kick');assert.ok(arm.d.swipe(arm.cat));assert.ok(arm.d.learnt.has('kick'));assert.equal(arm.d.lesson,'');
+        const core=start(2);Object.assign(core.foe,{state:'stalk',wait:9});assert.deepEqual([core.d.hint(core.cat).id,core.d.hint(core.cat).n],['heat',2]);core.foe.state='open';assert.equal(core.d.hint(core.cat).id,'open');
+        for(const id of ['go','wait','still','now','tail','laser','vacuum','arm','volley','kick','heat','open','thief','bluff'])assert.ok(en['palace.hint.'+id],id);for(const p of PARTS)assert.ok(en['palace.part.'+p.id]&&en['palace.knight.'+p.id]);
+    });
+    it('sends squires for the powder after the first hit, and one kick makes them drop it',()=>{
+        const {cat,d,foe}=start(0);foe.state='held';d.barrels=[];d.nextBarrel=99;d.place([0,4],1);Object.assign(cat,{x:3,z:0});for(let i=0;i<60*8;i++)d.update(1/60,cat);assert.equal(d.thieves.length,0,'not before it has been hit');
+        d.parts[0].hp=2;d.raidClock=0;for(let i=0;i<60*8&&!d.thieves.some(f=>f.state==='out');i++)d.update(1/60,cat);const f=d.thieves[0],b=d.barrels[0];assert.equal(b.by,f);assert.equal(d.keg(cat),null,'a keg on somebody\'s back is no place to stand');
+        Object.assign(cat,{x:f.x+.8,z:f.z});assert.equal(d.hint(cat).id,'thief');assert.ok(d.swipe(cat));assert.equal(f.state,'ko');assert.equal(b.by,null);assert.equal(d.barrels.length,1);
+        d.raidClock=0;Object.assign(cat,{x:-3,z:-4});for(let i=0;i<60*12&&d.barrels.includes(b);i++){d.safe=9;d.nextBarrel=99;d.update(1/60,cat);}assert.ok(!d.barrels.includes(b),'whoever does not look after it loses it');
+    });
+    it('pretends once with its last screw, and only the real step can be dodged',()=>{
+        const {cat,d,foe}=start(0);Object.assign(foe,{x:0,z:-3,state:'stalk'});d.parts[0].hp=1;d.raidClock=99;d.barrels=[];d.place([.8,1],1);Object.assign(cat,{x:0,z:1});d.turn=0;d.begin(foe);
+        for(let i=0;i<200&&!foe.bluff;i++)d.update(1/60,cat);assert.ok(foe.bluff);assert.equal(d.hint(cat).id,'bluff');assert.equal(d.impact(foe,cat),Infinity);for(let i=0;i<200&&foe.bluff;i++)d.update(1/60,cat);assert.equal(foe.state,'shake');assert.ok(d.impact(foe,cat)>.5);
+    });
+    it('leaves the hall to the cat once its leg is gone, and a hit on the core always counts',()=>{
+        for(const part of [1,2]){const {cat,d,foe}=start(part);foe.z=3;Object.assign(cat,{x:0,z:9});for(let i=0;i<60*20;i++){d.safe=9;cat.x=0;cat.z=9;d.update(1/60,cat);if(i>60*6)assert.ok(foe.z<=FRONT[part]+(i>60*14?.06:.81),'part '+part+' at '+foe.z);}}
+        const {cat,d,foe}=start(2);for(const left of [2,1,0]){foe.state='open';foe.t=5;d.act=null;Object.assign(cat,{x:foe.x,z:foe.z+3});assert.ok(d.pounce(cat));for(let i=0;i<40&&!d.check;i++)d.update(1/60,cat);assert.equal(d.check.rounds,1);d.check.bar.qteMarker=d.check.bar.qteZoneStart+.05;assert.equal(d.press(),'hit');for(let i=0;i<40;i++)d.update(1/60,cat);assert.equal(d.parts[2].hp,left);}
+        assert.equal(d.phase,'cleared');
+    });
+    it('leaves a way out of everything: sweeps end short of its back, and one can walk out of the stream',()=>{
+        for(const s of Object.values(SWEEPS))assert.ok(s.half<Math.PI*.6);
+        const {cat,d,foe}=start(0);Object.assign(foe,{x:0,z:-3,yaw:0,move:'vacuum',state:'strike',t:2.7});Object.assign(cat,{x:0,z:1.4});for(let i=0;i<170;i++){if(foe.state==='strike'&&d.drawn(foe,cat))cat.x+=2/60;d.update(1/60,cat);if(foe.state!=='strike')break;}assert.equal(d.hearts,5);
+        const idle=start(0);Object.assign(idle.foe,{x:0,z:-3,yaw:0,move:'vacuum',state:'strike',t:2.7});Object.assign(idle.cat,{x:0,z:1.4});for(let i=0;i<170&&idle.foe.state==='strike';i++)idle.d.update(1/60,idle.cat);assert.equal(idle.d.hearts,4);
+    });
+    it('keeps what is broken for the next try, and never lets the King fall',()=>{
+        const {d}=start(1);assert.deepEqual(d.parts.map(p=>p.hp),[0,3,3]);assert.equal(d.barrels.length,0);
+        const c=new Check({rounds:3,gentle:true},dice(4));for(let i=0;i<60*30;i++)c.update(1/60);assert.ok(c.misses>2);assert.equal(c.result,null);
+        for(let n=0;n<3;n++){for(let i=0;i<40;i++)c.update(1/60);c.bar.qteMarker=c.bar.qteZoneStart+.05;c.pause=0;assert.equal(c.press(),'hit');}assert.equal(c.result,'hit');
+        let saved='king';const store={getItem:()=>saved,setItem:(_,v)=>{saved=v;}},r=palaceRecord(store);assert.equal(r.king,true);assert.equal(r.knight,false);r.beat('knight');r.beat('king');assert.equal(palaceRecord(store).knight,true);
     });
 });
 
@@ -1400,6 +1499,10 @@ describe('The Harvester', () => {
         const after = visitSchedule(() => 0.4,() => false), story = visitSchedule(() => 0.4,() => true);
         after(1,'zen',0); story(1,'zen',0);
         assert.equal(after(1,'zen',1),undefined);assert.equal(story(1,'zen',1),'boss');
+        // Once the story is told nothing comes by itself, by day or by night. A ritual still works.
+        const told = visitSchedule(() => 0,() => false);
+        for (let i=0;i<12;i++) { assert.equal(told(200,'zen',0),undefined); assert.equal(told(200,'zen',1),undefined); }
+        assert.equal(told(20,'zen',1,{id:9,count:11,outcome:'boss'}),'boss'); assert.equal(visitSchedule(() => 0,() => false)(200,'hunt',0),'fly');
     });
 
     it('rolls once at twenty seconds with a 40% boss chance', () => {
@@ -4902,7 +5005,7 @@ describe('The story of the Harvester', () => {
     const nearest = (list,cat) => list.reduce((a,b) => !a || distance(b,cat) < distance(a,cat) ? b : a,null);
     const herd = count => Array.from({length:count},(_,i) => ({ratModel:{},ratContainer:{position:{x:Math.cos(i*2.4)*(6+i),z:Math.sin(i*2.4)*(6+i)}}}));
 
-    it('tells four chapters in order, repeats a lost one and then plays with twists', () => {
+    it('tells four chapters in order, repeats a lost one and then only brings the last fight, with twists', () => {
         const saga = readSaga();
         assert.deepEqual(readSaga({chapter:99,wins:-2,last:'what',reunited:1}),{chapter:4,wins:0,last:null,reunited:false,wait:0});
         for (let i=0;i<STORY_END;i++) {
@@ -4912,8 +5015,8 @@ describe('The story of the Harvester', () => {
         }
         const twists = [];
         for (let i=0;i<4;i++) {
-            const last = saga.last, visit = nextVisit(saga);
-            assert.notEqual(visit.kind,last); assert.equal(visit.chapter,null); twists.push(visit.twist);
+            const visit = nextVisit(saga);
+            assert.equal(visit.kind,'showdown'); assert.equal(visit.chapter,null); twists.push(visit.twist);
             assert.ok(visitMarks(visit) > visitMarks({kind:visit.kind}));
             assert.deepEqual(noteVisitWon(saga,visit),{chapter:false,finale:false});
         }
@@ -4923,12 +5026,12 @@ describe('The story of the Harvester', () => {
     it('leaves the story open without Pawl, and brings the reunion once he is out of the laboratory', () => {
         const saga = readSaga({chapter:3}), last = nextVisit(saga);
         assert.equal(last.kind,'showdown'); assert.deepEqual(noteVisitWon(saga,last,false),{chapter:true,finale:false,open:true}); assert.equal(saga.reunited,false);
-        assert.ok(MISSIONS.includes(nextVisit(saga).kind)); assert.equal(reunionDue(saga,false),false); assert.equal(reunionDue(saga,true),true);
-        const visit = nextVisit(saga,Math.random,true); assert.equal(visit.kind,'reunion'); assert.ok(visitMarks(visit) > 0);
+        assert.equal(nextVisit(saga).kind,'showdown'); assert.equal(reunionDue(saga,false),false); assert.equal(reunionDue(saga,true),true);
+        const visit = nextVisit(saga,true); assert.equal(visit.kind,'reunion'); assert.ok(visitMarks(visit) > 0);
         assert.deepEqual(noteVisitWon(saga,visit,true),{chapter:true,finale:true}); assert.equal(reunionDue(saga,true),false);
-        assert.ok(MISSIONS.includes(nextVisit(saga,Math.random,true).kind)); assert.deepEqual(readSaga(JSON.parse(JSON.stringify(saga))),saga);
+        assert.equal(nextVisit(saga,true).kind,'showdown'); assert.deepEqual(readSaga(JSON.parse(JSON.stringify(saga))),saga);
         // He may be free long before the story gets there.
-        assert.equal(nextVisit(readSaga(),Math.random,true).kind,'rescue');
+        assert.equal(nextVisit(readSaga(),true).kind,'rescue');
         const sure = visitSchedule(() => .99,() => 'sure'); sure(1,'zen',0); assert.equal(sure(1,'zen',1),'boss');
     });
 

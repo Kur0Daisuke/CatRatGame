@@ -23,7 +23,7 @@ const FILMS = {
     toss:[['one',3.2,[3.1,1.1,1.5],[2.7,.95,2.1],[1.55,.5,1.4],[1.55,.5,1]],['two',4,[2.9,1.9,5.8],[2.4,1.7,5.5],[1.5,.6,1.9],[1.5,.55,1.4]],['three',2.6,[.35,1.2,2.2],[.65,1.1,2.4],[1.5,.4,3.95],[1.5,.4,3.95]]]
 };
 
-export function createFair({city,player,camera,look,begin,end,key,keys,card,market,walk}) {
+export function createFair({city,player,camera,look,begin,end,key,keys,card,market,walk,played}) {
     const {scene,walls} = city, M = materials(), m = masonry(scene), cat = player.container, seen = new Set();
     let game = null, id = '', time = 0, ending = 0, neutral = true, hop = null, clerk = null, sergeant = null, saluting = 0, asking = false;
     const hud = createFairHud({strike:() => strike(),step:s => step(s)});
@@ -97,7 +97,7 @@ export function createFair({city,player,camera,look,begin,end,key,keys,card,mark
     }
     function stop() { film.stop(); still(); clearStage(false); game = null; ending = 0; asking = false; hop = null; cat.position.y = 0; hud.show(false); document.body.classList.remove('is-delivering','is-on-stage'); }
     function finish() {
-        const {stars} = game, done = game, was = id, pay = market().play(was,stars), n = {post:done.index,drill:done.round,toss:done.points}[was], total = {post:LETTERS,drill:DRILLS.length,toss:CAPS*2}[was]; stop(); asking = true;
+        const {stars} = game, done = game, was = id, pay = market().play(was,stars), n = {post:done.index,drill:done.round,toss:done.points}[was], total = {post:LETTERS,drill:DRILLS.length,toss:CAPS*2}[was]; stop(); asking = true; played?.(was,n);
         card({kicker:t('fair.title'),title:t(stars ? 'fair.won.'+stars : 'fair.lost'),stars,text:t(`fair.${was}.text`,{n,total,s:Math.round(done.time)}),reward:pay.tokens ? t('market.gained',{n:pay.tokens}) : '',note:(pay.best ? t('fair.best')+'  ' : '')+t(pay.left ? 'fair.left' : 'fair.spent',{n:pay.left}),away:'leave',buttons:[['again',t('palace.btn.again'),'is-go'],['leave',t('fair.leave'),'is-quit']]},pick => { asking = false; if (pick === 'again') start(was); });
     }
 

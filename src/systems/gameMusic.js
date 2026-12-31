@@ -488,7 +488,7 @@ export function createGameMusic() {
             const casino = caveChase === 'casino';
             const don = caveChase === 'don', track = don ? donTrack : casino ? bandStart : caveChase === 'ratshot' ? ratshotTrack : caveChase === 'fight' ? 3 : caveChase === 'hunt' || caveChase === 'hunted' ? 4 : caveChase ? 2 : 0;
             // The hunt is played by ear, so its music stays far in the background and only rises a little in a chase.
-            caveLevel = don ? .55 : casino ? bandLevel(player.container.position) : caveChase === 'hunt' ? 0.18 : caveChase === 'hunted' ? 0.4 : 1;
+            caveLevel = quiet ? 0 : don ? .55 : casino ? bandLevel(player.container.position) : caveChase === 'hunt' ? 0.18 : caveChase === 'hunted' ? 0.4 : 1;
             // The Don's room temporarily takes over the mixer. A paid request
             // belongs to the end of the band's current song, even across that visit.
             const advanceBand = casino && (!band.current || caveEls[band.current.index].ended);

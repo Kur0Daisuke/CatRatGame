@@ -8,6 +8,7 @@ import { palaceRat } from './kingdomCity.js';
 import { canvas, cone, cube, drum, masonry, materials, orb, rubble, softMap, turned } from './kingdomKit.js';
 import { crown } from './royalCrest.js';
 import { createCaptain } from './captain.js';
+import { royalBlade } from './regent.js';
 import { COLUMNS, THRONE, palaceFloor } from './throneRules.js';
 import { yardCheese } from './traderStall.js';
 
@@ -91,23 +92,35 @@ function throne(scene, M) {
     m.add(orb, M.cloth, 0, 1.5, .12, 2.7, .46, 2.2, 0, 0, 0x9a1c30); for (const [y, w, turn, tone] of [[1.74, 1.2, .1, 0x2f4f86], [1.9, 1.05, -.2, 0xd9a13c], [2.06, .92, .25, 0x8c1f30]]) { m.add(orb, M.cloth, 0, y, .72, w, .26, w * .86, turn, 0, tone); }
     // Cotton reels carry the arms.
     for (const s of [-1, 1]) { const x = s * 1.5; m.add(drum, M.wood, x, 1.5, .85, .62, .1, .62); m.add(drum, M.cloth, x, 1.86, .85, .46, .64, .46, 0, 0, 0xb0263a); for (let i = 0; i < 7; i++) m.add(drum, M.cloth, x, 1.59 + i * .09, .85, .485, .03, .485, 0, 0, 0x7d1626); m.add(drum, M.wood, x, 2.22, .85, .62, .1, .62); m.add(cube, M.wood, x, 2.34, -.05, .44, .16, 2.1); m.add(cube, M.cloth, x, 2.44, -.05, .4, .07, 1.9, 0, 0, 0x9a1c30); m.add(orb, M.gold, x, 2.5, .95, .3); }
-    m.add(cube, M.wood, 0, 3.2, -.95, 2.9, 3.6, .3); m.add(cube, M.cloth, 0, 3.2, -.78, 2.3, 3, .1, 0, 0, 0x24365f); for (let i = 0; i < 12; i++) m.add(orb, M.gold, -.8 + i % 4 * .533, 2.4 + Math.floor(i / 4) * .8, -.72, .1); for (const s of [-1, 1]) m.add(cube, M.gold, s * 1.36, 3.2, -.76, .14, 3.6, .12); m.add(cube, M.gold, 0, 5.02, -.8, 2.9, .16, .2);
+    const back = new T.Group(), b = masonry(back), rays = []; root.add(back); b.add(cube, M.wood, 0, 3.2, -.95, 2.9, 3.6, .3); b.add(cube, M.cloth, 0, 3.2, -.78, 2.3, 3, .1, 0, 0, 0x24365f); for (let i = 0; i < 12; i++) b.add(orb, M.gold, -.8 + i % 4 * .533, 2.4 + Math.floor(i / 4) * .8, -.72, .1); for (const s of [-1, 1]) b.add(cube, M.gold, s * 1.36, 3.2, -.76, .14, 3.6, .12); b.add(cube, M.gold, 0, 5.02, -.8, 2.9, .16, .2); b.finish();
     // Forks, spoons and knives, like the rays of a sun.
     for (let i = 0; i < 13; i++) {
         const a = (i - 6) * .215, tall = i % 2 ? 2.7 : 3.15, kind = ['fork', 'knife', 'spoon'][Math.abs(i - 6) % 3], metal = i % 2 ? M.tin : M.gold;
-        m.at(0, 3.5, -1.16 - (i % 2) * .1, 0, () => {
+        const ray = new T.Group(), q = masonry(ray), home = -1.16 - (i % 2) * .1; ray.position.set(0, 3.5, home); root.add(ray); rays.push({ ray, a, home });
+        {
             // `lean` turns the handle, so every part is placed along the same ray.
-            const put = (geo, along, aside, w, h, d) => m.add(geo, metal, Math.sin(a) * along + Math.cos(a) * aside, Math.cos(a) * along - Math.sin(a) * aside, 0, w, h, d, 0, -a);
+            const put = (geo, along, aside, w, h, d) => q.add(geo, metal, Math.sin(a) * along + Math.cos(a) * aside, Math.cos(a) * along - Math.sin(a) * aside, 0, w, h, d, 0, -a);
             put(cube, tall / 2 + .3, 0, .13, tall, .06);
             if (kind === 'fork') { put(orb, tall + .42, 0, .44, .5, .1); for (const q of [-.16, -.055, .055, .16]) put(cube, tall + .86, q, .055, .62, .05); }
             else if (kind === 'spoon') put(orb, tall + .7, 0, .52, .86, .14); else { put(orb, tall + .78, 0, .3, 1.2, .05); }
-        });
+            q.finish();
+        }
     }
     // The King is a small rat. There is a ladder.
     m.at(1.98, 0, .55, 0, () => { for (const s of [-1, 1]) m.add(cube, M.wood, -.1, 1.15, s * .2, .06, 2.5, .06, 0, .13); for (let i = 0; i < 7; i++) m.add(cube, M.beam, .03 - i * .045, .2 + i * .33, 0, .05, .05, .4); });
-    m.finish(); const top = hatModels.crown(); top.scale.setScalar(1.5); top.position.set(0, 5.1, -.85); root.add(top);
+    m.finish(); const top = hatModels.crown(); top.scale.setScalar(1.5); top.position.set(0, 5.1, -.85); back.add(top);
     const wheel = yardCheese(1.1); wheel.position.set(-2.35, .02, .35); root.add(wheel); const small = yardCheese(.6); small.position.set(-2.3, .42, .3); small.rotation.y = 2; root.add(small);
-    return root;
+    /** 0 is a throne, 1 is what a Captain leaves of it. In between the cutlery comes down. */
+    function shatter(v) {
+        const lean = T.MathUtils.smoothstep(v, 0, .35); back.rotation.set(-.2 * lean, 0, .1 * lean); root.userData.lean = lean;
+        rays.forEach(({ ray, a, home }, i) => {
+            const wait = i * 5 % 13 * .035, u = T.MathUtils.clamp((v - wait) / (1 - wait), 0, 1), fall = u * u, s = i % 4 < 2 ? 1 : -1;
+            // Half of it lies in front of the seat, the other half hangs behind it.
+            if (i % 2) { ray.position.set(s * .5 * fall, 3.5 - 1.5 * fall, home); ray.rotation.set(-.12 * fall, 0, -s * (.35 + i * .03) * fall); }
+            else { ray.position.set(-s * .7 * fall, 3.5 + 1.2 * Math.sin(u * Math.PI) - 3.36 * fall, home + (2.45 + i * .025) * fall); ray.rotation.set(0, 0, (a - s * 1.52) * fall + s * 3 * Math.sin(u * Math.PI)); }
+        });
+    }
+    return Object.assign(root, { shatter });
 }
 
 function doors(scene, m, M) {
@@ -160,27 +173,50 @@ export function buildPalace() {
     const BITS = 60, bits = new T.InstancedMesh(new T.DodecahedronGeometry(.5), new T.MeshStandardMaterial({ color: 0xc9b190, roughness: 1 }), BITS), flying = []; bits.frustumCulled = false; scene.add(bits);
     function burst(x, y, z, n = 22, power = 1) { for (let i = 0; i < n; i++) { const a = r(0, TAU), v = r(1, 3.4) * power; flying.push({ x, y, z, vx: Math.sin(a) * v, vy: r(1.6, 4.6) * power, vz: Math.cos(a) * v, size: r(.04, .14), left: r(.6, 1.1), all: 1.1 }); } if (flying.length > BITS) flying.splice(0, flying.length - BITS); }
 
-    const cast = { king: null, guards: [], court: [], library: null }, blobs = new T.InstancedMesh(new T.CircleGeometry(.5, 20).rotateX(-Math.PI / 2), M.shadow, 12); blobs.frustumCulled = false; scene.add(blobs);
+    const cast = { king: null, guards: [], squires: [], court: [], library: null }, blobs = new T.InstancedMesh(new T.CircleGeometry(.5, 20).rotateX(-Math.PI / 2), M.shadow, 18); blobs.frustumCulled = false; scene.add(blobs);
     const cheese = yardCheese(.13); scene.add(cheese); cheese.visible = false;
     const ready = loadArenaRats().then(async lib => {
         cast.library = lib; const dress = (role, n, size) => { const a = createActor(lib, role, n); a.root.scale.setScalar(size); scene.add(a.root); for (let i = 0; i < 6; i++) a.update(.05, i); return a; };
         cast.king = dress('king', 0, 1.25); cast.guards = [dress('sentinel', 0, 1.45), dress('sentinel', 1, 1.3), dress('sentinel', 2, 1.3)];
+        for (let i = 0; i < 6; i++) { const a = dress('sentinel', 3 + i, .8); a.root.visible = false; cast.squires.push(a); await new Promise(done => setTimeout(done)); }
         for (const [i, [role, x, z]] of COURT.entries()) { const a = dress(role, i % 2, 1.15); a.root.position.set(x, 0, z); a.root.rotation.y = Math.atan2(-x, -6 - z); cast.court.push(a); await new Promise(done => setTimeout(done)); }
     });
-    let shake = 0, last = 0, frame = 0, serious = 0; const COLD = new T.Color(0x9db4e6), { lerp } = T.MathUtils;
+    // What is left lying about after a fight: a cape, a blade that stands in the floor, a crown. And the crack.
+    const cape = new T.Mesh(new T.PlaneGeometry(1.1, .95, 14, 10), new T.MeshStandardMaterial({ color: 0x8c1f30, roughness: .95, side: T.DoubleSide })); { const p = cape.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, .05 * Math.sin(p.getX(i) * 11 + p.getY(i) * 4) + .04 * Math.cos(p.getY(i) * 13)); cape.geometry.computeVertexNormals(); } cape.rotation.order = 'YXZ'; cape.castShadow = true;
+    const sword = royalBlade(), lost = hatModels.crown(), glare = new T.Group(), hot = new T.MeshBasicMaterial({ color: 0xff8a32, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, fog: false }); lost.scale.setScalar(.52);
+    let bend = 0; for (let i = 0; i < 15; i++) { const next = (i % 2 ? 1 : -1) * r(.12, .42), x = -3.6 + i * .5, dx = .5, dz = next - bend, o = new T.Mesh(cube, hot); o.position.set(x + dx / 2, .045, -6.55 + (bend + next) / 2); o.scale.set(Math.hypot(dx, dz) + .04, .02, .05 + .1 * Math.sin((i + .5) / 15 * Math.PI)); o.rotation.y = -Math.atan2(dz, dx); glare.add(o); bend = next; }
+    for (const o of [cape, sword, lost, glare]) { o.visible = false; scene.add(o); }
+    // The evening of the city falls through the open doors, and the shadow of whoever stands in them.
+    const spill = new T.Mesh(new T.PlaneGeometry(4.2, 9).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: shaftMap(), color: 0xffa860, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, fog: false })), shade = new T.Mesh(new T.CircleGeometry(.5, 28).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x05020a, transparent: true, opacity: 0, depthWrite: false })); spill.rotation.y = Math.PI; spill.position.set(0, .05, 8.6); shade.position.y = .06; spill.renderOrder = 5; shade.renderOrder = 6; spill.visible = shade.visible = false; scene.add(spill, shade);
+
+    let shake = 0, last = 0, frame = 0, serious = 0, broken = 0, risen = 0, sunk = 0; const hidden = []; const COLD = new T.Color(0x9db4e6), { lerp } = T.MathUtils;
     return {
-        scene, ready, cast, pose, scroll, burst, cheese, glow, captain: createCaptain(),
+        scene, ready, cast, pose, scroll, burst, cheese, glow, captain: createCaptain(), squad: Array.from({ length: 6 }, () => createCaptain(.8)),
         shake(v) { shake = Math.max(shake, v); },
+        /** Things from other files that start out of sight. `warm` draws them once. */
+        hidden,
+        /** The throne goes down through the floor. 1 is gone. */
+        sink(v) { sunk = v; seat.visible = v < .98; },
+        shatter(v) { broken = v; seat.shatter(v); },
+        /** From the shoulders of the King to the floor. 0 is not there. */
+        cloak(v) { cape.visible = v > 0; const e = T.MathUtils.smoothstep(v, 0, 1); cape.position.set(lerp(.42, .95, e), lerp(1.05, .4, e * e), lerp(-8.2, -8.75, e)); cape.rotation.set(lerp(-.15, -Math.PI / 2, e), .5 * e, .35 * e); },
+        sword(at, spin = 0, stuck = false) { sword.visible = !!at; if (!at) return; sword.position.set(...at); sword.rotation.set(stuck ? Math.PI / 2 + .16 : spin, 1.2, 0, 'YXZ'); },
+        fallenCrown(at) { lost.visible = !!at; if (at) { lost.position.set(...at); lost.rotation.set(1.15, .5, .2); } },
+        crack(v) { glare.visible = v > 0; glare.scale.x = Math.max(.001, v); hot.opacity = v * .95; risen = v; },
+        /** The doors stand open: light on the floor, and `at` stands in it. */
+        evening(v, at = null) { spill.visible = v > .01; spill.material.opacity = .75 * v; shade.visible = v > .01 && !!at; if (at) { shade.position.set(at.x, .06, at.z - 1.9); shade.scale.set(.85, 1, 3.7); shade.material.opacity = .6 * v; } },
+        /** The court repairs everything over night. Nobody asks how. */
+        restore() { this.sink(0); this.shatter(0); this.cloak(0); this.sword(null); this.fallenCrown(null); this.crack(0); this.evening(0); for (const a of cast.squires) a.root.visible = false; },
         /** `yaw` null hides the lane. It is red, and gold as soon as it leads to the throne. */
         lane(from, yaw = null, long = 0, good = false, power = 1) { lane.visible = yaw !== null; if (!lane.visible) return; lane.position.set(from.x, .05, from.z); lane.rotation.y = yaw; lane.scale.set(1.15, 1, long); lane.material.uniforms.tone.value.set(good ? 0xffc83d : 0xff4a30); lane.material.uniforms.power.value = power; lane.material.uniforms.far.value = long; },
         update(time, dt, people = []) {
             last = time; frame++; if (dt > 0) shake = Math.max(0, shake - dt * 1.3);
-            seat.rotation.z = shake * .05 * Math.sin(time * 47); seat.rotation.x = -shake * .06 * Math.abs(Math.sin(time * 31)); seat.position.y = .32 + shake * .04 * Math.abs(Math.sin(time * 53));
+            seat.rotation.z = .035 * broken + shake * .05 * Math.sin(time * 47); seat.rotation.x = -shake * .06 * Math.abs(Math.sin(time * 31)); seat.position.y = .32 + .45 * risen * (1 - sunk) - 7 * sunk + shake * .04 * Math.abs(Math.sin(time * 53));
             motes.rotation.y = .06 * Math.sin(time * .1); motes.position.y = .25 * Math.sin(time * .4); lane.material.uniforms.clock.value = time; beam.opacity = (.13 - .06 * serious) + .02 * Math.sin(time * .7);
             fires.forEach((l, i) => { l.intensity = (26 + 14 * serious) * (1 + .1 * Math.sin(time * 11 + i * 2) * Math.sin(time * 4.3 + i)); }); middle.intensity = 34 * (1 - .72 * serious) * (1 + .03 * Math.sin(time * 7));
             for (const b of flying) { b.left -= dt; b.vy -= 11 * dt; b.x += b.vx * dt; b.y = Math.max(.04, b.y + b.vy * dt); b.z += b.vz * dt; } for (let i = flying.length; i--;) if (flying[i].left <= 0) flying.splice(i, 1);
             for (let i = 0; i < BITS; i++) { const b = flying[i]; dot.rotation.set(0, 0, 0); if (b) { dot.position.set(b.x, b.y, b.z); dot.rotation.set(b.left * 9, b.left * 7, 0); dot.scale.setScalar(b.size * Math.min(1, b.left * 4)); } else dot.scale.setScalar(0); dot.updateMatrix(); bits.setMatrixAt(i, dot.matrix); } bits.instanceMatrix.needsUpdate = true; dot.rotation.set(0, 0, 0);
-            const feet = [...people, ...cast.guards.map(a => a.root), ...cast.court.map(a => a.root)]; for (let i = 0; i < 12; i++) { const o = feet[i]; if (o?.visible) { dot.position.set(o.position.x, Math.max(.03, palaceFloor(o.position) + .03), o.position.z); dot.scale.set(.6, 1, .6); } else dot.scale.setScalar(0); dot.updateMatrix(); blobs.setMatrixAt(i, dot.matrix); } blobs.instanceMatrix.needsUpdate = true;
+            const feet = [...people, ...cast.guards.map(a => a.root), ...cast.squires.map(a => a.root), ...cast.court.map(a => a.root)]; for (let i = 0; i < 18; i++) { const o = feet[i]; if (o?.visible) { dot.position.set(o.position.x, Math.max(.03, palaceFloor(o.position) + .03), o.position.z); dot.scale.set(.6, 1, .6); } else dot.scale.setScalar(0); dot.updateMatrix(); blobs.setMatrixAt(i, dot.matrix); } blobs.instanceMatrix.needsUpdate = true;
             for (const a of cast.court) if (a.root.visible) a.update(dt, time);
             if (key.castShadow && frame % 2 === 0) key.shadow.needsUpdate = true;
         },
@@ -194,7 +230,7 @@ export function buildPalace() {
         /** Draws everything once behind the curtain, also what is hidden at first. */
         async warm(renderer, camera, player, pause) {
             const cat = player.container, home = cat.parent, was = cat.position.clone(), size = renderer.getViewport(new T.Vector4()), list = [], view = camera.clone(); view.clearViewOffset?.(); scene.add(cat); cat.position.set(0, 0, 3); scroll(3); scene.updateMatrixWorld(true);
-            scene.traverse(o => { if (o.isMesh || o.isPoints) { list.push([o, o.visible, o.frustumCulled]); o.frustumCulled = false; } }); const parents = [cheese].map(o => [o, o.visible]); for (const [o] of parents) o.visible = true;
+            scene.traverse(o => { if (o.isMesh || o.isPoints) { list.push([o, o.visible, o.frustumCulled]); o.frustumCulled = false; } }); const parents = [cheese, cape, sword, lost, glare, ...cast.squires.map(a => a.root), ...hidden].map(o => [o, o.visible]); for (const [o] of parents) o.visible = true;
             view.position.set(0, 5, 12); view.lookAt(0, 2, -8); view.updateMatrixWorld(); renderer.setViewport(0, 0, 2, 2); key.shadow.needsUpdate = true;
             for (const [o] of list) o.visible = true; renderer.render(scene, view); await pause(); renderer.render(scene, view);
             for (const [o, seen, culled] of list) { o.visible = seen; o.frustumCulled = culled; } for (const [o, seen] of parents) o.visible = seen; scroll(-99);

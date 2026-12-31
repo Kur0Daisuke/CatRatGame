@@ -4,7 +4,7 @@
 
 *For one night, the backyard belongs to everyone.*
 
-This document picks up after the [Rat King’s rescue and alliance](RAT_KING_ROADMAP.md) and returns to the [main story](GATO_RATO_STORY.md) for sunrise and the post-game. It records planned work. Durations, energy costs and difficulty targets are starting points for playtesting.
+This document picks up after the [Rat King’s rescue and alliance](RAT_KING_ROADMAP.md) and returns to the [main story](GATO_RATO_STORY.md) for sunrise and the post-game. The opening, seven alliance commands, Act I and the fight with the Colossus (Act II) are playable. Use the [playtest instructions](README.md) for the three development shortcuts. The rest of this document describes the intended final version, including later allies, enemies and encounters. The Collector is next. Durations, energy costs and difficulty targets are starting points for playtesting.
 
 **The promise to the player** — A whistle saves you. A dog charges to protect you. A ship you once feared catches you. The eleven-rat ritual you spent hours interrupting finally brings you home.
 

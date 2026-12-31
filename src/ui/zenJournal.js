@@ -6,6 +6,7 @@ import {createHoldRepeat,usingGamepad,PAD_BINDS} from '../core/gamepad.js';
 import {bindLabel,getBind,matchesBind} from '../core/keybinds.js';
 import {crumple} from '../tutorial/paper.js';
 import {pickDlg} from '../i18n/say.js';
+import {JOB_IDS} from '../game/eveningRules.js';
 import '../styles/journal.css';
 
 const text=(id,vars)=>t('guild.'+id,vars);
@@ -110,7 +111,7 @@ export function rankPage(parent,guild,{short=false,name='',onPick}={}){
     pick(Math.min(r,RANKS.length-1),false);
 }
 
-export function createJournal({wallet,hud,close,say,onRank}){
+export function createJournal({wallet,hud,close,say,onRank,chapter}){
     const {guild}=wallet,{state}=guild;
     const book=el(document.body,'dialog','jc-book');
     book.setAttribute('aria-label',text('board'));
@@ -181,11 +182,11 @@ export function createJournal({wallet,hud,close,say,onRank}){
         const head=el(wrap,'header','');
         const name=el(head,'div','');
         el(name,'small','',wallet.profile.name||t('casa.title'));
-        el(name,'h2','',[text('board'),text('journal'),text('rep')][tab]);
+        el(name,'h2','',[text('board'),text('journal'),text('rep'),t('five.story')][tab]);
         if(tab!==2)rankPage(head,guild,{short:true});
         const nav=el(wrap,'nav','');
         const pending=state.active.filter(a=>job(a.id).goal===a.n).length;
-        [text('boardTab'),text('logTab')+'  '+state.active.length+'/'+guild.slots()+(pending?'  ✓ '+pending:''),text('rankTab')].forEach((label,i)=>{
+        [text('boardTab'),text('logTab')+'  '+state.active.length+'/'+guild.slots()+(pending?'  ✓ '+pending:''),text('rankTab'),t('five.story')].forEach((label,i)=>{
             const b=button(nav,label,()=>{if(!busy){tab=i;paint();}});
             b.setAttribute('aria-pressed',String(tab===i));
         });
@@ -205,13 +206,30 @@ export function createJournal({wallet,hud,close,say,onRank}){
             rankPage(list,guild,{name:wallet.profile.name});
             el(list,'p','',text('rules'));
         }
+        if(tab===3){
+            const {story,objectives}=chapter(),page=el(row,'section','jc-story');
+            if(story.has('city'))el(page,'h3','',t('five.title'));
+            const list=el(page,'ol','');
+            for(const [id,done] of objectives()){
+                el(list,'li',done?'done':'next',(done?'✓  ':'◆  ')+t('five.'+id));
+            }
+            if(story.allied){
+                const {evening}=story;
+                el(page,'p','',t(story.has('ready')?'five.wait':evening.all?'eve.gather':'five.brief'));
+                if(!evening.met){
+                    el(page,'h3','',t('eve.title'));
+                    const jobs=el(page,'ol','');
+                    for(const id of JOB_IDS)el(jobs,'li',evening.done(id)?'done':'next',(evening.done(id)?'✓  ':'◆  ')+t('eve.'+id)+'  ·  '+t('eve.help.'+id));
+                }
+            }
+        }
         const foot=el(wrap,'footer','');
         if(tab===0&&atBoard)button(foot,state.rerolled?text('used'):text('reroll'),()=>{
             if(!busy&&guild.reroll()){gameSfx.paper();paint(text('fresh'));}
         }).disabled=state.rerolled;
         const left=Math.ceil(state.remaining);
         const time=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
-        const hints=[text('timer',{time}),text('bank'),text('claimed')+'  ·  '+state.claimed];
+        const hints=[text('timer',{time}),text('bank'),text('claimed')+'  ·  '+state.claimed,tab===3&&chapter().story.failed?t('home.error'):''];
         el(foot,'span','',wallet.failed?t('home.error'):message||hints[tab]).setAttribute('role','status');
         button(foot,text('close'),done);
         nav.children[tab].focus();

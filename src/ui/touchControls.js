@@ -355,7 +355,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
             climbBtn.classList.toggle('is-ready', state.climbReady && !state.shot);
             climbBtn.dataset.face = state.burrow ? 'use' : '';
-            climbBtn.textContent = state.race ? t('race.touch.back') : state.shot ? t('touch.swap') : state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
+            climbBtn.textContent = state.race ? t('race.touch.back') : state.shot ? t('touch.swap') : state.uses ? state.uses : state.fight ? t('touch.swipe') : state.burrow ? t('touch.use') : state.perched ? t('touch.down') : t('touch.tree');
         }
     };
 }

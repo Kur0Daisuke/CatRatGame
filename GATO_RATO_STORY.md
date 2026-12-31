@@ -120,7 +120,7 @@ The rats originally used their summoning ritual to contact the aliens. The exper
 
 The ship the cat knows from Zen is **Nana**. She is an old scout vessel, and she was never an enemy: she ran away from the fleet with her pilot, Pawl. The King only saw a scout. He locked Pawl up to learn how to fight what would follow, and Nana spent every night looking for him.
 
-What really called the fleet was the last chapter of the Harvester story: the rats switched on all three signal boxes at once. The whole sky heard it.
+What called the fleet was all three signal boxes at once. If the player has finished the Harvester story, that was its last chapter. If not, it happened years ago, in the first experiment, and Reginald shows a recording. The whole sky heard it.
 
 > **Pawl** — “She is not one of them. She is the only one who ever left.”
 >
@@ -128,7 +128,21 @@ What really called the fleet was the last chapter of the Harvester story: the ra
 
 Show the six operations again, this time through the eyes of their workers. Cheese crates go to families sheltering below. Race marshals turn signs toward evacuation tunnels. Fighters take up positions beside the weapons the cat tried to destroy. The kingdom has been trying to save its people, and the cat has spent the game dismantling the plan.
 
-Before either side can settle the argument, the ceiling cracks. The underground city begins to collapse. Above the lawn, the mothership blots out the sky.
+Before either side can settle the argument, the ceiling cracks. Above the lawn, the mothership slides in front of the moon. It needs until nightfall to come down.
+
+### The last evening
+
+The city gets one evening, and the cat spends it putting right what it has broken. Each job answers one of its raids: supper for the families whose cheese it stole, the race signs turned into evacuation signs, the springs it shook out of the cannons, and a passed drill for the fighters it knocked out. The residents say what each raid cost them before the alliance, are nervous and kind during the evening, and are proud afterwards. Everything that is mended helps in the battle.
+
+Then the whole city sits down at the fountain. The seat next to the old statue, empty since the first pages of the city, is taken again.
+
+> **Rat King** — “I tore our portrait in two. I was angry. I kept your half.”
+>
+> **Portal Cat** — “Under the cheese?”
+>
+> **Rat King** — “Under the cheese.”
+
+The pup asks whether the cat is still the monster. Hours later the same pup shouts that the monster saved it. The bell rings, and the battle begins.
 
 ## Finale — The Enemy of My Enemy
 
@@ -251,7 +265,10 @@ Keep the final chase and post-credits joke unchanged. The Portal Cat reveal shou
 - [x] Start with one playable story beat. Earn two seals in either order, see the matching crests at home and hear a relevant rat conversation. A crown is hidden in all six rooms.
 - [x] Chapter III: wanted posters with the player’s own coat and hat, Royal Guards and patrols (`src/game/crownHunt.js`).
 - [x] Add the midnight entrance with a pending event if another encounter is active. Preserve it across quitting, sunrise and later visits.
-- [ ] Give Portal Cat the worn collar. The proposal is adopted, and the torn portrait in the journal already shows the collar. Check continuity with the [Zen introduction](src/systems/zenPortal.js).
-- [ ] Implement the [Rat King confrontation](RAT_KING_ROADMAP.md) with checkpoints before the audience and the mothership so a retry never requires six new clears.
+- [x] Portal Cat wears the worn collar with the empty crown mounting, from the [Zen introduction](src/systems/zenPortal.js) on (`src/game/protectorCollar.js`).
+- [x] Implement the [Rat King confrontation](RAT_KING_ROADMAP.md), the rescue, The Truth and alliance preparation. Preserve the player's route through the Harvester story on replay.
+- [x] The last evening in the city: four jobs, the gathering at the fountain, and what they give to the battle.
+- [x] The minigames stay secret in the main menu until the cat finds them in Zen.
+- [ ] Use the readiness checkpoint to begin the invasion and save again before the mothership.
 - [ ] Make story scenes skippable and replayable. Localize the dialogue and test keyboard, mapped controllers and touch controls.
 - [ ] Verify that watching or skipping the credits preserves the home, awards each unlock once and returns to a playable backyard.

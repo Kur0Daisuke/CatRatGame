@@ -13,7 +13,8 @@ export function canTurnGold(rat) {
 }
 
 /** Which of the five burrows opens next: any but the last one. */
-export const pickBurrow = (last,random = Math.random) => last < 0 ? Math.floor(random()*5) : (last+1+Math.floor(random()*4))%5;
+/** Rooms the cat has never seen (`fresh`) come first. */
+export const pickBurrow = (last,random = Math.random,fresh = []) => fresh.length ? fresh[Math.floor(random()*fresh.length)] : last < 0 ? Math.floor(random()*5) : (last+1+Math.floor(random()*4))%5;
 
 const BURROW_INTERVAL = 2 * 60;
 

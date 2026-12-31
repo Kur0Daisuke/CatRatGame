@@ -206,7 +206,7 @@ A ship visits the Zen yard. It is called Nana, it belongs to Pawl from the labor
 | Heist | Step into the light. On the deck, pull three fuses (2.8 seconds each, at random places on both sides), take the box and survive 11 seconds until the hatch is open. Four hits or 100 seconds throw the cat out, and it can go straight back in. |
 | Showdown | Break the three boxes on the ship. |
 
-- **When it comes:** at dusk with a chance of 55% while the story goes on and 25% after it, or when a ritual that calls the ship lasts 20 seconds. There are always two nights between visits, counted across runs.
+- **When it comes:** at dusk with a chance of 55% while the story goes on, or when a ritual that calls the ship lasts 20 seconds. There are always two nights between visits, counted across runs.
 - **The warning:** the lights flicker for 20 seconds first. Stay in the open to face it. A cat that hides in a bush for 20 seconds is left alone, and the ship may try again the next night.
 - **Aboard:** beams turn around the engine and get faster with every fuse. Jump them or stand behind a glass tube. The cleaning robot sees what is in front of it and hears running and squeaking fuses; jump on its head to stop it for six seconds. Without the box the beams turn back, a third one joins, the cleaner sees all around, and trapdoors blink red and fall open in front of the cat.
 - **The light** of the first two visits only stuns the cat and costs six seconds. Only the showdown can end a run.
@@ -214,7 +214,7 @@ A ship visits the Zen yard. It is called Nana, it belongs to Pawl from the labor
 - **Items:** cheese, bacon, smoke and milk work during a visit. Cheese and a dog's bacon draw the beam. While the ship is there, running costs half the stamina and breath comes back faster.
 - **Rewards:** 1,500 to 2,500 marks and one of three presents: marks, a trader's item, or a help until sunrise. The reunion also teaches a scroll, or pays 5,000 marks if every scroll is known. A showdown still unlocks Alien Green, Nebula and Comet in order and brings 30 seconds of low gravity.
 - **Two endings:** if the cat has escaped from the laboratory with Pawl at least once, in Zen or under Minigames, he is there when the ship comes down, and it finds him. If not, nobody comes. The ship leaves one of its pictures behind and keeps looking. Once Pawl is free, the next night on which a visit is due brings the reunion, worth 3,000 marks.
-- **After the story** the ship comes back for a game with a twist, in turn: two lights, thick fog, a second ship that is a fake, or more speed. It pays 750 marks more.
+- **After the story** the ship never comes by itself, and the sightings in Zen stop as well. Only a ritual still calls it, and then only for the showdown, with a twist, in turn: two lights, thick fog, a second ship that is a fake, or more speed. It pays 750 marks more. The reunion with Pawl, if it is still open, comes once.
 
 The rules live in `src/game/ufoStory.js`, `src/systems/ufoMissions.js`, `src/systems/ufoDeckRules.js` and `src/systems/harvester.js`, the films in `src/game/ufoFilm.js`, the deck in `src/game/ufoDeck.js`. On the Vite server, `?ufo=rescue`, `sabotage`, `heist`, `showdown` or `reunion` starts that chapter right away, `&pawl=1` or `&pawl=0` picks the ending of the showdown, and `&twist=double`, `fog`, `decoy` or `swift` adds a twist. This moves the saved chapter.
 
@@ -251,11 +251,51 @@ The first visit grants 12 Royal Tokens. Exchange 250 banked Marks for 5 tokens, 
 
 On the Vite development server choose Zen with `?kingdom=1` for the midnight film, `?kingdom=city` for the descent and city reveal, or `?kingdom=palace` to start in the throne room. The previews bypass the seal requirement and leave gate progress untouched. Marketplace purchases and rewards still use your local profile. Skip with the skill key, Escape, controller Back or the on-screen skip button. The rules and the gate are in `src/game/kingdomRules.js` and `src/game/kingdom.js`, and both films in `src/game/kingdomFilm.js`. Every shot there has one function for its camera (`cam`) and one for its actors (`act`).
 
+**Chapter V — The Last Burrow.** In Zen press J (or your journal binding) and choose Story. The city map also shows your next objective. The chapter remembers the audience, each defeated opponent, the rescue, the revelation, the alliance and readiness. If you quit during the rescue or the revelation, go back through the Royal Gate to resume. An older save with the Knight beaten starts at the rescue. The checkpoint and Pawl branch are local to this device in `catrat-chapter-five-v1`.
+
+After the rescue, watch The Truth or skip to the alliance. Return to the throne to replay the film, fight again or see what is left to do. The alliance ends guard patrols, gives a market discount and turns the dog into an escort.
+
+**The last evening.** Before the invasion the city needs four things that the cat broke in its raids. The list stands on the screen, the compass and the lights show the way, and the map, the journal and Reginald repeat it.
+
+| Job | What to do | What it gives in the invasion |
+| --- | --- | --- |
+| Supper for the shelters | Load up at the empty vault and visit three families | Bandages come twice as often |
+| Turn the race signs | Turn four signs into arrows to the way out | Families run faster |
+| Springs for the cannons | Find three springs and bring them to the mechanic by the tank | Cannons start sooner |
+| Pass the Royal Drill | Two sequences, or three honest attempts | 35 more alliance energy |
+
+Then everybody sits down at the fountain, and after that film the defense is open. A save that was ready before keeps the defense open and can still do the jobs. The rules are in `src/game/eveningRules.js`, the streets in `cityEvening.js` and the film in `eveningFilm.js`. `?kingdom=evening` starts there on the Vite server. Residents have lines for before the alliance, for the last evening and for afterwards (`life.mood` in `kingdomLife.js`).
+
+On the Vite server select Zen with `?kingdom=truth` to start the revelation or `?kingdom=rescue` to play the rescue first. Add `&pawl=footage`, `&pawl=apart` or `&pawl=together` to preview a branch. Kingdom shortcuts keep gate, palace and Chapter V milestones in memory. Regular rewards and shopping still affect the local wallet.
+
+**Alien invasion — Defend the backyard.** After the last evening in the city, start from the fountain, the throne or the Royal Gate. The act has twelve steps in four parts, and every step has a twist of its own (`STEPS` in `src/game/defenseRules.js`):
+
+1. *The families* — a first rescue, one with shelling on the way back, and two families at once. Families run after the cat, stop in front of a circle and cower when a Crawler is near them.
+2. *The cannons* — a guarded cell, a cell that a Crawler runs away with, and one with a Sentinel and many Leeches. A Leech drains the charge until it is hit.
+3. *Casa Gato* — three waves. With the last one the King fills the energy for a Royal Decree.
+
+Every finished step is saved in `catrat-defense-v1` (`v: 2`; older saves keep their place). Retry restores full health, returning to Zen keeps the progress, and a replay does not replace the finished record.
+
+- The cat fights by the rules of the Rat Fight Club (`fightRules.js`), with paws instead of the kick. **Strike** (click or Climb, F): right, left, and a heavy third blow. Somebody who is ready only gets a scratch and covers up after two; the third blow goes through. **Pounce** (E) at whoever stands in a green ring. **Dodge** (Skill, Space) costs one of three breaths. When the white ring closes and turns blue, a dodge is perfect: it costs nothing, slows time, makes the attacker stumble and turns the next pounce into a counter. A yellow mark can be a bluff, a red one is real. E also strikes when nobody is open, and F fits a cell when one is at hand.
+- **The King's squad** are old opponents from the Fight Club (`squadRules.js` for what they do, `squadMoves.js` for how it looks). The boxer slips under a leap and answers, the ninja throws at Drones and vanishes, the Tank and the Champion catch the hammer of a Sentinel and hold it for the cat, the King uses his sword. They rarely finish anybody.
+- **Enemies** warn before they strike, and never more than two at a time. Crawlers leap, Drones dive along a red lane and get stuck, Collectors lift families away, Leeches drain power, and a Sentinel blocks from the front until its slam. Blue means helpless.
+4. *The Colossus* — a walking fortress on four legs (`src/game/colossusRules.js`). **Legs:** a foot that misses the cat is stuck, the Champion and the Tank hold it, and the cat tears off its lock, three times. From the second stamp on, a ripple runs through the lawn, and it aims a laser at the cat: a red line follows the cat, locks on and fires, twice once a part is damaged. **Cannons:** strike a shell when it is close, and it flies back. After a perfect dodge it counts twice. **Core:** it overheats, goes down on its knees, and the cat pounces on the core and stops the bar in the green. Artillery and the Royal Decree make an opening. Every part is a checkpoint, and a save that had finished the house continues here. `?invasion=legs`, `guns` or `core` start there on the Vite server.
+
+- **Alliance** (Item, Q): hold, point with the mouse, the arrows, 1–7 or the stick, and let go. Medic, Ambush and Dog are there from the start, Scout and Artillery come with the cannons, Shield and Decree with the house. On touch tap the round button. All objectives work without commands.
+
+The scene is split up: `defenseYard.js` (lawn, friends, signs), `alienModels.js` (the creatures), `defenseFoes.js` (their signs, and all effects), `flakCannon.js`, `collectorShip.js`, `colossus.js`, `warMetal.js` (surfaces, shapes and the welder they are all built with), `invasionFilm.js` (opening and closing film), `defenseHud.js` and `invasion.js`, which joins them. The room loader prepares everything as `invasion`. The memories in the film of The Truth are small stages in `truthMemories.js`.
+
+On the Vite server choose Zen with `?invasion=1` for the opening, `?invasion=cells` for the cannons or `?invasion=home` for the house. These bypass the story and keep progress in memory. Add `&pawl=together`, `&pawl=apart` or `&pawl=footage` for a branch.
+
 The number of lights in the city must never change, not even by hiding a group with a lamp in it: the graphics card would build every material again, and the game would stop for seconds. `warm` in `kingdomTown.js` and `warmGate` in `kingdom.js` prepare everything before it is seen.
 
 The stairs behind the Royal Gate are in `src/game/gateStairs.js`. The doorway wipes away the lawn behind it with a stencil, and the stairs below ground are drawn only inside it. The Lucky Whisker in the city opens the real casino for 1,000 marks from the pocket, and leaving it leads back to the same street (`gamble` and `comeBack` in `kingdom.js`).
 
-**The throne room.** The palace is a scene of its own (`src/game/palaceRoom.js`), loaded behind the room curtain as `palace`. The audience film is in `palaceFilm.js`, and what the King reads out comes from saved records through `charges` in `throneRules.js`. After the film the hall darkens, grates close the aisles, and the Captain of the Royal Guard fights by the rules of the Fight Club: five hearts, stamina for three dodges, free dodges in the last moment, and counters. `RoyalDuel` in `throneRules.js` extends `Fight`. `CAPTAIN` holds his strength and `STAGES` the moves he adds at two thirds and at one third of his health. A charge that ends at a wall leaves him open for longer, and the lane on the floor turns gold when it will. `captain.js` moves his body and his spear, `fightMoves.js` holds the steps, the dodge and the spin kick that both arenas share, and `fightMarks.js` the signs on the floor. The other attacks, the sword duel and the rest of the plan are in `RAT_KING_ROADMAP.md`.
+**The throne room.** The palace is a scene of its own (`src/game/palaceRoom.js`), loaded behind the room curtain as `palace`. The audience film is in `palaceFilm.js`, and what the King reads out comes from saved records through `charges` in `throneRules.js`. After the film the hall darkens, grates close the aisles, and the Captain of the Royal Guard fights by the rules of the Fight Club: five hearts, stamina for three dodges, free dodges in the last moment, and counters. `RoyalDuel` in `throneRules.js` extends `Fight`. `CAPTAIN` holds his strength and `STAGES` the moves he adds at two thirds and at one third of his health. A charge that ends at a wall leaves him open for longer, and the lane on the floor turns gold when it will. From the second stage on he calls squires (`SQUIRE`): small knights who appear around the cat, on the part of the floor the camera shows, and dash one after the other. If none of them hits, their caller stands open. `captain.js` moves his body and his spear, `fightMoves.js` holds the steps, the dodge and the spin kick that both arenas share, and `fightMarks.js` the signs on the floor.
+
+When the Captain falls, `royalFilm.js` shows how the cat slips his last charge and kicks him into the throne, and the duel with King Reginald begins. `KING` and `KING_STAGES` hold his moves: thrusts, slashes, a retreat that is a trap, a raised blade that answers whoever strikes first, a crown that comes back, a leap, and squires of his own. `regent.js` moves him and the blade between his teeth. Losing to him does not bring the Captain back, and `palaceRecord` remembers who has been beaten. Later visits begin with a short walk through the doors, and the throne asks whom to face.
+
+**The Royal Mechanical Knight.** The King's defeat leads straight into the last fight. `KnightDuel` in `knightRules.js` has no scene and extends `RoyalDuel`; hearts, stamina and dodges stay the same, but claws do nothing. `PARTS` break one after the other: the left leg when a stomp lands next to a powder keg (after the first hit squires come to carry the kegs away, see `raid()`, and with one hit left the foot pretends once), the right arm when its missiles are kicked back, and the core when the cat pounces on the overheated machine and passes a timing check (`Check`). `ORDERS` lists what it does while each part still works. A new try keeps what is broken. `hint()` says at every moment what to do and which key to press, and until a dodge or a kick has worked once, `teach()` nearly stops time at the right moment. `knightModel.js` builds and moves the machine and draws the marks on the floor, `knightFilm.js` holds the three films and the ledge, and `src/ui/checkBar.js` is the timing bar. At the end the player pulls the King up from the ledge; a miss only makes him slip. The rest of the plan is in `RAT_KING_ROADMAP.md`.
 
 **Street games.** Three games are played in the city itself: The Evening Post (run letters to lit boxes), The Royal Drill (repeat the stones) and Fountain Toss (throw caps into the cup). The rules are in `src/game/fairRules.js`, the scene in `kingdomFair.js`. One to three stars pay as many Royal Tokens, three rounds of each game per UTC day, after that one token per win (`play` in `royalMarket.js`).
 
@@ -276,6 +316,10 @@ From the fourth seal on, wanted posters with the player's own cat hang in the Ze
 - `src/core/adaptiveResolution.js` lowers the render resolution when frames stay slow, and raises it again when there is room. It gives up if lowering does not help.
 - The garden behind the menu and pause screens renders at 30 frames per second.
 - `npm run build` resizes model textures to at most 1024 pixels as WebP (`scripts/compact-assets.mjs`). Only `dist/` changes, never `public/`. Without `sharp` the build still works, with full-size textures.
+
+### Finding the minigames
+
+The six minigames are locked in the main menu until the cat has been down their burrow in Zen (`src/game/foundRooms.js`). Burrows the cat has never seen open first. The Lucky Whisker counts from the yard and from the city. A room that was won before this rule stays open. On the Vite server, `?games=all` opens every game in the menu.
 
 ### Cheese Heist
 

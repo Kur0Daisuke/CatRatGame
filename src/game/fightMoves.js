@@ -12,6 +12,15 @@ const KICK = .36;
 const spinAt = u => 1-(1-u)**2.3;
 const turnTo = (from,to) => { const d = to-from; return Math.atan2(Math.sin(d),Math.cos(d)); };
 
+/** The kick, `k` of the way through: weight on the front paws, once around, and a hind leg far out. */
+export function kickPose(container,stride,k,yaw,floor = 0) {
+    const out = smoothstep(k,0,.16)*(1-smoothstep(k,.62,1));
+    stride?.kick(out); container.position.y = floor+.17*Math.sin(Math.PI*k); container.rotation.set(.48*out,yaw-Math.PI*2*spinAt(k),-.2*out,'YXZ');
+}
+
+/** A dodge is a low hop: `u` of the way through, how high it is and how far the cat leans. */
+export const dodgePose = u => ({hop:.42*Math.sin(Math.PI*u),tilt:.3*Math.cos(Math.PI*u)});
+
 export function createFightMoves({player,look,game}) {
     const cat = player.container.position, old = new T.Vector3();
     let stride = null, kicking = false;
@@ -48,19 +57,16 @@ export function createFightMoves({player,look,game}) {
     /** `floor` is the height of the ground under the cat. Answers how far a kick has come, from 0 to 1, or null. */
     function pose(floor = 0) {
         const act = game.act, u = act ? Math.min(1,act.t/act.len) : 0, lost = game.phase === 'lost';
-        let hop = act ? Math.sin(Math.PI*u)*{dodge:.42,pounce:.75,knock:.3}[act.type] : 0, tilt = 0, spin = 0, lean = 0;
-        if (act?.type === 'dodge') tilt = .3*Math.cos(Math.PI*u);
+        const hop = act ? Math.sin(Math.PI*u)*{dodge:dodgePose(.5).hop,pounce:.75,knock:.3}[act.type] : 0; let tilt = 0;
+        if (act?.type === 'dodge') tilt = dodgePose(u).tilt;
         if (act?.type === 'pounce') tilt = -.45*Math.cos(Math.PI*u);
         if (act?.type === 'knock') tilt = -.5*Math.sin(Math.PI*u);
         const k = !act && !lost && game.swipeCool > 0 ? 1-game.swipeCool/KICK : null;
-        if (k !== null) {
-            // Weight on the front paws, once around, and a hind leg far out.
-            const out = smoothstep(k,0,.16)*(1-smoothstep(k,.62,1));
-            spin = -Math.PI*2*spinAt(k); hop = .17*Math.sin(Math.PI*k); tilt = .48*out; lean = -.2*out;
-            stride ??= catStride(player.catModel); stride?.kick(out); kicking = true;
-        } else if (kicking) { stride?.rest(); kicking = false; }
-        cat.y = floor+hop;
-        player.container.rotation.set(tilt,game.yaw+spin,lost ? Math.min(1,game.phaseTime*3)*1.45 : lean,'YXZ');
+        if (k !== null) { stride ??= catStride(player.catModel); kicking = true; kickPose(player.container,stride,k,game.yaw,floor); }
+        else {
+            if (kicking) { stride?.rest(); kicking = false; }
+            cat.y = floor+hop; player.container.rotation.set(tilt,game.yaw,lost ? Math.min(1,game.phaseTime*3)*1.45 : 0,'YXZ');
+        }
         // Blink while protected after a hit.
         player.container.visible = !(game.safe > .1 && game.hits && !act && game.phase === 'fight' && !game.counter && Math.floor(game.safe*13)%2);
         return k;

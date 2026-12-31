@@ -3,6 +3,7 @@ import {t} from '../i18n/index.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {unlockHat} from './wardrobe.js';
 import {sites,caches,price} from './royalMarket.js';
+import {JOB_IDS} from './eveningRules.js';
 import '../styles/royalMarket.css';
 
 const word=(id,n)=>t('market.'+id,{n});
@@ -10,7 +11,7 @@ const range=(p,a)=>Math.hypot(p.x-a.x,p.z-a.z);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 
 // Draw on parchment in world coordinates. North is the palace.
-function chart(canvas,points,known,cat,objective){
+function chart(canvas,points,known,cat,objective,work=[]){
     const c=canvas.getContext('2d');
     c.setTransform(16,0,0,16,416,416);
     c.fillStyle='#e1bd7e';c.fillRect(-26,-26,52,52);
@@ -47,10 +48,12 @@ function chart(canvas,points,known,cat,objective){
         dot(p.x,p.z,1.21,p.id===objective?'#bc481e':known.includes(p)?'#6e241d':'#5b4938');
         c.fillStyle='#ffedbd';c.fillText(p.id===objective?'!':known.includes(p)?String(i+1):'?',p.x,p.z+.07);
     });
+    // What is still to be done on the last evening.
+    for(const p of work){c.save();c.translate(p.x,p.z);c.rotate(Math.PI/4);c.fillStyle='#e8a92c';c.strokeStyle='#5a2a10';c.lineWidth=.18;c.fillRect(-.62,-.62,1.24,1.24);c.strokeRect(-.62,-.62,1.24,1.24);c.restore();}
     c.strokeStyle='#fff1bd';c.lineWidth=.22;dot(cat.x,cat.z,.72,'#047573');
     c.fillStyle='#fff0c0';c.font='bold 2px Georgia';c.fillText('↑ N',21,-22);
 }
-export function createCommerce({city,wallet,player,camera,lock,refresh,mapKey,enabled}){
+export function createCommerce({city,story,objectives,wallet,player,camera,lock,refresh,mapKey,enabled}){
     const {market:trade,profile}=wallet,s=profile.market,cat=player.container.position;
     const shade=city.shops.at(-1);
     const badge=document.createElement('button'),panel=document.createElement('section');
@@ -93,8 +96,9 @@ export function createCommerce({city,wallet,player,camera,lock,refresh,mapKey,en
             const points=[...sites,...(discovered?[shade]:[]),...caches.filter(available)];
             const known=points.filter(p=>s.visited.includes(p.id)||p===shade||available(p));
             const objective=s.delivery?'collector':'';
+            const work=story.allied&&!story.evening.met?story.evening.places():[];
             const canvas=document.createElement('canvas');canvas.width=canvas.height=832;
-            body.append(canvas);chart(canvas,points,known,cat,objective);
+            body.append(canvas);chart(canvas,points,known,cat,objective,work);
             const legend=document.createElement('div');body.append(legend);
             note('●  '+word('you'),legend);
             for(const [i,p] of points.entries()){
@@ -103,11 +107,18 @@ export function createCommerce({city,wallet,player,camera,lock,refresh,mapKey,en
                 note((marked?'!':known.includes(p)?i+1:'?')+'   '+word(marked||known.includes(p)?p.id:'unknown'),legend);
             }
             if(known.length<points.length)note('?   '+word('unknown')+'  × '+(points.length-known.length),legend);
+            const next=objectives().find(([,done])=>!done),{evening}=story;
+            if(story.allied&&!evening.met){
+                note(t('eve.title'),legend);
+                if(evening.all)note('◆  '+t('eve.plaza'),legend);
+                else for(const id of JOB_IDS)note((evening.done(id)?'✓  ':'◆  ')+t('eve.'+id),legend);
+            }else note(next?t('five.next')+' · '+t('five.'+next[0]):t('five.wait'),legend);
             if(s.delivery)note('!  '+word('deliver'),legend);
             if(trade.owns('letter'))note(word('secret'),legend);
             for(const id of Object.keys(s.effects))if(s.effects[id]>0)note(word(id)+' · '+Math.ceil(s.effects[id])+'s',legend);
         }else{
             const orders=s.orders[shop.id];
+            if(story.allied)note(t('five.sale'));
             note(word(orders%3===2?'sale':orders?'again':shop.id+'Hi'));
             for(const item of shop.stock){
                 const owned=trade.owns(item),seconds=Math.ceil(s.effects[item]||0);

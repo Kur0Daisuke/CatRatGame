@@ -109,7 +109,8 @@ export function createUfoSaga({scene,renderer,camera,player,look,ufo,wallet,envi
                     retry(run.left<=0?'late':'thrown',yes=>{if(yes)return again();ashore();view=null;ufo.finish(false);lost('ufo.thrown');});
                     return;
                 }
-                ashore();show('escape',view.at,{...visit,known:saga().reunited},()=>{ufo.finish(true);won();});view=null;return;
+                const known=saga().reunited;book();
+                ashore();show('escape',view.at,{...visit,known},()=>{ufo.finish(true);won();});view=null;return;
             }
         }
         const flat=Math.cos(look.pitch)*5.6;
@@ -122,10 +123,12 @@ export function createUfoSaga({scene,renderer,camera,player,look,ufo,wallet,envi
 
     // --- the end of a visit --------------------------------------------------------------------------------------------
     // Decided when the ship arrives, so that film and story agree.
-    let free=false;
+    let free=false,told=null;
+    /** Saved before the film, so that nobody has to play it again because the page was closed too early. */
+    const book=()=>{told=wallet.visitWon(visit,free);};
     function won(){
         const mine=visit;visit=null;
-        const told=wallet.visitWon(mine,free),marks=visitMarks(mine);
+        const marks=visitMarks(mine);
         win(mine,marks,told);
         const go=()=>present({visit:mine,marks,told,left:STORY_END-saga().chapter,rewards:pickRewards({full:full(),healthy:healthy()})});
         go();
@@ -141,7 +144,7 @@ export function createUfoSaga({scene,renderer,camera,player,look,ufo,wallet,envi
         story:()=>reunionDue(saga(),freed())?'sure':saga().chapter<STORY_END,
         /** `forced` comes from the address bar of the Vite server. */
         next(forced){
-            free=freed();visit=nextVisit(saga(),Math.random,free);
+            free=freed();visit=nextVisit(saga(),free);
             if(forced?.kind==='reunion'){Object.assign(saga(),{chapter:STORY_END,reunited:false});free=true;visit={kind:'reunion',twist:null,chapter:null};}
             // For the Vite server: `&pawl=1` or `&pawl=0` picks the ending.
             else if(forced?.pawl)free=forced.pawl==='1';
@@ -161,11 +164,11 @@ export function createUfoSaga({scene,renderer,camera,player,look,ufo,wallet,envi
         },
         board,
         /** She comes back once more, and this time somebody is waiting. */
-        reunion(at){void fetchPawl().catch(()=>{}).then(()=>{if(visit?.kind==='reunion')show('reunion',at,{},()=>{ufo.finish(true);won();});});},
+        reunion(at){void fetchPawl().catch(()=>{}).then(()=>{if(visit?.kind==='reunion'){book();show('reunion',at,{},()=>{ufo.finish(true);won();});}});},
         /** A visit in the yard went well. `last` is where the ship was. */
         victory(last){
-            const chapter=visit.chapter;
-            if(visit.kind==='showdown')show('crash',last,{ending:chapter!==STORY_END-1||!rider?null:free?'home':'open',known:saga().reunited},won);
+            const chapter=visit.chapter,known=saga().reunited;book();
+            if(visit.kind==='showdown')show('crash',last,{ending:chapter!==STORY_END-1||!rider?null:free?'home':'open',known},won);
             else show(visit.kind,last,{chapter},won);
         },
         failed:()=>lost(visit?.kind==='heist'?'ufo.uninvited':'ufo.failed.'+(visit?.kind==='sabotage'?'sabotage':'rescue')),

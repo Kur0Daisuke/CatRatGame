@@ -20,7 +20,8 @@ import { RATS_TO_WIN } from '../systems/huntSession.js';
 import { previewKingdom } from '../game/kingdomRules.js';
 import { isZenUnlocked } from '../game/zenRules.js';
 import { bestiary } from '../game/bestiary.js';
-import { minigameSheetHtml, refreshMinigames } from './minigameMenu.js';
+import { found } from '../game/foundRooms.js';
+import { canPlay, minigameSheetHtml, refreshMinigames } from './minigameMenu.js';
 import { bindPlaytestForm, playtestSheetHtml } from './playtestForm.js';
 import {
     HATS,
@@ -153,6 +154,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
         return {
             start: progress.unlocked ? ['hunt'] : [],
             zen: isZenUnlocked() ? ['zen'] : [],
+            minigames: found.rooms.map(id => 'room:' + id),
             achievements: unlockedAchievementIds().map(id => 'award:' + id),
             customize: [
                 ...CAT_SWATCHES.filter(cat => isCoatUnlocked(cat.id)).map(cat => 'coat:' + cat.id),
@@ -627,6 +629,10 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
 
     root.querySelectorAll('[data-minigame]').forEach((tile) => {
         tile.addEventListener('click', () => {
+            if (!canPlay(tile.dataset.minigame)) {
+                tile.classList.remove('is-shut'); void tile.offsetWidth; tile.classList.add('is-shut');
+                return;
+            }
             closePopups();
             root.hidden = true;
             if (tile.dataset.minigame === 'heist') onHeist();

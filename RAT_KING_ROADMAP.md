@@ -8,7 +8,7 @@ This is the agreed encounter plan for future development. The [main story](GATO_
 
 **First playable milestone** — Build a simple throne room with one charging guard. Let the player bait a collision with the throne, pounce on the exposed King and complete one capture QTE. Establish this loop before building the city or commissioning final animations.
 
-**Status, December 2026** — The gate, the city, its market and the throne room are in the game. The audience film reads out saved records. Phase I is a duel with the Captain of the guard by the rules of the Fight Club, in three stages, instead of three captures on the throne: the King does not lose his dignity before his own fight. Next comes phase II, the sword duel with Reginald, on the same rules. The checklist in section 11 stays open until each step is complete.
+**Status, December 2026** — The gate, the city, its market and the throne room are in the game. The audience film reads out saved records. Phase I is a duel with the Captain of the guard by the rules of the Fight Club, in three stages, instead of three captures on the throne: the King does not lose his dignity before his own fight. Phase II, the sword duel with Reginald, follows on the same rules after a film in which the Captain is kicked into the throne. Both of them call squires. It ends with the crown on the floor and something moving under it. The mechanical knight, rescue, revelation, reunion and alliance preparation are playable. Reginald records readiness for the future invasion. The next story milestone is the backyard defense. Difficulty settings, rewards and achievements are still open. The checklist in section 11 stays open until each step is complete.
 
 ## 1. Reginald
 
@@ -282,7 +282,7 @@ Rematches must leave the peaceful kingdom and completed story intact.
 ### Decisions before final production
 
 - Which lifetime statistics can the scroll quote accurately from existing saves?
-- How should the Harvester signal-box reveal play if the player reaches six seals before seeing that chapter?
+- The palace plays recovered signal-box footage if the Harvester story is unfinished. Otherwise, Pawl's location follows the reunion save. The film remembers this choice on replay.
 - Which shot restores the cape for the rescue?
 - How many counterattacks and component hits keep the fight within the target time for a new player?
 

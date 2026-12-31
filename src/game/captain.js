@@ -21,7 +21,7 @@ function winded(aim,time) { const b = Math.sin(time*5.2); aim('head',.34+.07*b,.
 /** One knee on the floor and the head down. */
 function kneel(aim,time) { const b = Math.sin(time*3.1); aim('head',.5+.03*b); aim('body',-.12-.02*b); aim('FL',.75); aim('FR',-.2); aim('HL',.35); aim('HR',-.5); aim('tail',.1,.05*b); }
 const MOODS = {stalk:'walk',windup:'crouch',shake:'tense',open:winded,stagger:winded,ko:kneel};
-const STRIKES = {combo:'jab',charge:'charge',spin:'walk',slam:'crouch'};
+const STRIKES = {dash:'charge',combo:'jab',charge:'charge',spin:'walk',slam:'crouch'};
 
 export function createCaptain(size = 1.45) {
     let spear = null, step = 0;
@@ -40,19 +40,23 @@ export function createCaptain(size = 1.45) {
          */
         draw(actor,foe,floor,dt,time) {
             if (!actor) return;
+            // Squires come out of nowhere and go there again.
+            if (foe.state === 'gone') { actor.root.visible = false; return; }
             const {root,staff} = actor, {state,move} = foe, gone = state === 'strike' && foe.reach ? 1-foe.travel/foe.reach : 0;
-            const watching = state === 'watch' || state === 'enter';
+            const watching = state === 'watch' || state === 'enter' || state === 'call';
             root.visible = true; root.scale.setScalar(size); root.position.set(foe.x,floor+(foe.height ?? 0)*.75,foe.z); root.rotation.set(0,foe.yaw,0,'YXZ');
             if (state === 'windup') root.rotation.x = -.1;
             else if (state === 'shake') { root.rotation.x = .09; root.position.x += Math.sin(time*62)*.007; }
             else if (state === 'strike' && move === 'spin') root.rotation.y += Math.PI*2*smoothstep(gone,0,1);
             else if (state === 'strike' && move !== 'slam') root.rotation.x = .1*Math.sin(gone*Math.PI);
+            else if (state === 'flung') root.rotation.x = -.85;
+            else if (state === 'spawn') root.rotation.x = .3;
             else if (state === 'ko') root.rotation.z = -.16*Math.min(1,foe.t*2);
             step = watching ? 0 : step+dt;
-            actor.play(watching ? 'guard' : state === 'strike' ? STRIKES[move] ?? 'lunge' : state === 'prowl' ? 'walk' : state === 'set' ? 'crouch' : MOODS[state] ?? 'walk'); if (dt > 0) actor.update(dt,time);
+            actor.play(state === 'call' ? 'salute' : watching ? 'guard' : state === 'flung' ? 'fall' : state === 'strike' ? STRIKES[move] ?? 'lunge' : state === 'prowl' ? 'walk' : state === 'set' ? 'crouch' : MOODS[state] ?? 'walk'); if (dt > 0) actor.update(dt,time);
             hold(watching ? 'watch' : state === 'ko' ? 'fallen' : state === 'open' || state === 'stagger' ? 'low'
                 : state === 'strike' ? {spin:'sweep',slam:'planted'}[move] ?? 'thrust' : state === 'shake' || state === 'windup' ? move === 'slam' ? 'raised' : 'drawn' : 'ready',dt,state === 'strike' ? 30 : watching ? 9 : 13);
-            if (staff) { staff.position.copy(now.p); staff.rotation.set(now.r.x,now.r.y,now.r.z); staff.visible = true; }
+            if (staff) { staff.position.copy(now.p); staff.rotation.set(now.r.x,now.r.y,now.r.z); staff.visible = state !== 'flung'; }
         }
     };
 }

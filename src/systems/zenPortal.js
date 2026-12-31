@@ -71,10 +71,7 @@ function cloneVisitor(template) {
  */
 export function createZenPortal({ scene, player, camera, isClear, getDogPosition, canInteract, onBegin, onEnd }) {
     const coats = {
-        blue: visitorTemplate('blue').catch((error) => {
-            console.error('Could not load the portal cat:', error);
-            return null;
-        }),
+        blue: visitorTemplate('blue').catch((error) => { console.error('Could not load the portal cat:', error); return null; }),
         white: visitorTemplate('white').catch(() => null)
     };
 
@@ -163,10 +160,12 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
     async function mountVisitor() {
         const mine = ++token;
         ready = false;
-        const template = await coats[player.catModelId === 'blue' ? 'white' : 'blue'];
+        const coat = player.catModelId === 'blue' ? 'white' : 'blue', template = await coats[coat];
+        // The collar is cut to the coat, and its code only comes along when somebody meets this cat.
+        const dressed = template && await import('../game/protectorCollar.js').then(m => m.portalCat(coat)).catch(() => cloneVisitor(template));
         if (mine !== token || !film.active) return;
         visitor.clear();
-        visitor.add(template ? cloneVisitor(template) : makeFallbackCat());
+        visitor.add(dressed || makeFallbackCat());
         ready = true;
     }
 

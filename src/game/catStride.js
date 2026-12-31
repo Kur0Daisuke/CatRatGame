@@ -15,7 +15,7 @@ export function catStride(model) {
         if (y > HIP || !(front || hind)) continue;
         // Keep the belly still between the legs.
         const hold = MathUtils.smoothstep(Math.abs(x),.6,2.4)*MathUtils.smoothstep(HIP-y,0,7);
-        if (hold > .01) legs.push({i,y,z,hold,drop:HIP-y,kicks:hind && x > 0,beat:(x > 0) === front ? 0 : Math.PI});
+        if (hold > .01) legs.push({i,x,y,z,hold,front,right:x > 0,drop:HIP-y,kicks:hind && x > 0,beat:(x > 0) === front ? 0 : Math.PI});
     }
     return {
         step(phase, amount = 1) {
@@ -35,8 +35,17 @@ export function catStride(model) {
             }
             position.needsUpdate = true;
         },
+        /** Strikes with a front paw. `side` 1 is its right one and 0 is both, `up` lifts it and `over` carries it across the chest, both from -1 to 1. */
+        swipe(side, up, over) {
+            for (const {i,x,y,z,hold,drop,front,right} of legs) {
+                const mine = front && (!side || right === side > 0) ? hold : 0, a = 1.7*up*mine, long = 1+.35*Math.max(0,up)*mine;
+                position.setX(i,x+over*drop*.95*mine*(side || (right ? 1 : -1))*-1);
+                position.setY(i,y+drop*(1-Math.cos(a)*long)+(long-1)*drop*.2); position.setZ(i,z+drop*Math.sin(a)*long);
+            }
+            position.needsUpdate = true;
+        },
         rest() {
-            for (const {i,y,z} of legs) { position.setY(i,y); position.setZ(i,z); }
+            for (const {i,x,y,z} of legs) { position.setX(i,x); position.setY(i,y); position.setZ(i,z); }
             position.needsUpdate = true;
         }
     };

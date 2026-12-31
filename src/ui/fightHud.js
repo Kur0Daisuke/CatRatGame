@@ -33,7 +33,7 @@ export function createFightHud({skip}) {
     skipButton.hidden = true;
     skipButton.onclick = skip;
     document.body.append(skipButton);
-    let bannerTime = 0, callTime = 0, painted = '';
+    let bannerTime = 0, callTime = 0, painted = '', asked = '';
 
     const touch = () => document.body.classList.contains('touch-ui') && !usingGamepad();
     function key(action) {
@@ -49,10 +49,10 @@ export function createFightHud({skip}) {
         call.classList.add('is-live');
         callTime = .95;
     }
-    let tip = '';
-    /** A fight outside the club brings its own words: {kicker, name, line, note, tip}. */
+    let tip = '', labels3 = null;
+    /** A fight outside the club brings its own words: {kicker, name, line, note, tip}. `parts` names the bars of an opponent that is taken apart. */
     function special(words) {
-        root.hidden = false; painted = '';
+        root.hidden = false; painted = ''; labels3 = words.parts ?? null; root.classList.toggle('has-parts',!!labels3); note.classList.remove('is-hot');
         [words.kicker,words.name,words.line].forEach((text,i) => { banner.children[i].textContent = text; });
         banner.classList.add('is-live'); bannerTime = 3.2;
         name.textContent = words.name; note.textContent = words.note; tip = words.tip;
@@ -88,7 +88,8 @@ export function createFightHud({skip}) {
         else if (type === 'snack') shout(t('fight.snack'),'is-perfect');
         else if (type === 'bell') note.textContent = tip || t('fight.tip.'+TITLES[game.round]);
     }
-    function update(dt, game, ready, camera) {
+    /** `cue` is 'dodge' or 'kick' when that key has to be pressed right now. */
+    function update(dt, game, ready, camera, cue = '') {
         bubbles.update(dt,camera);
         wind.style.width = game.stamina/STAMINA*100+'%';
         const dodges = Math.floor(game.stamina+.001)+'/'+STAMINA;
@@ -97,17 +98,21 @@ export function createFightHud({skip}) {
         if (bannerTime > 0 && (bannerTime -= dt) <= 0) banner.classList.remove('is-live');
         if (callTime > 0 && (callTime -= dt) <= 0) call.classList.remove('is-live');
         const labels = ['skill','climb','pounce'].map(key);
-        const state = [game.hearts,...game.foes.map(f => f.hp),...labels].join();
+        const state = [game.hearts,game.part,...game.rivals.map(f => f.hp),...game.foes.map(f => f.hp),...labels].join();
         if (state !== painted) {
             painted = state;
             hearts.innerHTML = Array.from({length:MAX_HEARTS},(_,i) => `<span class="hud-heart${i < game.hearts ? '' : ' is-lost'}">♥</span>`).join('');
             hearts.setAttribute('aria-label',t('fight.hearts',{n:game.hearts,total:MAX_HEARTS}));
             hearts.classList.toggle('is-low',game.hearts === 1);
-            bars.replaceChildren(...game.rivals.map(foe => {
+            bars.replaceChildren(...game.rivals.map((foe,i) => {
                 const bar = document.createElement('span');
                 bar.className = 'fight-bar';
                 bar.style.setProperty('--left',foe.hp/foe.def.hp);
-                return bar;
+                if (!labels3) return bar;
+                // One box for every blow it takes.
+                const part = document.createElement('span'), label = document.createElement('b');
+                part.className = 'fight-part'+(foe.hp <= 0 ? ' is-gone' : i === game.part ? ' is-now' : ''); part.style.setProperty('--n',foe.def.hp); label.textContent = labels3[i]; part.append(label,bar);
+                return part;
             }));
             keys.replaceChildren(...[['skill','dodge'],['climb','swipe'],['pounce','pounce']].map(([action,verb],i) => {
                 const item = document.createElement('span'), cap = document.createElement('kbd');
@@ -116,14 +121,19 @@ export function createFightHud({skip}) {
                 return item;
             }));
         }
-        prompt.hidden = !ready || game.phase !== 'fight';
-        prompt.classList.toggle('is-counter',game.counter > 0);
-        if (!prompt.hidden) prompt.textContent = key('pounce')+'  '+t(game.counter > 0 ? 'fight.counterNow' : 'fight.pounceNow');
+        prompt.hidden = !ready && !cue || game.phase !== 'fight';
+        prompt.classList.toggle('is-counter',!cue && game.counter > 0); prompt.classList.toggle('is-cue',!!cue);
+        if (!prompt.hidden) {
+            const action = {dodge:'skill',kick:'climb'}[cue] ?? 'pounce', words = cue ? t('fight.'+{dodge:'dodge',kick:'swipe'}[cue])+'!' : t(game.counter > 0 ? 'fight.counterNow' : 'fight.pounceNow'), cap = touch() ? '' : key(action);
+            // On a touch screen the button already carries that very word.
+            if (asked !== cap+words) { asked = cap+words; const k = document.createElement('kbd'); k.textContent = cap; prompt.replaceChildren(...cap ? [k,words] : [words]); }
+        }
         dim.className = 'fight-dim'+(game.slow > 0 && game.phase === 'fight' ? ' is-slow' : '');
     }
     return {round,special,event,update,element:root,
         /** A sentence under the name, until the next one. */
-        note(text) { note.textContent = text; },
+        note(text, hot = false) { if (note.textContent !== text) note.textContent = text; note.classList.toggle('is-hot',hot); },
+        shout,
         say(who, id, where) { bubbles.say(who,t(id),where,2.7,who === 'crowd' ? 'is-crowd' : ''); },
         subtitle(id) { subtitles.textContent = id ? t(id) : ''; },
         film(on, label = 'heist.skip') {

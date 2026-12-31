@@ -9,7 +9,7 @@ import { mountSkillControl, refreshSkillControls } from './skillControl.js';
 import { createHoldRepeat, navigateDialog, onInputDeviceChange, PAD_BINDS, usingGamepad } from '../core/gamepad.js';
 import { applyI18n, mountLanguageSettings, onLanguageChange, t } from '../i18n/index.js';
 
-export function createSettings({ onChange, onRestart, onMenu, onJournal, canJournal, onSynergies, canEvolve }) {
+export function createSettings({ onChange, onRestart, onMenu, onJournal, canJournal, onSynergies, canEvolve, onGiveUp, canGiveUp }) {
     const touch = document.body.classList.contains('touch-ui');
     const controls = touch
         ? '<p data-i18n="settings.touch1">Left stick moves. Drag the garden to look.</p><p data-i18n-html="settings.touchPause1">Hold <kbd>RUN</kbd> to sprint, <kbd>SNEAK</kbd> for quiet steps</p><p data-i18n-html="settings.touchPause2"><kbd>POUNCE</kbd> attacks. <kbd>TREE</kbd> climbs or hops down</p><p data-i18n-html="settings.touchPause3"><kbd>TAP</kbd> in the zone for skill checks. Puddles restore stamina.</p>'
@@ -44,6 +44,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
             <button class="resume-game wood-btn is-go" type="button"><span data-i18n="settings.resume">RESUME</span> <span>${touch ? 'PAUSE ↗' : 'ESC ↗'}</span></button>
             <button hidden class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="synergies" data-i18n="evo.journal"></button>
             <button hidden class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="journal" data-i18n="controls.journal">Contract journal</button>
+            <button hidden class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="giveup" data-i18n="palace.btn.giveup"></button>
             <button class="settings-secondary wood-btn wood-btn--ghost" type="button" data-settings="restart" data-i18n="settings.restart">RESTART HUNT</button>
             <button class="settings-secondary wood-btn is-quit" type="button" data-settings="menu" data-i18n="settings.menu">MAIN MENU</button>
         </div>
@@ -75,6 +76,8 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
             if (open) {
                 root.querySelector('[data-settings="journal"]').hidden=!canJournal?.();
                 root.querySelector('[data-settings="synergies"]').hidden=!canEvolve?.();
+                root.querySelector('[data-settings="giveup"]').hidden=!canGiveUp?.();
+                root.querySelector('[data-settings="restart"]').hidden=!!canGiveUp?.();
                 tutorialToggle.checked = catVoiceSettings.tutorials;
                 chatterToggle.checked = catVoiceSettings.chatter;
                 refreshAchievements();
@@ -88,6 +91,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
     };
     root.querySelector('[data-settings="journal"]').onclick=()=>onJournal?.();
     root.querySelector('[data-settings="synergies"]').onclick=()=>onSynergies?.();
+    root.querySelector('[data-settings="giveup"]').onclick=()=>onGiveUp?.();
     resume.addEventListener('click', () => settings.setOpen(false));
     root.querySelector('[data-settings="restart"]').addEventListener('click', () => onRestart?.());
     root.querySelector('[data-settings="menu"]').addEventListener('click', () => onMenu?.());

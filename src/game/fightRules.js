@@ -412,7 +412,7 @@ export class Fight {
     track(foe, pos) {
         foe.yaw = toward(foe,pos);
         const d = gap(foe,pos);
-        const [extra,limit] = {combo:[.55,2.8], charge:[3.2,12], leaps:[1.2,6], throw:[9,9]}[foe.move] ?? [1.1,6];
+        const [extra,limit] = {combo:[.55,2.8], charge:[3.2,12], leaps:[1.2,6], throw:[9,9], dash:[2.2,8], crown:[9,6.5]}[foe.move] ?? [1.1,6];
         foe.reach = this.radial(foe)?.reach ?? Math.min(limit,d+extra);
     }
 
@@ -547,7 +547,7 @@ export class Fight {
         const step = Math.min(foe.travel,foe.def.pace*(foe.move === 'charge' ? 1.05 : 1)*dt);
         foe.x += Math.sin(foe.yaw)*step; foe.z += Math.cos(foe.yaw)*step;
         foe.travel -= step;
-        const hop = {combo:.08, charge:0, leaps:.95}[foe.move] ?? .5;
+        const hop = {combo:.08, charge:0, leaps:.95, dash:.04}[foe.move] ?? .5;
         foe.height = hop*Math.sin(Math.PI*(1-foe.travel/foe.reach));
         if (!foe.landed && !foe.slipped && gap(foe,pos) < (foe.def.touch ?? TOUCH) && this.hurt(pos,foe)) {
             foe.landed = true;
