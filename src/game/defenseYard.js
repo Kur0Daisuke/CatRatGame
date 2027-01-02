@@ -12,6 +12,8 @@ import {crate,barrel,sacks} from './heistProps.js';
 import {paint,sardineTank} from './ratshotProps.js';
 import {canvas} from './kingdomKit.js';
 import {BLAST,gap} from './defenseRules.js';
+import {createCollectorParts} from './collectorParts.js';
+import {hangers} from './collectorRules.js';
 
 const {sin,cos,PI,max,min,abs} = Math,TAU = PI*2,{lerp,damp} = T.MathUtils;
 const vec = (...args) => new T.Vector3(...args),yaw = (a,b) => Math.atan2(b.x-a.x,b.z-a.z),ground = (p,y = 0) => vec(p.x,floor(p.x,p.z)+y,p.z);
@@ -33,7 +35,8 @@ export function layoutFor({local,home,isClear}) {
     // The Colossus wants an open lawn, away from the gate, the house and the cannons.
     const posts = [local(0,0,2),site,...[[-6,31],[13,39],[1,46]].map(([x,z]) => local(x,0,z))]; let arena = {x:0,z:0},best = -Infinity;
     for (let r = 0;r <= 20;r += 2) for (let i = 0;i < (r ? 12 : 1);i++) { const q = {x:r*sin(i*TAU/12),z:r*cos(i*TAU/12)}; let v = -r*.4; for (let k = 0;k < 24;k++) { const a = k*2.4,d = 1.5+k*.33; if (isClear({x:q.x+d*sin(a),z:q.z+d*cos(a)})) v++; } posts.forEach((p,k) => { v -= 3*max(0,(k ? k < 2 ? 15 : 12 : 24)-gap(p,q)); }); if (v > best) { best = v; arena = q; } }
-    return {arena,gate:local(-1.49,0,3.42),home:spot({x:site.x*(1-5/far),z:site.z*(1-5/far)}),families:[[2,14],[-9,17],[9,20],[-4,23]].map(at),cells:[[-14,26],[12,31],[-6,40]].map(at),guns:[[-6,31],[13,39],[1,46]].map(at)};
+    const guns = [[-6,31],[13,39],[1,46]].map(at);
+    return {arena,guns,modules:hangers(guns),gate:local(-1.49,0,3.42),home:spot({x:site.x*(1-5/far),z:site.z*(1-5/far)}),families:[[2,14],[-9,17],[9,20],[-4,23]].map(at),cells:[[-14,26],[12,31],[-6,40]].map(at)};
 }
 
 const plain = (color,roughness = .8) => new T.MeshStandardMaterial({color,roughness}),bright = color => new T.MeshBasicMaterial({color,fog:false});
@@ -43,7 +46,7 @@ const ball = new T.SphereGeometry(1,18,12),box = new T.BoxGeometry(),tube = new 
 export function battlefield({scene,library,local,dog,home,player,camera},layout) {
     const root = new T.Group(); scene.add(root); root.visible = false; const cat = player.container;
     const add = (o,p,h = 0,turn = 0,s = 1) => { root.add(o); if (p) o.position.copy(ground(p,h)); o.rotation.y = turn; o.scale.setScalar(s); return o; };
-    const ship = createShip(),colossus = createColossus(),fx = createBlasts(root,floor),foes = createFoes(root,floor); root.add(ship.root,colossus.root); colossus.root.visible = false;
+    const ship = createShip(),colossus = createColossus(),fx = createBlasts(root,floor),foes = createFoes(root,floor),parts = createCollectorParts({root,fx,floor,lay,ground}); root.add(ship.root,colossus.root); colossus.root.visible = false;
 
     // --- friends ---
     // Next to them the cat has to stay the largest thing in the picture. A rat on two legs is barely taller than the cat on four.
@@ -104,16 +107,16 @@ export function battlefield({scene,library,local,dog,home,player,camera},layout)
 
     /** What happens all the time: the ship, the wind, smoke far away, and shots that have nothing to do with the cat. */
     function sky(time,dt,{fall = 0,on = 1,rock = 0,wind = .4,war = true} = {}) {
-        const c = local(0,0,30); ship.draw(time,{x:c.x,y:37,z:c.z,fall,on,rock}); banner.forEach((f,i) => { const p = f.geometry.attributes.position; for (let k = 0;k < p.count;k++) p.setZ(k,.09*(-p.getY(k))*sin(time*3.4+p.getY(k)*4+i)*(1+wind)); p.needsUpdate = true; });
+        const c = local(0,0,30); ship.draw(time,{x:c.x,y:37-6*api.low,z:c.z,fall,on,rock}); banner.forEach((f,i) => { const p = f.geometry.attributes.position; for (let k = 0;k < p.count;k++) p.setZ(k,.09*(-p.getY(k))*sin(time*3.4+p.getY(k)*4+i)*(1+wind)); p.needsUpdate = true; });
         for (let i = 0;i < 90;i++) { const a = i*2.4,s = 1+i%5*.25,u = (i*.137+time*(.05+.1*wind)*s)%1,p = local(sin(a)*(4+i%9),0,((i*1.7+time*1.6*s)%22)-2); leaf.position.set(p.x,floor(p.x,p.z)+(wind > .8 ? u*9 : .04+1.6*max(0,sin(u*TAU))),p.z); leaf.rotation.set(time*3*s+i,time*2+i,i); leaf.scale.setScalar(wind > .05 ? 1 : .001); leaf.updateMatrix(); leaves.setMatrixAt(i,leaf.matrix); } leaves.instanceMatrix.needsUpdate = true;
         if (war && dt > 0) {
             if ((smoking -= dt) < 0) { smoking = .3; const p = smoke[Math.random()*smoke.length|0]; fx.puff(p.x,floor(p.x,p.z)+.6,p.z,0x2c2c34,3.4,5,1.7,.36); if (Math.random() < .5) fx.flare(p.x,floor(p.x,p.z)+.5,p.z,0xff7a34,2.4,.5); }
             if ((shooting -= dt) < 0) { shooting = .16+Math.random()*.5; const a = Math.random()*TAU,p = {x:sin(a)*(34+Math.random()*16),z:cos(a)*(34+Math.random()*16)},b = vec(p.x+(Math.random()-.5)*12,30,p.z+(Math.random()-.5)*12); if (Math.random() < .55) { fx.bolt(vec(p.x,1,p.z),b,0xffc36a,.07,.22); fx.flare(b.x,b.y,b.z,0xffb05a,3.4,.3); } else { fx.bolt(b,vec(p.x,0,p.z),0xff5a3c,.1,.2); fx.flare(p.x,1,p.z,0xff7a4c,4.5,.28); } }
         }
     }
-    const hide = () => { for (const a of actors) a.root.visible = false; for (const c of cables) c.a.visible = c.core.visible = false; for (const q of guns) q.root.visible = false; for (const o of [paws,marker,pillar,arrow,aimed,path,ward,parcel,cell,shelter,colossus.root,spark,...laser,...reticle,...ripple,...shells,...beams,...rounds,...circles.flat()]) o.visible = false; };
+    const hide = () => { parts.hide(); for (const a of actors) a.root.visible = false; for (const c of cables) c.a.visible = c.core.visible = false; for (const q of guns) q.root.visible = false; for (const o of [paws,marker,pillar,arrow,aimed,path,ward,parcel,cell,shelter,colossus.root,spark,...laser,...reticle,...ripple,...shells,...beams,...rounds,...circles.flat()]) o.visible = false; };
     /** Whoever stands between the camera and the cat becomes invisible for that moment. */
-    function clear() { const v = camera.position,w = cat.position,x = w.x-v.x,z = w.z-v.z,l = x*x+z*z || 1; for (const o of [...actors.map(a => a.root),tank.root,dog.container,...guns.map(q => q.root),...camp]) { if (!o.visible && !o.userData.veiled) continue; const u = ((o.position.x-v.x)*x+(o.position.z-v.z)*z)/l,off = Math.hypot(o.position.x-v.x-x*u,o.position.z-v.z-z*u),big = o === tank.root ? 1.25 : guns.some(q => q.root === o) ? 1.9 : .55,block = u > -.35 && u < .86 && off < big; if (block && o.visible) { o.visible = false; o.userData.veiled = true; } else if (o.userData.veiled) { o.visible = !block; if (!block) o.userData.veiled = false; } } }
+    function clear() { const v = camera.position,w = cat.position,x = w.x-v.x,z = w.z-v.z,l = x*x+z*z || 1; for (const o of [...actors.map(a => a.root),tank.root,dog.container,...guns.map(q => q.root),...camp]) { if (!o.visible && !o.userData.veiled || o.userData.taken) continue; const u = ((o.position.x-v.x)*x+(o.position.z-v.z)*z)/l,off = Math.hypot(o.position.x-v.x-x*u,o.position.z-v.z-z*u),big = o === tank.root ? 1.25 : guns.some(q => q.root === o) ? 1.9 : .55,block = u > -.35 && u < .86 && off < big; if (block && o.visible) { o.visible = false; o.userData.veiled = true; } else if (o.userData.veiled) { o.visible = !block; if (!block) o.userData.veiled = false; } } }
 
     /** One frame of the game. Returns nothing: the goal is `game.goal`. */
     function draw(g,time,dt,{command = '',prey = null} = {}) {
@@ -122,7 +125,7 @@ export function battlefield({scene,library,local,dog,home,player,camera},layout)
         /** One of the fighters, with the step or the hop that belongs to the pose. */
         const fighter = (a,s) => { const b = bodyOf(s,time); const bulk = {tank:.95,champion:1.04}[s.kind] ?? 1; pose(a,{x:s.x+sin(s.yaw)*b.forward,z:s.z+cos(s.yaw)*b.forward},b.y,s.yaw+b.turn); a.root.rotation.x = b.lean; a.root.scale.set(a.home*bulk*(1+b.squash),a.home*bulk*(1-b.squash),a.home*bulk*(1+b.squash)); a.play(poseOf(s)); };
         // The King leads from the gate, stands by the guns and at the house, and runs with the cat when he has called everybody.
-        const post = g.boss ? (() => { const a = yaw(g.layout.arena,gate); return {x:g.layout.arena.x+sin(a)*11,z:g.layout.arena.z+cos(a)*11}; })() : g.stage === 'evac' ? local(-3,0,6.1) : ((s) => { const a = yaw(s,gate); return {x:s.x+sin(a+.9)*4.2,z:s.z+cos(a+.9)*4.2}; })(g.stage === 'cells' ? g.socket : g.layout.home);
+        const field = g.boss && g.boss.kind !== 'harvest',post = g.boss?.kind === 'harvest' ? (() => { const s = g.layout.guns[g.boss.seat >= 0 ? g.boss.seat : g.boss.nearest],a = yaw(s,gate); return {x:s.x+sin(a+.7)*4.4,z:s.z+cos(a+.7)*4.4}; })() : field ? (() => { const a = yaw(g.layout.arena,gate); return {x:g.layout.arena.x+sin(a)*11,z:g.layout.arena.z+cos(a)*11}; })() : g.stage === 'evac' ? local(-3,0,6.1) : ((s) => { const a = yaw(s,gate); return {x:s.x+sin(a+.9)*4.2,z:s.z+cos(a+.9)*4.2}; })(g.stage === 'cells' ? g.socket : g.layout.home);
         const lead = g.decree > 0 ? {x:c.x+sin(g.face+1.2)*1.5,z:c.z+cos(g.face+1.2)*1.5} : post; if (!(g.decree > 0) && gap(lead,c) < 2.6) { const a = yaw(c,lead); lead.x = c.x+sin(a)*2.6; lead.z = c.z+cos(a)*2.6; } const own = g.squad.find(s => s.kind === 'king'); if (own) { fighter(king,own); hold(false,own); } else { king.root.rotation.x = 0; king.root.scale.setScalar(king.home); travel(king,lead,dt,g.decree ? 6 : 4.6,g.enemies[0] ?? front,g.decree ? 'salute' : 'guard'); hold(g.decree > 0); }
         travel(scout,{x:post.x+cos(time*.1)*1.4,z:post.z+1.3},dt,4,g.strikes[0] ?? front,g.strikes.length ? 'salute' : 'listen');
         for (const s of g.squad) { const a = squad.find(a => a.kind === s.kind); if (a) { fighter(a,s); if (s.act === 'vanish' && s.t > .12 && s.t < .36) a.root.visible = false; if (dt > 0 && s.moving > 3.4 && Math.random() < .3) fx.puff(s.x,floor(s.x,s.z)+.1,s.z,0x6a5f48,.6,.7,.3,.35); } }
@@ -143,7 +146,7 @@ export function battlefield({scene,library,local,dog,home,player,camera},layout)
         }
         // --- the guns ---
         guns.forEach((q,i) => {
-            const on = i < g.cannons,busy = g.stage === 'cells' && g.socket === g.layout.guns[i],u = on ? 1 : busy ? g.install/g.installs : 0,cable = cables[i]; q.root.visible = cable.a.visible = true; q.aim(dt,on ? mark : null,mark && (!!g.boss || ['drone','collector'].includes(mark.kind)),on); q.glow.color.set(on ? 0x7fe9ff : busy && g.install ? g.drained ? sin(time*16) > 0 ? 0xff5a3a : 0x451208 : 0xffc65a : 0xff5a3a);
+            const harvest = g.boss?.kind === 'harvest',taken = harvest && g.boss.seat === i,on = i < g.cannons && (!harvest || g.boss.works(i)),busy = g.stage === 'cells' && g.socket === g.layout.guns[i],u = on ? 1 : busy ? g.install/g.installs : 0,cable = cables[i]; q.root.visible = cable.a.visible = true; q.root.userData.taken = taken; q.root.children[0].visible = !taken; if (harvest && !on && dt > 0 && g.boss.guns[i].down > 0 && Math.random() < .16) { fx.puff(q.root.position.x,q.root.position.y+.9,q.root.position.z,0x2c2a30,1.3,1.7,1.2,.5); if (Math.random() < .3) fx.chips(q.root.position.x,q.root.position.y+.8,q.root.position.z,0xffc06a,3,2); } if (taken) q.steer(dt || 0,g.boss.yaw,g.boss.up); else q.aim(dt,on ? mark : null,mark && (!!g.boss || ['drone','collector'].includes(mark.kind)),on); q.glow.color.set(on ? 0x7fe9ff : busy && g.install ? g.drained ? sin(time*16) > 0 ? 0xff5a3a : 0x451208 : 0xffc65a : 0xff5a3a);
             cable.u = dt ? damp(cable.u,u,4,dt) : u; cable.core.visible = cable.u > .01; cable.core.geometry.setDrawRange(0,Math.floor(cable.full*min(1,cable.u)/36)*36);
         });
         tech.root.visible = g.stage === 'cells'; if (tech.root.visible) { const q = guns[g.step-3].root,p = q.localToWorld(vec(.95,0,.75)); pose(tech,p,0,g.install ? g.socket : c); tech.play(g.install && !g.drained ? 'hammer' : g.install ? 'gasp' : 'offer'); if (g.install && !g.drained && dt > 0 && Math.random() < .18) fx.chips(p.x-.3,p.y+.4,p.z-.2,0xffd58a,4,1.8); }
@@ -155,16 +158,18 @@ export function battlefield({scene,library,local,dog,home,player,camera},layout)
             if (dt > 0 && Math.random() < hard*.35) { const p = site.localToWorld(vec((Math.random()-.5)*2.6,1.1,.6)); fx.puff(p.x,p.y,p.z,0x35343a,1.2,1.6,1,.45); if (hard > .45) fx.flare(p.x,p.y-.4,p.z,0xff7a34,1.1,.4); }
         }
         // --- circles, rounds and gifts ---
-        circles.forEach((set,i) => { const s = g.strikes[i]; for (const o of set) o.visible = !!s; if (!s) return; const u = 1-s.left/s.span; set.forEach((o,k) => { lay(o,s,.08+k*.015); o.scale.setScalar(max(.01,(s.r ?? BLAST)*(k === 1 ? u : 1))); o.material.color.set(s.ours ? 0x7fe9ff : 0xff5a34); }); if (!s.ours && !s.foot && s.left < .16 && dt > 0) fx.bolt(ground(s,34),ground(s),0xff8a5a,.34,.12); });
+        circles.forEach((set,i) => { const s = g.strikes[i]; for (const o of set) o.visible = !!s; if (!s) return; const u = 1-s.left/s.span; set.forEach((o,k) => { lay(o,s,.08+k*.015); o.scale.setScalar(max(.01,(s.r ?? BLAST)*(k === 1 ? u : 1))); o.material.color.set(s.ours ? 0x7fe9ff : s.rock ? 0xc08aff : 0xff5a34); }); if (!s.ours && !s.foot && !s.rock && s.left < .16 && dt > 0) fx.bolt(ground(s,34),ground(s),0xff8a5a,.34,.12); });
         let r = 0; const from = tank.root.position; for (const s of g.strikes) if (s.ours && r < rounds.length && s.left < .75) { const u = 1-s.left/min(.75,s.span),o = rounds[r++],p = mix(from,s,u); o.visible = true; o.position.set(p.x,lerp(from.y+1,floor(s.x,s.z),u)+sin(u*PI)*5,p.z); if (dt > 0) fx.puff(o.position.x,o.position.y,o.position.z,0xb8a27a,.35,.4,.1,.5); }
         parcel.visible = !!g.supply; if (g.supply) { parcel.position.copy(ground(g.supply,.08+.07*abs(sin(time*4)))); parcel.rotation.y = time*1.2; pose(runner,{x:g.supply.x+.8,z:g.supply.z+.5},0,g.supply); runner.play('offer'); }
         dashes.leap = dashes.leap.filter(l => (l.t += dt) < .62); dashes.leap.forEach((l,i) => { const u = min(1,l.t/.34),a = leapers[i%3]; pose(a,mix(l.from,l.to,u),sin(u*PI)*1.5,yaw(l.from,l.to)); a.play(u < 1 ? 'lunge' : 'jab'); });
         const armour = g.shield || g.decree; warded = max(0,warded-dt*3); if (armour > 0) { ward.visible = true; ward.position.copy(ground(c,.4)); ward.scale.setScalar(1.25*(armour < 1.5 && sin(time*22) > 0 ? .97 : 1)); ward.material.uniforms.clock.value = time; ward.material.uniforms.hit.value = warded; }
-        paws.visible = true; lay(paws,c,.07); paws.material.color.set(g.counter > 0 ? 0x8be9ff : 0xfff0c8); paws.material.opacity = g.guard > 0 ? .3+.3*sin(time*30) : .5;
+        paws.visible = !(g.boss?.seat >= 0); lay(paws,c,.07); paws.material.color.set(g.counter > 0 ? 0x8be9ff : 0xfff0c8); paws.material.opacity = g.guard > 0 ? .3+.3*sin(time*30) : .5;
         // --- where to go ---
-        const goal = g.goal,close = gap(goal,c) < 2.2,fighting = g.stage === 'home' && g.engaged || !!g.boss; for (const o of [marker,pillar]) o.visible = !fighting && !(g.stage === 'cells' && g.install); lay(marker,goal,.09); marker.scale.setScalar(1.35+.1*sin(time*4)); pillar.position.copy(ground(goal,7)); pillar.material.opacity = close ? .08 : .26; arrow.visible = marker.visible && !close; arrow.position.copy(ground(goal,(g.stage === 'evac' && goal !== gate ? 3.9 : 2.1)+.14*sin(time*5))); arrow.rotation.y = time*2;
+        const goal = g.goal,close = gap(goal,c) < 2.2,fighting = g.stage === 'home' && g.engaged || field || g.boss?.seat >= 0 || g.boss?.busy; for (const o of [marker,pillar]) o.visible = !fighting && !(g.stage === 'cells' && g.install); lay(marker,goal,.09); marker.scale.setScalar(1.35+.1*sin(time*4)); pillar.position.copy(ground(goal,7)); pillar.material.opacity = close ? .08 : .26; arrow.visible = marker.visible && !close; arrow.position.copy(ground(goal,(g.stage === 'evac' && goal !== gate ? 3.9 : 2.1)+.14*sin(time*5))); arrow.rotation.y = time*2;
         if (command) { const target = ['dog','pounce','artillery'].includes(command) ? mark : null,at = target ?? c; aimed.visible = true; lay(aimed,at,.15); aimed.scale.setScalar(command === 'artillery' ? 4 : command === 'recon' ? 14 : 1.2); if (command === 'dog' && target) { path.visible = true; path.position.copy(ground(c,.14)); path.rotation.y = yaw(c,target); path.scale.set(4.4,1,14); } }
-        if (g.boss) giant(g,time,dt);
+        if (g.boss?.kind === 'colossus') giant(g,time,dt); else if (g.boss) parts.draw(g,time,dt,camera);
+        // Without weight nobody stays on the ground, and nobody looks dignified.
+        const up = g.boss?.kind === 'gravity' ? g.boss.rise : 0; for (const [i,a] of actors.entries()) if (a.root.visible && g.boss?.kind === 'gravity') { a.root.position.y += up*(.55+i%3*.2); a.root.rotation.z = up*.16*sin(time*1.7+i*2); } if (up) dog.container.position.y += up*.6; if (g.boss?.kind === 'gravity' && up < .01) for (const a of actors) a.root.rotation.z = 0;
         if (g.recon > 0 && dt > 0 && (puffing -= dt) < 0) { puffing = 1.4; fx.wave(c.x,c.y,c.z,0xffd256,9,.9); }
         for (const a of actors) if (a.root.visible) a.update(dt,time); foes.root.visible = true; fx.update(dt,camera); clear(); unveil(g);
     }
@@ -189,12 +194,18 @@ export function battlefield({scene,library,local,dog,home,player,camera},layout)
         if (dt > 0 && (steam -= dt) < 0) { steam = .16; b.feet.forEach((f,i) => { if (b.broken[i] && Math.random() < .4) { fx.puff(f.x,floor(f.x,f.z)+1.1+f.y,f.z,0x2c2a30,1,1.6,1.1,.45); fx.chips(f.x,floor(f.x,f.z)+1+f.y,f.z,0xffc06a,3,2); } }); b.guns.forEach((n,i) => { if (n <= 0) { const m = b.muzzle(i); fx.puff(m.x,floor(b.x,b.z)+m.y-3*b.low,m.z,0x2c2a30,1.8,2,1.3,.5); } }); if (b.low > .4) for (let i = 0;i < 2;i++) fx.puff(b.x+(Math.random()-.5)*3,floor(b.x,b.z)+1.4+Math.random(),b.z+(Math.random()-.5)*3,0xffb58a,1.5,1.1,1.6,.35); }
     }
     /** Its legs step aside while they stand between the camera and the cat. */
-    function unveil(g) { if (!g.boss) return; const v = camera.position,w = cat.position,x = w.x-v.x,z = w.z-v.z,l = x*x+z*z || 1; colossus.legs.forEach((o,i) => { const f = g.boss.feet[i],u = ((f.x-v.x)*x+(f.z-v.z)*z)/l,off = Math.hypot(f.x-v.x-x*u,f.z-v.z-z*u),hide = u > -.1 && u < .8 && off < 1.1; o.foot.visible = o.shin.visible = !hide; }); }
+    function unveil(g) { if (g.boss?.kind !== 'colossus') return; const v = camera.position,w = cat.position,x = w.x-v.x,z = w.z-v.z,l = x*x+z*z || 1; colossus.legs.forEach((o,i) => { const f = g.boss.feet[i],u = ((f.x-v.x)*x+(f.z-v.z)*z)/l,off = Math.hypot(f.x-v.x-x*u,f.z-v.z-z*u),hide = u > -.1 && u < .8 && off < 1.1; o.foot.visible = o.shin.visible = !hide; }); }
     /** For the films. They place everybody themselves. */
     const act = (dt,time) => { for (const a of actors) if (a.root.visible) a.update(dt,time); fx.update(dt,camera); };
-    return {root,ship,colossus,fx,foes,king,scout,tech,runner,squad,leapers,lay,herald,families,guests,tank,guns,cables,shelter,blade,circles,giant,draw,sky,act,hide,hold,pose,bob,marker,camp,cell,
+    /** A line of light from the sky to somebody, thin while it aims. `ring` is the circle around them, or 0. */
+    function spear(from,to,{wide = .05,ring = 0,hot = false,fire = false},time) {
+        const long = from.distanceTo(to); laser.forEach((o,i) => { o.visible = wide > .001; o.position.copy(from); o.lookAt(to); o.scale.set(wide*(i ? .4 : 1),wide*(i ? .4 : 1),long); o.material.opacity = fire ? 1 : (hot ? .75+.25*sin(time*60) : .6)*(i ? 1 : .8); }); spark.visible = false;
+        reticle.forEach((o,i) => { o.visible = ring > 0; if (!ring) return; lay(o,to,.13+i*.01); o.scale.setScalar(ring); if (i) o.rotateY(time*(hot ? 0 : 1.2)); o.material.color.set(hot ? 0xfff2d0 : 0xff4a2c); o.material.opacity = .9; });
+    }
+    const api = {low:0,parts,spear,root,ship,colossus,fx,foes,king,scout,tech,runner,squad,leapers,lay,herald,families,guests,tank,guns,cables,shelter,blade,circles,giant,draw,sky,act,hide,hold,pose,bob,marker,camp,cell,
         /** The dog has been called, or three of the others have. */
         charge(from,to) { dashes.dog = {from,to,t:0}; },leap(to,i) { const c = cat.position,a = i*2.1; dashes.leap.push({from:{x:c.x+sin(a)*2.2,z:c.z+cos(a)*2.2},to:{...to},t:-.05*i}); },ward() { warded = 1; },fire() { tank.barrel.position.z = .2; tank.muzzle.emissiveIntensity = 1.6; const p = tank.barrel.getWorldPosition(vec()); fx.flare(p.x,p.y,p.z,0xffb05a,2.6,.2); for (let i = 0;i < 3;i++) fx.puff(p.x,p.y,p.z,0x8a8580,1.1,1,.6,.45); },
-        reset() { for (const o of colossus.legs) o.foot.visible = o.shin.visible = o.lock.visible = true; dashes.dog = null; dashes.leap = []; foes.clear(); fx.clear(); hide(); for (const c of cables) c.u = 0; for (const f of families) for (const a of [f.mother,f.child]) { a.root.scale.setScalar(a.home); a.root.rotation.z = 0; } }};
+        reset() { parts.reset(); for (const q of guns) { q.root.userData.taken = false; q.root.children[0].visible = true; } for (const a of actors) a.root.rotation.z = 0; for (const o of colossus.legs) o.foot.visible = o.shin.visible = o.lock.visible = true; dashes.dog = null; dashes.leap = []; foes.clear(); fx.clear(); hide(); for (const c of cables) c.u = 0; for (const f of families) for (const a of [f.mother,f.child]) { a.root.scale.setScalar(a.home); a.root.rotation.z = 0; } }};
+    return api;
 }
 

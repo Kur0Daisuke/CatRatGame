@@ -63,6 +63,11 @@ export function flakCannon() {
         /** `at` is the target. Without power it hangs its head. */
         aim(dt,at,high,power) {
             const y = at ? Math.atan2(at.x-root.position.x,at.z-root.position.z)-root.rotation.y : sin(performance.now()*.0004)*.5; turret.rotation.y += Math.atan2(sin(y-turret.rotation.y),cos(y-turret.rotation.y))*min(1,dt*7); cradle.rotation.x = damp(cradle.rotation.x,power ? at && !high ? -.1 : -.82 : .2,5,dt);
+            this.recoil(dt);
+        },
+        /** Somebody sits on it and aims for himself. */
+        steer(dt,yaw,up) { turret.rotation.y = yaw-root.rotation.y; cradle.rotation.x = -up; this.recoil(dt); },
+        recoil(dt) {
             barrels.forEach((b,i) => { kick[i] = max(0,kick[i]-dt*6); warm[i] = max(0,warm[i]-dt*.4); b.position.z = .14-.26*kick[i]; heat[i].material.opacity = warm[i]*.55; }); bulb.scale.setScalar(1+.15*sin(performance.now()*.006)); this.tip();
         }
     };

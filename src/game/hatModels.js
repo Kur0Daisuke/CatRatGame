@@ -302,6 +302,17 @@ function racer() {
     put(new T.CylinderGeometry(.012,.012,.07,8).rotateZ(Math.PI/2),steel,0,.15,.415);
     hat.userData.brim = .03; return hat;
 }
+/** The crown of the first Protector: small, old, beaten by hand from one strip of gold, and bent where somebody sat on it. */
+function protector() {
+    const {hat,put} = sew(),worn = drawn('beaten',512,128,(c,w,h) => { c.fillStyle = '#8a8a8a'; c.fillRect(0,0,w,h); const r = dice(77); for (let i=0;i<420;i++) { const x = r()*w, y = r()*h, q = 4+r()*12, g = c.createRadialGradient(x,y,0,x,y,q); g.addColorStop(0,r() < .5 ? '#4a4a4a' : '#d8d8d8'); g.addColorStop(1,'#8a8a8a00'); c.fillStyle = g; c.beginPath(); c.arc(x,y,q,0,TAU); c.fill(); } },false);
+    const gold = gleam(0xe6a63a,.34,{bumpMap:worn,bumpScale:3,side:T.DoubleSide}),bright = gleam(0xf8cf6a,.2),N = 5,bend = a => 1+.07*Math.cos(a*2+.6),sag = a => -.05*Math.max(0,Math.cos(a-2.3))**3;
+    const wall = out => (u,v) => { const a = u*TAU, k = Math.abs(((u*N)%1+1)%1-.5)*2, rise = .13+.19*(1-k)**.85+sag(a)*1.6, y = v*rise, r = (.3+.1*y+out)*bend(a); return [Math.cos(a)*r,y+sag(a)*.3+.06,Math.sin(a)*r]; };
+    put(sheet(150,10,wall(0)),gold); put(sheet(150,10,wall(-.016)),gold); for (const v of [0,1]) put(tubeAlong(u => wall(-.008)(u,v),v ? .009 : .019,150),bright);
+    for (let i=0;i<N;i++) { const [x,y,z] = wall(-.008)((i+.5)/N,1); put(new T.SphereGeometry(i === 2 ? .024 : .034,16,12),bright,x,y+.022,z); }
+    // One stone is left of five.
+    const [x,y,z] = wall(.006)(.25,.42); put(new T.TorusGeometry(.045,.009,8,24),bright,x,y,z); put(new T.SphereGeometry(.04,18,12),new T.MeshPhysicalMaterial({color:0x2f9fe0,roughness:.05,clearcoat:1,emissive:0x1f6fb0,emissiveIntensity:.4,envMap:ringLight(),envMapIntensity:2}),x,y,z).scale.z = .6;
+    return hat;
+}
 const velvet=()=>fedora(0x651335,0xf6bd53,0x361328);
 const jade=()=>fedora(0x125f56,0xf0d6a2,0x153d3b);
-export const hatModels = {velvet,jade,royal,fedora,don,propeller,crown,visor,aces,graduate,helmet,hood,antenna,racer};
+export const hatModels = {velvet,jade,royal,protector,fedora,don,propeller,crown,visor,aces,graduate,helmet,hood,antenna,racer};

@@ -80,6 +80,9 @@ export const ACHIEVEMENTS = [
     {id:'race-dog',name:'Bad Dog, Good Lap',detail:'Win a race with the dog on the track.'},
     {id:'race-ufo',name:'Road Closed',detail:'Win a race after a UFO has taken the road.'},
     {id:'race-cup',name:'Cat Class Hero',detail:'Win a Grand Prix cup.'},
+    {id:'inv-archive',name:'Negligible Threat',detail:'Defeat the Archive inside the mothership.'},
+    {id:'inv-lives',name:'Nine for Nine',detail:'Use all nine lives without one mistake.'},
+    {id:'inv-dawn',name:'Just Another Morning',detail:'See the sun come up over the backyard.'},
 ];
 
 const listeners = new Set();
@@ -195,6 +198,11 @@ function unlock(id) {
     toastQueue.push(name);
     pumpToast();
     return name;
+}
+
+/** The night is over. Answers the names of the trophies that are new. */
+export function noteFinale({ flawless }) {
+    return [unlock('inv-archive'), flawless && unlock('inv-lives'), unlock('inv-dawn')].filter(Boolean);
 }
 
 function grant(titles, id) {

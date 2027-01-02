@@ -1,31 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Defense,readDefense,calls,granted,invasionKey,gap,FOES,INSTALL,LAST,SIEGE,LIFE,STAMINA} from '../src/game/defenseRules.js';
+import {Defense,readDefense,calls,granted,invasionKey,gap,FOES,INSTALL,ASCENT,SIEGE,HARVEST,LIFE,STAMINA} from '../src/game/defenseRules.js';
 import {recruit} from '../src/game/squadRules.js';
 
 const p=(x,z=0)=>({x,z});
 const layout={gate:p(0),families:[p(12),p(16,6),p(20,-5),p(20,5)],cells:[p(14,12),p(4,18),p(-8,18)],guns:[p(8,18),p(14,22),p(0,26)],home:p(-14,2),arena:p(-2,-16)};
 const seeded=(n=7)=>()=>(n=n*16807%2147483647)/2147483647;
 const fresh=(step=0,save,seed)=>new Defense(layout,{...readDefense(null),step,energy:0},save,seeded(seed));
+/** On a cannon: shoots at rockets first, and jumps off when something is about to land on it. The hand is not quite steady. */
+function gunner(g,cat,late){
+    const b=g.boss,gun=g.layout.guns[b.seat];cat.x=gun.x;cat.z=gun.z;const s=g.strikes.find(s=>s.gun===b.seat),at=b.shells.find(s=>!s.back&&s.t>.7)??b.mark;
+    if(s&&s.left<(late?.9:.12)||b.ray&&gap(b.ray,cat)<2.8){g.dodge(g.time);return;}
+    const eye={x:gun.x,y:1.9,z:gun.z},x=at.x-eye.x,z=at.z-eye.z;b.look(eye,Math.atan2(x,z)+.05*Math.sin(g.time*3.1),Math.atan2(at.y-eye.y,Math.hypot(x,z))+.05*Math.cos(g.time*2.3));if(b.heat<.85)g.attack();
+}
 /** Runs the game with somebody at the keys. `react` is how late they see things, `calls` whether they use the wheel. */
 function play(g,{limit=400,wheel=false,react=.2}={}){
     const cat={...g.cat};let yaw=0,t=0,hand=0,late=false;const dt=1/30;
-    while(g.status==='play'&&t<limit){
+    while(g.status==='play'&&g.step<ASCENT&&t<limit){
         t+=dt;
         // Whoever misses the moment sees the ring close and stays where they are.
         const left=g.warning(cat);if(left>.5)late=g.random()<react;const threat=left<(late?-1:.12);
         const ring=g.strikes.find(s=>!s.ours&&gap(s,cat)<s.r+.2);
         let to=g.goal,near=1.2;
         const foe=g.enemies.filter(e=>e.state!=='drop'&&(e.kind!=='drone'||e.state==='open'||gap(e,cat)<3.6)).sort((a,b)=>gap(a,cat)-gap(b,cat))[0];
+        if(g.boss?.seat>=0){gunner(g,cat,late);g.update(dt,cat,yaw);continue;}
         if(g.boss?.check){g.boss.check.bar.qteMarker=g.boss.check.bar.qteZoneStart+.05;g.pounce();}
         const urgent=g.enemies.find(e=>e.state==='latch'||e.thief);
-        if(g.boss){const b=g.boss,open=b.lock??b.core,out=b.t>0?Math.atan2(cat.x-b.x,cat.z-b.z):0;to=open??{x:b.x+Math.sin(out)*6,z:b.z+Math.cos(out)*6};near=1;if(!late&&b.shells.some(s=>!s.back&&gap(s,cat)<2.2))g.attack();if(g.boss.core)g.pounce();}
+        if(g.boss?.kind==='harvest'){
+            const {ray,shells,dark}=g.boss;to=g.goal;near=.6;if(ray&&gap(ray,cat)<4)to={x:2*cat.x-ray.x,z:2*cat.z-ray.z};else if(dark>0&&foe){to=foe;near=1;}
+            if(!late&&shells.some(s=>!s.back&&s.t>.7&&gap(s,cat)<2.4))g.attack();
+        }else if(g.boss?.kind==='gravity'){
+            const b=g.boss,w=b.well,item=b.near(99);to=w&&gap(w,cat)<6.5?{x:2*cat.x-w.x,z:2*cat.z-w.z}:b.held?b:foe&&gap(foe,cat)<2.5?foe:item??b;near=b.held?4:1;
+            if((b.held?b.open:b.near()&&!g.prey)&&(hand-=dt)<=0){g.attack();hand=react;}
+        }else if(g.boss){const b=g.boss,open=b.lock??b.core,out=b.t>0?Math.atan2(cat.x-b.x,cat.z-b.z):0;to=open??{x:b.x+Math.sin(out)*6,z:b.z+Math.cos(out)*6};near=1;if(!late&&b.shells.some(s=>!s.back&&gap(s,cat)<2.2))g.attack();if(g.boss.core)g.pounce();}
         else if(urgent){to=urgent;near=1;}
-        else if(foe&&gap(foe,cat)<7&&!g.cell?.held){to=foe;near=foe.kind==='sentinel'&&foe.state!=='open'?3.4:1;}
+        else if(!g.boss&&foe&&gap(foe,cat)<7&&!g.cell?.held){to=foe;near=foe.kind==='sentinel'&&foe.state!=='open'?3.4:1;}
         let dir=Math.atan2(to.x-cat.x,to.z-cat.z),move=gap(to,cat)>near;
         if(ring){dir=Math.atan2(cat.x-ring.x,cat.z-ring.z);move=true;}
         if(threat)g.dodge(dir+Math.PI/2);
-        else if((hand-=dt)<=0){
+        else if((hand-=dt)<=0&&!g.boss?.held){
             if(g.target){g.pounce();hand=react;}
             else if(foe&&gap(foe,cat)<3&&(foe.kind!=='sentinel'||foe.state==='open')){g.attack();hand=react*.7;}
         }
@@ -34,7 +47,7 @@ function play(g,{limit=400,wheel=false,react=.2}={}){
         if(g.act){const {e,from,t:at,len}=g.act,u=Math.min(1,(at+dt)/len),a=Math.atan2(e.x-from.x,e.z-from.z);cat.x=from.x+(e.x-Math.sin(a)*.7-from.x)*u;cat.z=from.z+(e.z-Math.cos(a)*.7-from.z)*u;}
         else if(g.push){cat.x+=Math.sin(g.push.yaw)*g.push.speed*dt;cat.z+=Math.cos(g.push.yaw)*g.push.speed*dt;}
         else if(move){cat.x+=Math.sin(dir)*4.4*dt;cat.z+=Math.cos(dir)*4.4*dt;yaw=dir;}
-        g.update(dt,cat,yaw);
+        g.boss?.drag?.(cat,dt);g.update(dt,cat,yaw);
     }
     return t;
 }
@@ -46,12 +59,12 @@ test('A careful player gets through the whole act without a single command',()=>
     for(let seed=1;seed<=12;seed++){
         const saved=[],g=fresh(0,cp=>saved.push(cp.step),seed*91);
         // A failed step may be tried again from its checkpoint, like in the game.
-        let run=g,tries=0;while(run.status!=='won'&&tries++<12){total+=play(run);if(run.status==='won')break;run=new Defense(layout,run.checkpoint,cp=>saved.push(cp.step),seeded(seed*17+tries));}
-        if(run.status==='won')won++;
-        assert.deepEqual([...new Set(saved)],[1,2,3,4,5,6,7,8,9,10,11,12]);
+        let run=g,tries=0;while(run.step<ASCENT&&tries++<30){total+=play(run);if(run.step>=ASCENT)break;run=new Defense(layout,run.checkpoint,cp=>saved.push(cp.step),seeded(seed*17+tries));}
+        if(run.step===ASCENT)won++;
+        assert.deepEqual([...new Set(saved)],Array.from({length:ASCENT},(_,i)=>i+1));
     }
     assert.equal(won,12);
-    assert.ok(total/12>200&&total/12<620,'an act takes '+total/12+' s');
+    assert.ok(total/12>300&&total/12<1100,'an act takes '+total/12+' s');
 });
 
 test('Families need a broken beam, follow the cat and wait when it runs off',()=>{
@@ -181,8 +194,9 @@ test('Old saves keep their place, previews skip real progress and damaged storag
     assert.equal(readDefense(store('{"step":10,"started":true}')).step,SIEGE);
     assert.equal(readDefense(store('{"step":4,"started":true}')).step,3);
     assert.equal(readDefense(store('{"v":2,"step":9,"started":true}')).step,SIEGE);
-    assert.equal(readDefense(store('{"v":2,"step":12,"started":true}')).step,LAST);
-    for(const [mode,n] of [['1',0],['cells',3],['home',6],['legs',9],['guns',10],['core',11]])assert.equal(readDefense(store('{"step":9}'),mode).step,n);
+    assert.equal(readDefense(store('{"v":2,"step":12,"started":true}')).step,HARVEST,'whoever has beaten the Colossus goes on with the mothership');
+    assert.equal(readDefense(store('{"v":2,"step":17,"started":true}')).step,ASCENT,'and then with the flight');
+    for(const [mode,n] of [['1',0],['cells',3],['home',6],['legs',9],['guns',10],['core',11],['ship',12],['storm',14],['gravity',15],['flip',16],['nana',17],['archive',18],['lives',21]])assert.equal(readDefense(store('{"step":9}'),mode).step,n);
     assert.equal(readDefense({getItem(){throw Error();}}).step,0);
 });
 
@@ -227,7 +241,7 @@ test('The overheated core is climbed with two presses at a time and four in all'
         until(g,()=>b.core,()=>{g.guard=9;return p(b.x+2,b.z);},60);assert.ok(b.core,'round '+n);assert.ok(g.pounce());until(g,()=>b.check,p(b.x,b.z));
         const press=()=>{b.check.pause=0;b.check.bar.qteMarker=b.check.bar.qteZoneStart+.05;return g.dodge();};assert.ok(press());assert.ok(press());until(g,()=>!b.check,p(b.x,b.z));
     }
-    assert.equal(b.hp,0);until(g,()=>g.status==='won',p(b.x+4,b.z));assert.equal(g.status,'won');assert.equal(g.checkpoint.step,LAST);
+    assert.equal(b.hp,0);until(g,()=>g.step===HARVEST,p(b.x+4,b.z));assert.equal(g.stage,'harvest');assert.equal(g.checkpoint.step,HARVEST);assert.equal(g.life,LIFE);
 });
 
 test('The laser follows the cat, locks on and hits whoever stays, and the ripple can be slipped through',()=>{

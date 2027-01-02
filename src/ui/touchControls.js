@@ -350,7 +350,7 @@ export function createTouchControls({ player, canvas, onLook, onPounce, onClimb,
             skillBtn.classList.toggle('is-ready', Boolean(state.raceItem));
             const label = state.race ? t('race.touch.item') : state.hunt ? t(state.checking ? 'xeno.touch.hit' : 'xeno.touch.breath') : state.fight ? t('touch.dodge') : state.hop ? t('touch.jump') : t('touch.tap');
             if (skillBtn.textContent !== label) skillBtn.textContent = label;
-            const swat = t(state.race ? 'race.touch.boost' : state.hunt ? 'xeno.touch.throw' : 'touch.pounce');
+            const swat = state.leaps ? state.leaps : t(state.race ? 'race.touch.boost' : state.hunt ? 'xeno.touch.throw' : 'touch.pounce');
             if (pounceBtn.textContent !== swat) pounceBtn.textContent = swat;
             pounceBtn.classList.toggle('is-ready', state.pounceReady);
             climbBtn.classList.toggle('is-ready', state.climbReady && !state.shot);

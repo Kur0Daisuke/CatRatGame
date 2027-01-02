@@ -366,6 +366,24 @@ export function createGameSfx() {
         unlock,
         ensureReady,
 
+        /** The first birds of the morning, somewhere behind the fence. */
+        birds() {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            for (let b = 0; b < 4; b++) for (let i = 0; i < 3 + b % 3; i++) {
+                const start = ctx.currentTime + b * 0.85 + i * (0.11 + b * 0.012), high = 2500 + b * 330 + (i % 2) * 420, tone = ctx.createOscillator(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+                tone.type = 'sine';
+                tone.frequency.setValueAtTime(high, start);
+                tone.frequency.exponentialRampToValueAtTime(high * (i % 2 ? 0.72 : 1.35), start + 0.085);
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.linearRampToValueAtTime(0.055, start + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.1);
+                pan.pan.value = [-0.7, 0.5, -0.2, 0.8][b];
+                tone.connect(gain).connect(pan).connect(masterGain);
+                tone.start(start);
+                tone.stop(start + 0.12);
+            }
+        },
+
         heartChime() {
             if (!ctx || !masterGain || !unlocked) return;
             const notes = [523,659,784,1047];

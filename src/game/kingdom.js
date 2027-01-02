@@ -17,6 +17,7 @@ import {campaign} from './chapterFive.js';
 import {JOB_IDS} from './eveningRules.js';
 import {gateProgress,invasionPreview,previewKingdom,repel} from './kingdomRules.js';
 import {royalGate,palaceRat} from './kingdomCity.js';
+import {protectorStatue} from './protectorStatue.js';
 import {openGround,stairsAt} from './gateStairs.js';
 
 const smooth=(v,a=0,b=1)=>T.MathUtils.smoothstep(v,a,b);
@@ -47,7 +48,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
         library??=await loadArenaRats();
         defense??=createInvasion({scene,camera,player,look,dog,rats,keys,key,card,begin,end,local,portal,blue,garden,
             library,saveActor,storage:preview?null:storage,preview:invasionPreview,...defenseHooks});
-        return {scene,ready:Promise.resolve(),warm:()=>glimpse([defense.root])};
+        return {scene,ready:defense.ready,warm:async()=>{glimpse([defense.root]);await defense.warm(renderer,camera);}};
     }
     /** Draws hidden things once in a corner of two pixels, so that the graphics card knows them. */
     function glimpse(roots){
@@ -75,6 +76,14 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
         glints.add(point);
     }
     scene.add(glints);glints.visible=false;
+    /** Beside the house stands whoever brought the morning back. */
+    let statue=null;
+    function remember(){
+        const site=defenseHooks.home.site,won=readDefense(preview?null:storage,null).step===LAST&&site?.visible;
+        if(!won){if(statue)statue.root.visible=false;return;}
+        if(!statue||Math.hypot(statue.home.x-site.position.x,statue.home.z-site.position.z)>.1){statue?.root.removeFromParent();statue={...protectorStatue(scene,player,site),home:site.position.clone()};}
+        statue.root.visible=!defense?.active;
+    }
     const WATCH={x:-1.95,z:2.9,yaw:.35};let watching=WATCH.yaw;
     function keepWatch(dt=0){
         glints.visible=true;glints.position.set(Math.sin(time*.09)*22,15,-14+Math.cos(time*.09)*18);
@@ -367,7 +376,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
     const eye=pos(0,0,0),aim=pos(0,0,0);
     const guide=()=>fair.active?fair.marks:jobs?.marks()??[];
     function frame(dt){
-        if(defense?.active){defense.frame(dt);return scene;}
+        if(defense?.active){defense.frame(dt);return defense.scene;}
         time+=dt;
         if(inside&&indoors)return palace.frame(dt);
         if(inside)city.update(time,cat.position,camera);
@@ -448,6 +457,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
                 if(hour>=23.4&&evening<4){evening=4;say(t('gate.quiet'),3);}
             }
             if(!site)setup();
+            remember();
             if(progress.tick(hour,seals.count,safe&&!!site&&warmed)){
                 if(invasionPreview){progress.open();progress.visit();gate.root.visible=true;void invade();}
                 else if(['city','palace','rescue','truth','evening'].includes(previewKingdom)){progress.open();gate.root.visible=true;enter();}
@@ -456,6 +466,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
             if(site&&progress.opened&&!inside){time+=dt;light(1);mow();if(story.allied)keepWatch(dt);if(gate.root.position.distanceTo(cat.position)<26)march(dt,time);}
         },
         collide(){
+            if(statue?.root.visible){const dx=cat.position.x-statue.x,dz=cat.position.z-statue.z,d=Math.hypot(dx,dz);if(d<.95&&d>.001){cat.position.x+=dx*(.95/d-1);cat.position.z+=dz*(.95/d-1);}}
             if(!site||!progress.opened||inside)return;
             const p=relative();
             repel(p,{x:0,z:.15,w:3.85,d:2.2});

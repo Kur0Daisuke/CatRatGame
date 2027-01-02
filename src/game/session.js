@@ -107,7 +107,7 @@ import { createSummons } from './ritualSummons.js';
 import { CALLS, PRIZES, createPace, planCall, seatChoices } from './ritualRules.js';
 import { ritualPanel } from '../ui/ritualPanel.js';
 import { ufoPanel } from '../ui/ufoPanel.js';
-import { unlockedAchievementIds } from '../systems/achievements.js';
+import { noteFinale, unlockedAchievementIds } from '../systems/achievements.js';
 import { REWARD_MARKS } from './ufoStory.js';
 import { fleeUfo, panicRats, endPanic, resumeFromShelter } from './harvesterPanic.js';
 import { createUfoEncounter } from '../systems/ufoEncounter.js';
@@ -1561,10 +1561,19 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
     const kingdom=createKingdom({
         keys:()=>sagaHooks.keys(),card:showCard,
         defenseHooks:{
+            /** The sun comes up over the lawn, and it stays morning. */
+            dawn(){dayNight.hold(.03);home.lightYard(dayNight.nightAmount());moonGlow.value=dayNight.nightAmount();},
+            /** What the King hands over in the morning. Answers the names of everything that is new. */
+            reward({first,flawless}){
+                const titles=noteFinale({flawless});
+                if(unlockHat('protector',{silent:true}))titles.unshift(t('hat.protector'));
+                if(first){earnMarks(PRIZES.finale);titles.unshift('+'+PRIZES.finale.toLocaleString());}
+                return titles;
+            },
             home,isClear:p=>sagaHooks.isClear(p),
-            /** `lawn` is a trampled circle {x, z, r}: whatever stood there does not stop anybody any more. */
+            /** `lawn` is a list of trampled circles {x, z, r}: whatever stood there does not stop anybody any more. */
             move(dt,lawn=null){
-                const stands=list=>lawn?list.filter(o=>Math.hypot(o.x-lawn.x,o.z-lawn.z)>lawn.r):list;
+                const stands=list=>lawn?list.filter(o=>lawn.every(c=>Math.hypot(o.x-c.x,o.z-c.z)>c.r)):list;
                 const {x,z}=player.container.position;
                 player.update(dt,stands(bushes),look.yaw,puddles,stands(trees),stands(ufo.garden.props));
                 home.collide(x,z);kingdom.collide();
@@ -1872,7 +1881,8 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                 showLook: inPlay,
                 showPause: phase !== 'menu' && phase !== 'cutscene' && !settings.isOpen && !huntSession.isEnded() && !dogCatch.isActive() && pounce.state !== 'qte',
                 hop: canHop() || saga.aboard,
-                uses: kingdom.invading ? t(kingdom.defense.game?.action ? 'touch.use' : 'inv.attack') : '',
+                uses: kingdom.invading ? kingdom.defense.verb : '',
+                leaps: kingdom.invading ? kingdom.defense.second : '',
                 fight: !!backyard.fight || !!backyard.ratshot || !!backyard.race || kingdom.fighting || kingdom.invading,
                 race: !!backyard.race,
                 raceItem: !!backyard.race?.hasItem,
@@ -1880,7 +1890,7 @@ export function startSession({ scene, camera, renderer, resolution, filmFrame, s
                 hunt: !!backyard.xeno,
                 checking: !!backyard.xeno?.checking,
                 showSkill: kingdom.invading || canHop() || saga.aboard || (!!backyard.race && !backyard.race.race.trial && inPlay) || ((!!backyard.fight || !!backyard.xeno || !!backyard.ratshot) && inPlay) || !settings.isOpen && !huntSession.isEnded() && (kingdom.checking || kingdom.fighting || pounce.state === 'qte' || dogCatch.state === 'qte'),
-                pounceReady: inPlay && (kingdom.invading ? !!kingdom.defense.game.target : kingdom.inside ? kingdom.canPounce : backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : backyard.race ? backyard.race.canBoost : ufo.canAct || summons.canAct || !pounce.promptEl.hidden),
+                pounceReady: inPlay && (kingdom.invading ? !!kingdom.defense.game?.target : kingdom.inside ? kingdom.canPounce : backyard.fight ? backyard.fight.canPounce : backyard.xeno ? backyard.xeno.canToss : backyard.ratshot ? backyard.ratshot.canPounce : backyard.race ? backyard.race.canBoost : ufo.canAct || summons.canAct || !pounce.promptEl.hidden),
                 item: inPlay && !kingdom.invading && playMode === 'zen' && !player.underground ? zenNight.held : null,
                 climbReady: inPlay && (kingdom.invading ? !!kingdom.defense.game.action : kingdom.inside ? kingdom.near : kingdom.near || seatNear() || home.near || backyard.near || zenNight.near || crown.near || portal.near || !treeClimb.promptEl.hidden),
                 burrow: kingdom.inside ? kingdom.near : kingdom.near || seatNear() || backyard.near || zenNight.near || crown.near || portal.near,

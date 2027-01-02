@@ -4,7 +4,7 @@
 
 *For one night, the backyard belongs to everyone.*
 
-This document picks up after the [Rat King’s rescue and alliance](RAT_KING_ROADMAP.md) and returns to the [main story](GATO_RATO_STORY.md) for sunrise and the post-game. The opening, seven alliance commands, Act I and the fight with the Colossus (Act II) are playable. Use the [playtest instructions](README.md) for the three development shortcuts. The rest of this document describes the intended final version, including later allies, enemies and encounters. The Collector is next. Durations, energy costs and difficulty targets are starting points for playtesting.
+This document picks up after the [Rat King’s rescue and alliance](RAT_KING_ROADMAP.md) and returns to the [main story](GATO_RATO_STORY.md) for sunrise and the post-game. The opening, seven alliance commands, Act I, the fight with the Colossus (Act II) and all of Act III, the escape, the morning and the credits are playable. Of the rewards there are the crown, the statue and three achievements. Mini Nana, the trail, the cosmic coat, the family photograph, the mansion and the difficulty levels are still open. Use the [playtest instructions](README.md) for the three development shortcuts. The rest of this document describes the intended final version, including later allies, enemies and encounters. In Phase II the cat stays on the lawn and the yard floats around it: platforms to jump between would be hard to steer on a phone. Durations, energy costs and difficulty targets are starting points for playtesting.
 
 **The promise to the player** — A whistle saves you. A dog charges to protect you. A ship you once feared catches you. The eleven-rat ritual you spent hours interrupting finally brings you home.
 

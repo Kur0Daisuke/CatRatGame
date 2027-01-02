@@ -5,16 +5,20 @@ import {createFilm} from './casinoFilm.js';
 import {catStride} from './catStride.js';
 import {poseOf} from './squadMoves.js';
 import {HOME} from './colossusRules.js';
+import {COLLECTOR_SHOTS,collectorFilm} from './collectorFilm.js';
+import {FINALE_SHOTS,finaleFilm} from './finaleFilm.js';
 
 const {lerp,clamp} = T.MathUtils,ease = (v,a = 0,b = 1) => T.MathUtils.smoothstep(v,a,b),mix = (a,b,u) => a.map((v,i) => lerp(v,b[i],u)),{sin,cos,PI,max,abs} = Math;
 /** The night it begins, and what comes over the fence once the guns work. Shots with their seconds. */
 const SHOTS = {
     opening:[['rumble',2.8],['quiet',2.4],['here',2.6],['many',2],['all',4.8],['whistle',2.6],['impact',1.9],['gunner',2.7],['driver',1.9],['drive',2.4],['squad',3.2],['orders',3.6]],
     held:[['hot',2.4],['volley',3.4],['cheer',3],['nickname',2.9],['tremble',2.4],['foot',2.3],['colossus',5],['plan',4]],
-    fallen:[['stagger',2.6],['topple',3.6],['boots',2.6],['bigger',2.6],['never',2.2],['joy',3],['rings',5]]
+    fallen:[['stagger',2.6],['topple',3.6],['boots',2.6],['bigger',2.6],['never',2.2],['joy',3],['rings',5]],
+    ...COLLECTOR_SHOTS,
+    ...FINALE_SHOTS
 };
 /** Films that take place in the yard. Everything is measured from the Royal Gate, with +z towards the lawn. */
-export function createInvasionFilm({field,local,player,dog,camera,text,home,layout}) {
+export function createInvasionFilm({field,local,player,dog,camera,text,home,layout,scene,finale,blue,portal,dawn}) {
     const cat = player.container,films = {},cues = {},during = {},act = {},cam = {},eye = new T.Vector3(),aim = new T.Vector3(),now = {u:0,clock:0},still = matchMedia('(prefers-reduced-motion: reduce)');
     let stride = null,seen = 0,shake = 0,time = 0;
     const film = createFilm({films,cues,during,text}),{fx,king,scout,squad,families,tank,guns,colossus} = field;
@@ -28,7 +32,8 @@ export function createInvasionFilm({field,local,player,dog,camera,text,home,layo
     const stance = (a,act,u = 0,moving = 0) => a.play(poseOf({kind:a.kind,id:1,act,t:1-u,span:1,side:1,moving,look:0}));
     const hound = (x,z,turn = 0,dt = 0,go = false) => { field.pose(dog.container,L(x,z),0,north+turn); field.bob(dt,go); };
     const engine = (z,dt,roll,x = 2.5,turn = 0) => { field.pose(tank.root,L(x,z),0,north+turn); for (const {group} of tank.wheels) group.rotation.x += dt*roll*3; tank.turret.rotation.y = .12*sin(time*.9); tank.body.position.y = roll ? .02*abs(sin(time*24)) : 0; if (roll && dt > 0 && Math.random() < .5) { const p = L(x-.3,z-1); fx.puff(p.x,floor(p.x,p.z)+.35,p.z,0x4a4640,.8,1,.7,.4); } };
-    const base = o => { field.hide(); field.sky(time,now.dt,o); for (const c of field.camp) c.visible = true; };
+    /** How red the night is and how low the ship, for whoever paints the sky. */
+    const mood = {red:0,low:0,branch:'footage',day:0,get time() { return time; }},base = o => { field.low = mood.low; field.hide(); field.sky(time,now.dt,o); for (const c of field.camp) c.visible = true; };
     const jolt = v => { shake = max(shake,v); };
 
     // --- the opening ---
@@ -141,15 +146,16 @@ export function createInvasionFilm({field,local,player,dog,camera,text,home,layo
     act.rings = (u,dt,clock) => { base({on:1,rock:.4+.6*ease(clock,1,4)}); ruin(dt,1); catAt(0,9,0); crowd('ready'); king.play('gasp'); const c = L(0,30),v = ease(clock,1.4,4.6); if (dt > 0) { if (Math.random() < .5) fx.flare(c.x+(Math.random()-.5)*8,33,c.z+(Math.random()-.5)*8,0xff5a3a,5+9*v,.4); if (clock > 1.6+seen*.8) { seen++; jolt(.12); gameSfx.harvesterCue(seen%2 ? 'boom' : 'warning'); } } };
     cam.rings = u => { const c = L(0,30),p = A(1.2,11.5); eye.copy(high(p,.7)); aim.lerpVectors(high(A(0,8),.8),new T.Vector3(c.x,33,c.z),ease(u,.12,.6)); }; cues.rings = () => { seen = 0; };
 
+    const more = collectorFilm({field,act,cam,cues,eye,aim,state:mood,cat,dog,scene,layout,base,jolt,stance,near,ready,A,way,high,shot,smoke,slide,step:(dt,pace) => { if (stride) { stride.phase = (stride.phase ?? 0)+dt*13*pace; stride.step(stride.phase,pace ? 1 : 0); } }}),last = finaleFilm({finale,field,act,cam,cues,eye,aim,state:mood,player,dog,scene,layout,base,jolt,A,way,high,shot,home,camera,blue,portal,dawn});
     return {
-        film,eye,aim,
-        start(which,done) { seen = shake = 0; time = 0; now.dt = 0; field.root.visible = true; stride ??= catStride(player.catModel); films.now = SHOTS[which].map(([id,s]) => [id,s,[0,0,0],[0,0,0],[0,0,0],[0,0,0]]); film.start('now',() => { this.calm(); done(); }); },
-        calm() { stride?.rest(); stride = null; cat.visible = true; tank.body.rotation.x = tank.body.position.y = tank.hatch.rotation.x = 0; for (const a of squad) a.root.rotation.x = 0; colossus.root.visible = false; field.hide(); },
+        film,eye,aim,mood,last,
+        start(which,done) { seen = shake = 0; time = 0; now.dt = 0; mood.red = mood.low = ['rescue','nana'].includes(which) ? 1 : 0; field.root.visible = true; stride ??= catStride(player.catModel); films.now = SHOTS[which].map(([id,s]) => [id,s,[0,0,0],[0,0,0],[0,0,0],[0,0,0]]); film.start('now',() => { this.calm(); done(); }); },
+        calm() { more.settle(); last.settle(); stride?.rest(); stride = null; cat.visible = true; tank.body.rotation.x = tank.body.position.y = tank.hatch.rotation.x = 0; for (const a of squad) a.root.rotation.x = 0; colossus.root.visible = false; field.hide(); },
         stop() { if (film.active) { film.stop(); this.calm(); } },
         frame(dt) {
             time += dt; now.dt = dt; const id = film.shot; film.frame(dt,eye,aim,camera.aspect); if (!film.active) return false; if (film.shot !== id) { now.dt = 0; during[film.shot](0,0,0); }
-            cam[film.shot]?.(now.u,now.clock); shake = max(0,shake-dt*.4); const wide = max(1,1.25/camera.aspect); if (wide > 1) eye.sub(aim).multiplyScalar(wide).add(aim); eye.y = max(eye.y,floor(eye.x,eye.z)+.16);
-            if (!still.matches) { eye.x += .01*sin(time*1.7)+shake*.5*sin(time*61); eye.y += .01*sin(time*2.3+1)+shake*.5*sin(time*53+2); } camera.position.copy(eye); camera.lookAt(aim); field.act(dt,time); return true;
+            cam[film.shot]?.(now.u,now.clock); shake = max(0,shake-dt*.4); const wide = max(1,1.25/camera.aspect); if (wide > 1) eye.sub(aim).multiplyScalar(wide).add(aim); const lawn = last.where(film.shot) === 'yard'; if (lawn) eye.y = max(eye.y,floor(eye.x,eye.z)+.16);
+            if (!still.matches) { eye.x += .01*sin(time*1.7)+shake*.5*sin(time*61); eye.y += .01*sin(time*2.3+1)+shake*.5*sin(time*53+2); } camera.position.copy(eye); camera.lookAt(aim); if (lawn) field.act(dt,time); return true;
         }
     };
 }

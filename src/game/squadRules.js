@@ -15,7 +15,7 @@ export const FIGHTERS = {
     king:{speed:4.4,reach:1.6,rest:1.8,mercy:14,likes:{crawler:3,leech:3,sentinel:1}}
 };
 /** Who comes along in which part of the act. */
-export const ROSTER = {evac:['boxer','ninja'],cells:['boxer','ninja','tank','king'],home:['boxer','ninja','tank','king','champion'],siege:['boxer','ninja','tank','king','champion']};
+export const ROSTER = {evac:['boxer','ninja'],cells:['boxer','ninja','tank','king'],home:['boxer','ninja','tank','king','champion'],siege:['boxer','ninja','tank','king','champion'],harvest:['boxer','ninja','tank','king','champion'],gravity:['boxer','ninja','tank','king','champion']};
 /** Everything that takes time: seconds, and when in it a blow lands with how much force. */
 const ACTS = {
     combo:{t:.95,blows:[[.16,.6],[.38,.6],[.68,1.2]]},hook:{t:.8,blows:[[.42,2]]},swat:{t:.75,blows:[[.36,1.4]]},slash:{t:.7,blows:[[.24,1],[.5,1]]},star:{t:.5,blows:[[.24,.8]]},ram:{t:.62,blows:[[.4,1.8]]},pound:{t:1,blows:[[.6,3]]},
@@ -56,7 +56,7 @@ function land(game,g,force) {
     const e = g.foe; if (!e || e.hp <= 0 || !game.enemies.includes(e)) return; const far = g.kind === 'ninja'; if (!far && gap(g,e) > 2.4) return;
     if (far) game.emit('star',{from:point(g),x:e.x,z:e.z,kind:e.kind,id:e.id}); game.emit('punch',{x:e.x,z:e.z,by:g.kind,act:g.act,force,kind:e.kind,left:g.blows.length});
     if (e.kind === 'sentinel' && e.state !== 'open') { e.worn = (e.worn ?? 0)+force; if (e.worn >= 7 && e.state === 'walk') { e.worn = 0; e.state = 'open'; e.t = 1.6; game.emit('broken',{x:e.x,z:e.z,id:e.id,by:g.kind}); } return; }
-    const last = g.mercy <= 0 && e.kind !== 'sentinel',ends = last && force >= e.hp; game.hit(e,force,{last,from:force > 1 ? g : null,heavy:force >= 1.2,mate:g.kind}); if (ends) { g.mercy = FIGHTERS[g.kind].mercy; g.proud = true; }
+    const last = (g.mercy <= 0 || game.boss?.seat >= 0) && e.kind !== 'sentinel',ends = last && force >= e.hp; game.hit(e,force,{last,from:force > 1 ? g : null,heavy:force >= 1.2,mate:g.kind}); if (ends) { g.mercy = FIGHTERS[g.kind].mercy; g.proud = true; }
 }
 
 /** A foot of the Colossus is stuck. The two big ones hold it, and the others hammer on it, for whatever that is worth. */
@@ -82,7 +82,7 @@ export function squad(game,dt) {
         }
         g.foe = choose(game,g); if (react(game,g)) { g.moving = 0; continue; }
         if (!g.foe && game.boss?.lock && brace(game,g,dt)) { g.moving = gap(was,g)/dt; continue; }
-        const free = game.stage === 'evac' || game.stage === 'siege',lead = game.engaged && !free ? game.site : game.cat,n = game.squad.length,guarding = game.engaged && !free,slot = g.kind === 'champion' ? 3 : g.id,row = slot>>1,
+        const free = game.stage === 'evac' || !!game.boss,lead = game.engaged && !free ? game.site : game.cat,n = game.squad.length,guarding = game.engaged && !free,slot = g.kind === 'champion' ? 3 : g.id,row = slot>>1,
             // On the way they run beside the cat in two files. The cat leads.
             a = guarding ? g.id*Math.PI*2/n+.6+.1*Math.sin(game.time*.3) : game.face+(slot%2 ? 1 : -1)*1.5,post = g.kind === 'king' && game.decree <= 0 && !game.boss ? game.kingPost() : ahead(lead,a,guarding ? 3 : 1.5+.75*row);
         const to = g.foe ?? post,d = gap(g,to),near = g.foe ? g.kind === 'ninja' ? 3.6 : def.reach*.85 : .5; let go = d > near;

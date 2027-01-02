@@ -193,7 +193,7 @@ export class DerbyGuest extends Guest{
     }
 }
 export const GUESTS={xenorat:XenoGuest,tank:TankGuest,golden:GoldenGuest,race:DerbyGuest};
-export const PRIZES={xenorat:1200,tank:2000,golden:1800,champion:1500,scarecrow:1000,grab:200,coin:75,rare:400};
+export const PRIZES={xenorat:1200,tank:2000,golden:1800,champion:1500,scarecrow:1000,grab:200,coin:75,rare:400,finale:10000};
 export const FEAST_SECONDS=34,FEAST_BEAT=.5;
 /** A place in one of two rings around the cheese. They walk in opposite directions. */
 export function feastPlace(p,i,count,time){

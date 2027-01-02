@@ -8,6 +8,7 @@ export const COSTUME_FILMS = {
     collar: {title:'The Bell Tolls at Dusk',year:2026,colors:['#ab5126','#331621','#ffe496']},
     moonstone: {title:'A Pale Moon Rising',year:2026,colors:['#426d92','#191c39','#caf9ff']},
     royal: {title:'Long Live the Cat',year:2026,colors:['#83284a','#26152c','#ffda69']},
+    protector: {title:'The Last Sunrise',year:2027,colors:['#ffb86a','#8a3a5a','#fff2c8']},
     original: { title: 'A Fistful of Tuna', year: 1964, colors: ['#f0b04a', '#7c2f14', '#fff0cf'] },
     orange: { title: 'Garfull', year: 2004, colors: ['#8fd0d8', '#2d6f80', '#fff4d2'] },
     white: { title: 'You Only Live Nine Times', year: 1967, colors: ['#c8324a', '#3d0a1c', '#ffe9d8'] },

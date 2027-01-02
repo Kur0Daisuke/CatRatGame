@@ -1,25 +1,35 @@
-// The first act of the invasion, without a scene. It runs apart from ordinary rat catches and the Zen wallet. The cat fights
+// The invasion up to the mothership, without a scene. It runs apart from ordinary rat catches and the Zen wallet. The cat fights
 // by the rules of the Rat Fight Club: a ring that closes, three breaths of stamina, a dodge in the last moment, and a pounce
 // on whoever is open. Its paws have learned something new since then: three blows in a row.
 import {PERFECT_WINDOW,STAMINA} from './fightRules.js';
 import {Colossus} from './colossusRules.js';
+import {Gravity,Harvest} from './collectorRules.js';
+import {Ascent} from './ascentRules.js';
+import {Archive,ARM,TURN} from './archiveRules.js';
+import {Lives} from './livesRules.js';
 import {catcher,crew,meet,rival,squad} from './squadRules.js';
 export {STAMINA};
 export const calls={medic:20,pounce:25,recon:25,dog:35,artillery:50,shield:60,decree:100};
 /** The step at which the King hands out each command. Seven at once would be a manual and not a battle. */
 export const granted={medic:0,pounce:0,dog:0,recon:3,artillery:3,shield:6,decree:6};
 export const invasionKey='catrat-defense-v1';
-export const LIFE=6,INSTALL=13,SIEGE=9,LAST=12,POUNCE_RANGE=4.8;
-/** Every step has a twist of its own. Three families' runs, three cannons, three waves at home, and three parts of the Colossus. */
-export const STEPS=['scout','barrage','twins','power','thief','leeches','pack','shields','last','legs','guns','core'];
+export const LIFE=6,INSTALL=13,SIEGE=9,HARVEST=12,GRAVITY=15,ASCENT=17,ARCHIVE=18,LIVES=21,LAST=22,POUNCE_RANGE=4.8;
+/** Every step has a twist of its own. Three families' runs, three cannons, three waves at home, three parts of the Colossus,
+ * three modules of the mothership, the two machines that lift the yard, the flight, three rings of the Archive, and nine lives. */
+export const STEPS=['scout','barrage','twins','power','thief','leeches','pack','shields','last','legs','guns','core','first','searching','storm','tilt','upside','ascent','eye','arms','reverse','nine'];
 /** `tell` is the warning before a blow and `open` how long it is helpless after one. */
 export const FOES={
     crawler:{hp:6,speed:2.9,tell:.72,open:1.3,size:.55},
     drone:{hp:7,speed:3,tell:.95,open:2.2,size:.6},
     collector:{hp:12,speed:0,tell:0,open:0,size:1},
     leech:{hp:4,speed:2.3,tell:0,open:0,size:.5},
-    sentinel:{hp:20,speed:1.35,tell:1.1,open:2.4,size:.8}
+    sentinel:{hp:20,speed:1.35,tell:1.1,open:2.4,size:.8},
+    // Parts of the Archive that can be reached for a moment.
+    tendril:{hp:ARM.hp,speed:0,tell:0,open:9,size:1},
+    bolt:{hp:TURN.hp,speed:0,tell:0,open:9,size:1}
 };
+/** Everything from the Colossus on has one large opponent. */
+const BOSSES={siege:[SIEGE,Colossus],harvest:[HARVEST,Harvest],gravity:[GRAVITY,Gravity],ascent:[ASCENT,Ascent],archive:[ARCHIVE,Archive],lives:[LIVES,Lives]};
 export const SLAM=2.1,BLAST=2.2;
 const REACH=3.7,DIVE=8;
 /** Seconds a blow needs from the end of its warning until it is there, and what the cat gets and gives. */
@@ -42,7 +52,7 @@ export function readDefense(storage,preview){
     // Before there were nine steps, a save counted four families and three of everything else.
     let step=Number.isInteger(raw.step)?clamp(raw.step,0,raw.v===2?LAST:SIEGE+1):0;
     if(raw.v!==2&&step>2)step--;
-    if(preview)step={home:6,cells:3,legs:9,guns:10,core:11}[preview]??0;
+    if(preview)step={home:6,cells:3,legs:9,guns:10,core:11,ship:12,ray:13,storm:14,gravity:15,flip:16,nana:17,archive:18,arms:19,reverse:20,lives:21,end:21}[preview]??0;
     return {v:2,step,energy:!preview&&Number.isFinite(raw.energy)?clamp(raw.energy,0,100):40,
         started:preview?step>0:raw.started===true,flawless:!!preview||raw.flawless!==false,
         branch:['together','apart'].includes(raw.branch)?raw.branch:'footage'};
@@ -58,11 +68,13 @@ export class Defense {
             status:'play',cat:point(layout.gate),face:0,speed:0,squad:[]});
         this.next();
     }
-    get stage(){return this.step<3?'evac':this.step<6?'cells':this.step<SIEGE?'home':'siege';}
+    get stage(){return this.step<3?'evac':this.step<6?'cells':this.step<SIEGE?'home':this.step<HARVEST?'siege':this.step<GRAVITY?'harvest':this.step<ASCENT?'gravity':this.step<ARCHIVE?'ascent':this.step<LIVES?'archive':'lives';}
+    /** Far away from the lawn, where nobody comes when they are called. */
+    get aloft(){return this.step>=ASCENT;}
     get twist(){return STEPS[this.step]??'';}
     /** Seconds until a cannon has its power. With new springs the engineer needs less. */
     get installs(){return this.help.springs?INSTALL-4:INSTALL;}
-    get count(){return this.step%3;}
+    get count(){return this.step===ASCENT?0:this.step%3;}
     get rescued(){return this.step>2?8:this.step*2+(this.families??[]).filter(f=>f.safe).length*2;}
     get cannons(){return clamp(this.step-3,0,3);}
     emit(type,data={}){this.events.push({type,...data});}
@@ -87,13 +99,13 @@ export class Defense {
             this.site=this.cell;
         }else if(stage==='home'){this.site=home;this.integrity=100;}
         else{
-            // The Colossus is there already. There is nothing to run to first.
-            this.boss=new Colossus(this,step-SIEGE,this.boss);this.site=this.boss;this.engaged=true;this.bomb=Infinity;
+            // It is there already. There is nothing to run to first.
+            const [from,Boss]=BOSSES[stage];this.boss=new Boss(this,step-from,this.boss instanceof Boss?this.boss:null);this.site=this.boss;this.engaged=true;this.bomb=Infinity;
             // A bandage between the parts, and full hearts before the first one.
-            this.life=step===SIEGE?LIFE:Math.min(LIFE,this.life+1);
+            this.life=this.count===0?LIFE:Math.min(LIFE,this.life+1);if(this.aloft)this.squad=[];
         }
         crew(this);
-        this.emit('step',{stage,twist:this.twist});if(stage==='siege')this.emit('engage',{twist:this.twist});
+        this.emit('step',{stage,twist:this.twist});if(this.boss)this.emit('engage',{twist:this.twist});
     }
     finish(){
         this.gain(15);this.life=Math.min(LIFE,this.life+1);this.step++;
@@ -161,7 +173,9 @@ export class Defense {
     /** The leap at somebody who is open. After a perfect dodge an early press waits for the moment. */
     pounce(){
         if(this.boss?.check)return this.boss.press();
-        if(this.status!=='play'||this.act)return false;
+        if(this.status!=='play'||this.act||this.boss?.seat>=0)return false;
+        // With a stone in its paws, or one within reach, this key does the same as the other one.
+        if(this.boss?.kind==='gravity'&&(this.boss.held||!this.target))return this.attack();
         const e=this.target;
         if(!e){if(this.counter>0){this.queued=.7;return true;}return false;}
         this.queued=0;this.face=yawTo(this.cat,e);this.push=this.blow=null;
@@ -170,7 +184,13 @@ export class Defense {
     }
     attack(){
         if(this.boss?.check)return this.boss.press();
+        if(this.boss?.seat>=0)return this.boss.pull();
         if(this.cool>0||this.act||this.status!=='play')return false;
+        if(this.boss?.cage){this.cool=.24;this.chain=this.chain%3+1;this.emit('swing',{yaw:this.face,chain:this.chain,high:false,hit:true});return this.boss.claw();}
+        if(['ascent','lives'].includes(this.boss?.kind))return this.boss.attack();
+        // Whatever floats can be taken, and whatever has been taken can be thrown. Somebody close by comes first.
+        if(this.boss?.held&&this.boss.kind==='gravity')return this.boss.hurl();
+        if(this.boss?.kind==='gravity'&&!(this.prey&&gap(this.prey,this.cat)<1.9)&&this.boss.grab()){this.cool=.2;return true;}
         // A paw is all it takes to send a shell back.
         const shell=this.boss?.parry();
         if(shell){const yaw=yawTo(this.cat,shell);this.face=yaw;this.chain=3;this.chainLeft=0;this.cool=.3;this.safe=Math.max(this.safe,.15);this.emit('swing',{yaw,chain:3,high:true,hit:true});return true;}
@@ -227,16 +247,17 @@ export class Defense {
         if(this.boss?.check)return this.boss.press();
         if(this.roll>0||this.act||this.status!=='play')return false;
         if(this.stamina<1){this.emit('tired');return false;}
+        const seated=this.boss?.leave?.();
         let threat=null,soonest=PERFECT_WINDOW+.03;
         for(const e of this.enemies){const s=this.impact(e);if(s<=soonest){soonest=s;threat=e;}}
         if(this.boss){const s=this.boss.impact(this.cat);if(s<=soonest){soonest=s;threat=this.boss;}}
         const ring=!threat&&this.strikes.find(s=>!s.ours&&gap(s,this.cat)<s.r&&s.left<=PERFECT_WINDOW+.05);
         this.roll=.62;this.blow=null;this.safe=Math.max(this.safe,SAFE);this.rest=REST;
-        yaw??=threat?threat.yaw+Math.PI/2:this.face+Math.PI;
+        yaw??=threat?.well?yawTo(threat.well,this.cat):threat?(threat.yaw??this.face)+Math.PI/2:this.face+Math.PI;
         this.push={yaw,speed:7,left:.3,span:.3,dodge:true};this.emit('dodge',{yaw});
         if(!threat&&!ring){this.stamina--;return true;}
         // In the last moment: it costs nothing, time stretches, and the one who struck stumbles.
-        this.perfects++;this.safe=Math.max(this.safe,.75);this.counter=3;this.gain(8);if(threat)threat.slipped=true;if(ring?.foot)this.boss.slipped=true;
+        this.perfects++;this.safe=Math.max(this.safe,.75);this.counter=3;this.gain(8);if(threat)threat.slipped=true;if(ring?.foot)this.boss.slipped=true;if(seated)this.boss.charge=8;
         this.emit('perfect');return true;
     }
     hurt(from=null){
@@ -252,12 +273,18 @@ export class Defense {
     fail(why){this.status='lost';this.why=why;this.emit('lost',{why});}
     /** The one thing that can be done here with the use key. */
     get action(){
+        if(this.status==='play'&&this.boss?.kind==='harvest')return this.boss.reach>=0?'mount':'';
+        if(this.status==='play'&&this.boss?.kind==='gravity')return this.boss.state==='fallen'?'':this.boss.held?this.boss.open||this.enemies.length?'throw':'':this.boss.near()?'grab':'';
+        if(this.status==='play'&&this.boss?.kind==='ascent')return this.boss.rest>0?'':'bubble';
         if(this.status!=='play'||!this.engaged||this.stage!=='cells'||this.install)return '';
         if(this.cell.held)return gap(this.cat,this.socket)<2.4?'plug':'';
         return !this.cell.thief&&gap(this.cat,this.cell)<1.9?'take':'';
     }
     use(){
         const {action}=this;
+        if(action==='mount')return this.boss.mount();
+        if(action==='grab'||action==='throw')return this.attack();
+        if(action==='bubble')return this.boss.ward();
         if(action==='take'){this.cell.held=true;this.site=this.socket;this.emit('take');}
         else if(action==='plug'){
             this.cell.held=false;this.install=.01;this.emit('plug');
@@ -274,13 +301,13 @@ export class Defense {
         return nearest(near.filter(e=>e.kind==='sentinel'),this.cat)??nearest(near,this.cat)??this.boss;
     }
     unavailable(id){
-        if(this.status!=='play'||!Object.hasOwn(calls,id))return 'busy';
+        if(this.status!=='play'||this.aloft||!Object.hasOwn(calls,id))return 'busy';
         if(this.step<granted[id])return 'locked';
         if(calls[id]>this.energy)return 'low';
         if(id==='medic'&&this.life>=LIFE)return 'full';
         if(['shield','recon','decree'].includes(id)&&this[id]>0)return 'busy';
         if(id==='artillery'&&!this.aim()||['dog','pounce'].includes(id)&&!this.enemies.some(e=>e.kind!=='core'&&e.state!=='drop'&&gap(e,this.cat)<15))return 'noTarget';
-        if(id==='artillery'&&this.boss&&['reel','fallen','stuck','climb','heat','open'].includes(this.boss.state))return 'busy';
+        if(id==='artillery'&&this.boss?.busy)return 'busy';
         return '';
     }
     call(id){
@@ -293,7 +320,7 @@ export class Defense {
         if(id==='pounce')this.ambush();
         if(id==='dog')this.charge();
         if(id==='artillery'||id==='decree')this.boss?.assist();
-        if(id==='artillery')for(let i=0;i<4;i++)this.shell(.55+i*.22,i?1.7:0,i*2.1);
+        if(id==='artillery')if(this.boss&&this.boss.kind!=='colossus')this.emit('fire');else for(let i=0;i<4;i++)this.shell(.55+i*.22,i?1.7:0,i*2.1);
         if(id==='decree'){this.decree=8;this.volley=0;this.life=LIFE;}
         return true;
     }
@@ -379,14 +406,15 @@ export class Defense {
         for(const s of [...this.strikes])if((s.left-=dt)<=0){
             this.strikes.splice(this.strikes.indexOf(s),1);
             if(s.foot){this.boss.land(s);if(this.status!=='play')return;continue;}
-            this.emit('blast',{...point(s),ours:!!s.ours,r:s.r});
+            this.emit('blast',{...point(s),ours:!!s.ours,r:s.r,rock:!!s.rock});
+            if(s.gun>=0)this.boss.struck(s.gun);if(s.rock||s.arm)this.boss.landed(s);
             if(!s.ours){if(gap(s,this.cat)<s.r)this.hurt(s);if(this.status!=='play')return;}
             for(const e of [...this.enemies])if(gap(e,s)<s.r+.3&&e.kind!=='collector'&&!e.boss){if(s.ours&&e.kind==='sentinel'){e.state='open';e.t=2.6;}this.hit(e,s.ours?3:2,{from:s,heavy:true});}
         }
     }
     support(dt){
         // Cannons that work shoot at whatever flies, and then at everything else.
-        if(this.cannons&&!this.aid){
+        if(this.cannons&&!this.aid&&!this.aloft&&(!this.boss||this.boss.kind==='colossus')){
             const near=this.enemies.filter(e=>!e.boss&&gap(e,this.cat)<16&&!['drop','flee','tell','strike'].includes(e.state)),e=near.find(e=>e.kind==='drone')??near[0];
             if(e){const n=this.step%this.cannons;this.aid=6.5/this.cannons;this.emit('flak',{n,x:e.x,z:e.z,high:high(e)});this.hit(e,1,{last:false,from:this.layout.guns[n]});}
             // Against that armour they only keep it busy.
@@ -394,11 +422,12 @@ export class Defense {
         }
         if(this.decree>0&&(this.volley-=dt)<=0){
             this.volley=.85;const k=Math.round(this.decree/.85)%3;
-            if(this.aim()){if(k===0)this.charge();else if(k===1)this.ambush();else this.shell(.4);}
+            if(this.aim()){if(k===0)this.charge();else if(k===1)this.ambush();else if(this.aim()!==this.boss||this.boss.kind==='colossus')this.shell(.4);}
         }
         // A runner leaves a bandage nearby when it gets tight.
+        if(this.aloft&&this.stage!=='archive')return;
         if(this.supply){if(gap(this.supply,this.cat)<1){this.life=Math.min(LIFE,this.life+1);this.supply=null;this.supplyIn=this.help.bread?7:15;this.emit('supply');}}
-        else if(this.life<=(this.help.bread?4:3)&&(this.supplyIn-=dt)<=0){this.supply=point(ahead(this.cat,this.time*3,3.2));this.emit('parcel');}
+        else if(this.life<=(this.help.bread?4:3)&&(this.supplyIn-=dt)<=0){const p=point(ahead(this.cat,this.time*3,3.2));this.supply=this.boss?.floor?.(p)??p;this.emit('parcel');}
     }
     behave(e,dt){
         const def=FOES[e.kind],{cat}=this;e.hurt=Math.max(0,e.hurt-dt);e.cover=Math.max(0,e.cover-dt);e.cool-=dt;if(e.boss)return;

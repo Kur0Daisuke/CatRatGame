@@ -18,7 +18,7 @@ const FOOT = 1.2,ROAM = 3.5,DO = {stomp:'stomp',volley:'volley',beam:'beamStart'
 export class Colossus {
     /** `old` is the one from the step before: it stays where it is, and what is broken stays broken. */
     constructor(game,part,old = null) {
-        const {arena} = game.layout; Object.assign(this,{game,part,id:PARTS[part].id,hp:PARTS[part].hp,most:PARTS[part].hp,x:old?.x ?? arena.x,z:old?.z ?? arena.z,yaw:old?.yaw ?? yawTo(arena,game.cat),
+        const {arena} = game.layout; Object.assign(this,{kind:'colossus',seat:-1,game,part,id:PARTS[part].id,hp:PARTS[part].hp,most:PARTS[part].hp,x:old?.x ?? arena.x,z:old?.z ?? arena.z,yaw:old?.yaw ?? yawTo(arena,game.cat),
             broken:old?.broken ?? [part > 0,part > 0,part > 0,false],guns:part > 1 ? [0,0] : [3,2],health:[0,0,0,0].map(() => STAMP.lock),state:'idle',t:old ? 1.4 : 2.4,span:1,turn:0,rays:0,low:0,heat:0,feet:old?.feet ?? null,
             wave:null,beam:null,shells:[],shots:0,lock:null,core:null,check:null,adds:9,slipped:false,held:false,seen:0});
         this.feet ??= HOME.map((_,i) => ({...this.stand(i),y:0,t:0,from:null,to:null}));
@@ -28,6 +28,8 @@ export class Colossus {
     get head() { return ahead(this,this.yaw,3.8); }
     muzzle(g) { const s = g ? 1 : -1,p = ahead(this,this.yaw,3.2); return {x:p.x+cos(this.yaw)*1.75*s,z:p.z-sin(this.yaw)*1.75*s,y:7.4}; }
     get share() { return this.hp/this.most; }
+    /** Nobody can open it right now, because it is open already or still falling. */
+    get busy() { return ['reel','fallen','stuck','climb','heat','open'].includes(this.state); }
     /** What the arrow points at: something that is open, or the machine itself. */
     get goal() { return this.lock ?? this.core ?? this; }
     /** One short sentence for the board. */

@@ -712,7 +712,7 @@ export function createFarm(scene, terrain) {
         const den = stand(k.build({ shadow: true }), SPOTS.doghouse, .04, 1.3);
         // Somebody blinks inside after dark, and just before coming out.
         for (const s of [-1, 1]) glow(den, 0xffe45a, .13, s * .08, .34, .42, (n, t) => denEyes ?? n * (dogHome && t % 5.3 > .16 ? 1 : 0));
-        kennel = den;
+        kennel = den; den.name = 'doghouse';
     }
     {
         // A rolled bale: straw wound around, the roll showing at both ends, and loose stalks everywhere

@@ -24,12 +24,13 @@ export function weld(list) {
     return g;
 }
 
-const flatUp = new T.Vector3(0,1,0),tilt = new T.Vector3(),slope = (o,p) => { const n = sampleTerrainNormal(p.x,p.z); o.quaternion.setFromUnitVectors(flatUp,tilt.set(n.x,n.y,n.z).normalize()); };
+const flatUp = new T.Vector3(0,1,0),tilt = new T.Vector3(),lean = (o,p) => { const n = sampleTerrainNormal(p.x,p.z); o.quaternion.setFromUnitVectors(flatUp,tilt.set(n.x,n.y,n.z).normalize()); };
 const MOOD = {red:new T.Color(0xff4a30),white:new T.Color(0xfff4d8),blue:new T.Color(0x58dcff),gold:new T.Color(0xffd256),green:new T.Color(0x9dff8a),dim:new T.Color(0x7a2a1c)};
 const flat = (color,opacity) => new T.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,side:T.DoubleSide,fog:false,polygonOffset:true,polygonOffsetFactor:-3});
 
 /** Everybody who can be on the lawn at the same time, with the marks that belong to them. */
 export function createFoes(scene,floor) {
+    const slope = floor.flat ? o => o.quaternion.identity() : lean;
     const root = new T.Group(),pools = {},crowd = {crawler:10,drone:6,collector:2,leech:8,sentinel:4}; scene.add(root);
     for (const [kind,n] of Object.entries(crowd)) pools[kind] = Array.from({length:n},() => { const one = BUILD[kind](); one.g.rotation.order = 'YXZ'; root.add(one.g); one.g.visible = false; one.kind = kind; one.was = new T.Vector3(); one.pace = 0; return one; });
     // Where a blow is going to land: a lane that fills, or a circle that fills.
@@ -77,6 +78,7 @@ export function createFoes(scene,floor) {
 const up = new T.Vector3(0,1,0),dir = new T.Vector3(),tone = new T.Color(),turn = new T.Quaternion(),size = new T.Vector3(),matrix = new T.Matrix4(),spinner = new T.Euler();
 /** Sparks, smoke, shock waves, claw marks, tracers and scorched grass. Everything is made once and used again. */
 export function createBlasts(scene,floor) {
+    const slope = floor.flat ? o => o.quaternion.identity() : lean;
     const root = new T.Group(); scene.add(root);
     const N = 260,chips = new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({fog:false}),N),bits = Array.from({length:N},() => ({p:new T.Vector3(),v:new T.Vector3(),left:0,span:1,size:.05,long:1,fall:9})); let next = 0; chips.frustumCulled = false; root.add(chips);
     for (let i = 0;i < N;i++) { chips.setColorAt(i,tone.set(0xffffff)); chips.setMatrixAt(i,matrix.makeScale(0,0,0)); }

@@ -2,7 +2,7 @@
 
 **Story and ending plan · Major spoilers**
 
-Chapters I–V, the invasion, the ending and the Portal Cat backstory are agreed. Chapters I–III and the opening of Chapter IV are playable. The Royal Gate leads to the first explorable version of the city. District activities, the palace audience and the finale are future work. The [Rat King roadmap](RAT_KING_ROADMAP.md) covers the encounter, cinematics and rewards.
+Chapters I–V, the invasion, the ending and the Portal Cat backstory are agreed. The whole story is playable from the first hunt to the credits. The [Rat King roadmap](RAT_KING_ROADMAP.md) covers the encounter, cinematics and rewards.
 
 ## The premise
 
@@ -269,6 +269,6 @@ Keep the final chase and post-credits joke unchanged. The Portal Cat reveal shou
 - [x] Implement the [Rat King confrontation](RAT_KING_ROADMAP.md), the rescue, The Truth and alliance preparation. Preserve the player's route through the Harvester story on replay.
 - [x] The last evening in the city: four jobs, the gathering at the fountain, and what they give to the battle.
 - [x] The minigames stay secret in the main menu until the cat finds them in Zen.
-- [ ] Use the readiness checkpoint to begin the invasion and save again before the mothership.
+- [x] Use the readiness checkpoint to begin the invasion and save again before the mothership.
 - [ ] Make story scenes skippable and replayable. Localize the dialogue and test keyboard, mapped controllers and touch controls.
 - [ ] Verify that watching or skipping the credits preserves the home, awards each unlock once and returns to a playable backyard.

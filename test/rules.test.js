@@ -125,6 +125,8 @@ import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
 import './royalMarket.test.js';
 import './chapterFive.test.js';
 import './defense.test.js';
+import './collector.test.js';
+import './finale.test.js';
 import './kingdomFair.test.js';
 import {readMarket} from '../src/game/royalMarket.js';
 import {population, moveCitizens, closestCitizen, meet, personalLine} from '../src/game/kingdomPeople.js';
