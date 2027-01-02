@@ -379,7 +379,7 @@ export function createFightClub({player,camera,look,onOffer,onWin,onEnd}) {
         }
         if (active) room.render(renderer,camera);
     }
-    return {start,stop,frame,dodge,swipe,pounce,applyPad,answer,game,room,
+    return {get filming() { return filming(); },start,stop,frame,dodge,swipe,pounce,applyPad,answer,game,room,
         get active() { return active; },
         get loud() { return mode === 'round' || mode === 'duel'; },
         get canPounce() { return playable() && !!game.pounceTarget(cat); }};

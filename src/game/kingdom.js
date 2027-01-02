@@ -200,7 +200,8 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
         o.position.copy(local(x,0,z));o.position.y=sampleTerrainHeight(o.position.x,o.position.z);
         o.rotation.set(0,site.yaw+yaw,0);
     }
-    function stageGate(){
+    /** With `done` it is only shown again. */
+    function stageGate(done=null){
         document.body.classList.add('royal-film');mow();
         glow.position.copy(local(0,2,3.4));glow.intensity=7;
         gate.root.visible=true;gate.pose(0,0);gate.lid.visible=false;
@@ -214,7 +215,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
         actors.slice(2).forEach(o=>o.visible=false);
         stage(cat,.52,4.7,Math.PI);stage(dog.container,-1.2,5.2,Math.PI);
         dog.container.visible=true;
-        begin();films.opening(finishOpening);
+        begin();films.opening(()=>{finishOpening();done?.();});
     }
     function finishOpening(){
         document.body.classList.remove('royal-film');
@@ -338,6 +339,26 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
         end();
     }
 
+    /** The cinema beside the house shows a film of the kingdom again. `done` is called when the cat is back in the yard. */
+    async function replay(id,done){
+        if(opening||inside||defense?.active)return false;
+        if(!site)setup();
+        opening=true;const here=site,palaces=['audience','king','machine','rescued','truth'],yard=id==='gate',below=palaces.includes(id)||['descent','evening'].includes(id);
+        try{
+            for(let i=0;yard&&!warmed&&i<100;i++)await new Promise(next=>setTimeout(next,100));
+            const ok=yard?warmed:below?await load('kingdom')&&(!palaces.includes(id)||await load('palace')):await load('invasion');
+            if(!ok||!active||here!==site)return false;
+        }finally{opening=false;}
+        glints.visible=false;prompt.hidden=true;if(statue)statue.root.visible=false;
+        const home=()=>{leave();done();};
+        if(yard){stageGate(()=>{gate.root.visible=progress.opened;done();});return true;}
+        if(!below){keepWatch();glints.visible=false;return defense.replay(id,story.branch(commerce.wallet.profile.saga),done);}
+        descend();begin();
+        if(id==='descent')films.descent(home);
+        else if(id==='evening'){jobs.hide();market.reset();gathering.start(()=>{arrive();home();});}
+        else{indoors=true;palace.replay(id,home);}
+        return true;
+    }
     const atCasino=()=>Math.hypot(cat.position.x-city.casinoDoor.x,cat.position.z-city.casinoDoor.z)<1.25;
     const atPalace=()=>Math.abs(cat.position.x)<1.7&&cat.position.z<-18.3;
     const atExit=()=>Math.hypot(cat.position.x,cat.position.z-22)<2.5;
@@ -411,7 +432,7 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
         prompt.hidden=title.hidden=true;site=null;
     }
     return {
-        talk,
+        talk,replay,
         start(hour){
             active=true;
             if(preview)progress=gateProgress(null,true);
@@ -430,6 +451,11 @@ export function createKingdom({renderer,scene,camera,player,look,dog,rats,recall
         /** Places for the compass while the cat carries letters. */
         get marks(){return inside&&!indoors?guide():[];},
         get hushed(){return indoors&&palace.hushed;},
+        get music(){
+            if(defense?.active)return defense.music;
+            if(indoors)return palace.music;
+            if(inside)return 'city';
+        },
         get fighting(){return indoors&&palace.fighting;},
         /** A fight in the palace can be ended from the settings. */
         get canGiveUp(){return indoors&&palace.canGiveUp;},

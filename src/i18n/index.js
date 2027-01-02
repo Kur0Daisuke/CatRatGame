@@ -1,6 +1,7 @@
 import en from './en.js';
 import dialogEn from './dialog-en.js';
 import notesEn from './notes-en.js';
+import storyEn from './story-en.js';
 
 export const LANGUAGES = [
     { id: 'en', native: 'English' },
@@ -9,10 +10,10 @@ export const LANGUAGES = [
 ];
 
 // English is always there to fall back on. The other languages are fetched when somebody plays in them.
-const DICTS = { en: { ...en, ...dialogEn, ...notesEn } };
+const DICTS = { en: { ...en, ...dialogEn, ...notesEn, ...storyEn } };
 const FETCH = {
-    my: () => Promise.all([import('./my.js'), import('./dialog-my.js'), import('./notes-my.js')]),
-    ja: () => Promise.all([import('./ja.js'), import('./dialog-ja.js'), import('./notes-ja.js')])
+    my: () => Promise.all([import('./my.js'), import('./dialog-my.js'), import('./notes-my.js'), import('./story-my.js')]),
+    ja: () => Promise.all([import('./ja.js'), import('./dialog-ja.js'), import('./notes-ja.js'), import('./story-ja.js')])
 };
 
 async function fetchTexts(lang) {

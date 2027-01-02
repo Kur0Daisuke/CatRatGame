@@ -180,7 +180,7 @@ A small, dented ship drops out of the clouds and flies straight into the beam. N
 - Nana must be damaged, but she survives. She lands badly next to the doghouse, still humming.
 - Never announce her. No marker, no warning and no line before the hum.
 
-After the cat destroys the Archive, eleven rats gather around Reginald. Portal Cat channels the ritual into a blue gate. This time the rats deliberately summon the cat and Pawl home. The Collector explodes high above the yard. Fade to black. Let birdsong arrive before the picture.
+After the cat has opened the cages and pushed the Archive into its own well, eleven rats gather around Reginald. Portal Cat channels the ritual into a blue gate. This time the rats deliberately summon the cat and Pawl home. The Collector explodes high above the yard. Fade to black. Let birdsong arrive before the picture.
 
 ## Ending — A Quiet Morning
 
@@ -228,7 +228,7 @@ Silence.
 
 Keep the Zen save and return control to the player. The familiar rivalry continues with more playful dialogue. The player can revisit the kingdom, rematch the Rat King, meet friendly rat NPCs and take legendary contracts.
 
-Award the **Protector of the Backyard** title and **Golden Crown** cosmetic. Add a commemorative statue near the house and a framed photograph of the cat, the dog, the Rat King and Pawl. Keep the house a place the player wants to return to after the story ends.
+Award the **Protector of the Backyard** title and **Golden Crown** cosmetic. Beside the house a small cinema shows the whole story again, with a page between every two films. Add a commemorative statue near the house and a framed photograph of the cat, the dog, the Rat King and Pawl. Keep the house a place the player wants to return to after the story ends.
 
 ---
 
@@ -270,5 +270,6 @@ Keep the final chase and post-credits joke unchanged. The Portal Cat reveal shou
 - [x] The last evening in the city: four jobs, the gathering at the fountain, and what they give to the battle.
 - [x] The minigames stay secret in the main menu until the cat finds them in Zen.
 - [x] Use the readiness checkpoint to begin the invasion and save again before the mothership.
-- [ ] Make story scenes skippable and replayable. Localize the dialogue and test keyboard, mapped controllers and touch controls.
+- [x] Make story scenes skippable and replayable: the Backyard Cinema beside the house (`src/game/storyCinema.js`).
+- [ ] Test the dialogue with native speakers, and the story with mapped controllers and touch controls.
 - [ ] Verify that watching or skipping the credits preserves the home, awards each unlock once and returns to a playable backyard.

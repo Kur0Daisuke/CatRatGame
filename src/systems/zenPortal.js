@@ -188,6 +188,7 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
     }
 
     function dismiss() {
+        if (film.active) encore = null;
         film.stop();
         placed = root.visible = false;
         gate.light.intensity = 0;
@@ -230,8 +231,18 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
         return true;
     }
 
+    /** The film once more, for somebody who has been through the portal long ago. */
+    let encore = null;
+    function replay(done) {
+        dismiss();
+        place(0);
+        encore = done;
+        return beginFilm();
+    }
+
     function finish() {
         dismiss();
+        if (encore) { const done = encore; encore = null; done(); return; }
         unlockZen();
         unlockHat('fisher');
         onEnd?.({ yaw: spot.yaw, pitch: 0.3 });
@@ -256,6 +267,7 @@ export function createZenPortal({ scene, player, camera, isClear, getDogPosition
     }
 
     return {
+        replay,
         openForHunt,
         dismiss,
         update,

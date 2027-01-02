@@ -1,0 +1,30 @@
+/* The little cinema: the programme, and the page between two films. */
+.story-panel{width:100vw;height:100dvh;max-width:none;max-height:none}
+.story-board{display:flex;flex-direction:column;width:min(1040px,96vw);height:min(820px,96dvh);padding-bottom:18px}
+.story-board h1{margin-bottom:6px}.story-board>p:not(.wood-kicker){margin:0 0 12px}
+.story-start{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-bottom:14px}.story-start button{width:auto;min-width:160px;padding:10px 20px}
+.story-shelf{flex:1;min-height:0;overflow-y:auto;padding:4px 10px 12px;text-align:left;scrollbar-width:thin;scrollbar-color:#c99a55 #0003}
+.story-shelf h2{margin:14px 0 8px;font:600 17px/1.4 Oswald,"Noto Sans Myanmar","Noto Sans JP",sans-serif;color:#ffd98e;border-bottom:2px solid #ffd98e38}.story-shelf h2:first-child{margin-top:0}
+.story-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.heist-card .story-tile{display:flex;flex-direction:column;gap:6px;width:auto;min-height:0;margin:0;padding:6px 6px 8px;border:0;border-radius:4px;color:#3b2413;text-align:center;cursor:pointer;background:linear-gradient(160deg,#f6dfb0,#d9b276);box-shadow:0 4px 0 #6b4423,0 7px 12px #0008}
+.heist-card .story-tile b{font:600 14px/1.35 Oswald,"Noto Sans Myanmar","Noto Sans JP",sans-serif;letter-spacing:0;text-transform:none}
+.story-tile:is(:hover,:focus-visible){transform:translateY(-2px);outline:3px solid #ffe49a;outline-offset:1px}.story-tile.is-here{box-shadow:0 4px 0 #6b4423,0 0 0 3px #7fd36a}
+.story-photo{display:grid;place-items:center;overflow:hidden;aspect-ratio:16/9;background:#1a110c}.story-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.story-photo.is-bare::after{content:'🐾';font-size:34px;opacity:.5}
+/* A page lies on black, like the film before it and the film after it. */
+.story-panel.is-page{background:#070504}.story-panel.is-page::backdrop{background:#070504;backdrop-filter:none}
+.story-page{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:center;gap:clamp(20px,3.4vw,52px);width:min(1120px,94vw);max-height:96dvh;box-sizing:border-box;padding:clamp(18px,3vw,38px);color:#3a2614;background:radial-gradient(circle at 30% 20%,#fbf0d2,#ecd6a8 75%,#d9bb84);border-radius:5px;box-shadow:0 20px 60px #000,inset 0 0 60px #8a5a2440;animation:story-in .35s ease-out;overflow-y:auto}
+.story-page .story-photo{border:10px solid #fffaf0;box-shadow:0 6px 18px #4a2a1080;transform:rotate(-1.6deg)}
+.story-words{text-align:left}
+.story-words small{font:600 14px/1.4 Oswald,"Noto Sans Myanmar","Noto Sans JP",sans-serif;color:#96602a}
+.story-words h1{margin:4px 0 12px;font:400 clamp(30px,4vw,54px)/1.05 "Bebas Neue",Oswald,"Noto Sans Myanmar","Noto Sans JP",sans-serif;letter-spacing:.02em;color:#6a3314}
+.story-words p{margin:0 0 12px;font:500 clamp(16px,1.5vw,20px)/1.6 Georgia,"Noto Serif JP","Noto Sans Myanmar",serif}
+.story-words em{display:block;margin-top:12px;font:13px Oswald,sans-serif;color:#96602a}
+.story-turn{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.story-turn button{min-height:46px;padding:9px 20px;border:0;border-radius:5px;cursor:pointer;font:600 17px/1.3 Oswald,"Noto Sans Myanmar","Noto Sans JP",sans-serif;color:#fff3d4;background:#7a5230;box-shadow:0 4px 0 #3c2412}
+.story-turn .is-go{background:#4f8a35;box-shadow:0 4px 0 #2a5019}.story-turn .is-quit{background:#9a3f2c;box-shadow:0 4px 0 #551d12}.story-turn button:is(:hover,:focus-visible){filter:brightness(1.12);outline:3px solid #d08a2a;outline-offset:2px}
+.story-panel :lang(my),.story-panel:lang(my) :is(h1,h2,b,small,button){line-height:1.65}
+@keyframes story-in{from{opacity:0;transform:translateY(14px)}}
+@media(max-width:760px),(orientation:portrait){.story-page{grid-template-columns:1fr;gap:16px;align-content:start}.story-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px}.story-start button{min-width:0;flex:1 1 130px;padding:8px 10px}}
+@media(max-height:480px){.story-page{grid-template-columns:.7fr 1.3fr;padding:14px 20px}.story-words h1{font-size:28px;margin-bottom:5px}.story-words p{font-size:14px;line-height:1.45;margin-bottom:6px}.story-turn{margin-top:8px}.story-turn button{min-height:38px;padding:5px 14px;font-size:15px}.story-board>p{display:none}}
+@media(prefers-reduced-motion:reduce){.story-page{animation:none}}

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ARCHIVE,ASCENT,Defense,LAST,LIFE,LIVES as NINE,readDefense,gap} from '../src/game/defenseRules.js';
+import {ARCHIVE,ASCENT,Defense,LAST,LIFE,RELEASE,readDefense,gap} from '../src/game/defenseRules.js';
 import {COURSE,TUBE,holeOf} from '../src/game/ascentRules.js';
 import {EDGE,EYE,TURN,WELL} from '../src/game/archiveRules.js';
-import {ARROWS,CLOCK,COST,GRACE,LIVES,LOCK,WINDOW} from '../src/game/livesRules.js';
-import {isSkillQteMarkerInZone} from '../src/systems/skillQteRound.js';
+import {ARROWS,CLOCK,COST,EACH,GRACE,LOCKS,OPPOSITE} from '../src/game/releaseRules.js';
+import {softClip} from '../src/systems/alienBass.js';
 
 const p=(x,z=0)=>({x,z});
 const layout={gate:p(0),families:[p(12),p(16,6),p(20,-5),p(20,5)],cells:[p(14,12),p(4,18),p(-8,18)],guns:[p(8,18),p(14,22),p(0,26)],home:p(-14,2),arena:p(-2,-16)};
@@ -64,22 +64,28 @@ test('Memories hit where they said they would, and everybody is on the floor of 
     const far=p(40,2);hall().boss.solid(far);assert.ok(Math.hypot(far.x,far.z)<=EDGE+.01);const well=p(.1,0);hall().boss.solid(well);assert.ok(Math.hypot(well.x,well.z)>WELL);assert.ok(EYE.wide<1);
 });
 
-/** Plays one life after the other without a mistake. */
-const nine=(g,limit=60)=>{
-    const b=g.boss;let flip=0;for(let t=0;t<limit&&g.status==='play'&&b.state!=='won';t+=1/60){
-        const {id}=b.life,a=b.act;let m=[0,0];if(b.state==='play'){
-            if(id==='run')m=[0,-1];if(id==='sneak'&&a.phase!=='on'&&!(a.phase==='warn'&&a.t<.1))m=[0,-1];if(id==='hack'&&(flip=!flip))m={up:[0,-1],right:[1,0],down:[0,1],left:[-1,0]}[a.list[b.done]];
-            if(['dodge','boost','counter'].includes(id)&&!a.met&&a.t<WINDOW[id]-.1)b.press(b.verb);if(id==='shoot'&&Math.abs(b.sight)<LOCK*.6)b.press('strike');if(id==='climb'&&Math.floor(t*8)!==Math.floor((t-1/60)*8))b.press('strike');if(id==='pounce'&&isSkillQteMarkerInZone(b.bar.bar))b.press('strike');
-        }b.steer(...m);g.update(1/60,p(0));
-    }return b;
+/** Puts in every row at `pace` seconds an arrow. */
+const codes=(g,pace=.5,limit=90)=>{
+    const b=g.boss;let wait=pace;for(let t=0;t<limit&&g.status==='play';t+=1/60){if(b.state==='play'&&(wait-=1/60)<=0){wait=pace;b.press(b.wanted);}else if(b.state!=='play')wait=pace;g.update(1/60,p(0));}return b;
 };
-test('Nine lives fit into the time, one after the other',()=>{
-    assert.equal(LIVES.length,9);const g=fresh(NINE),b=nine(g);assert.equal(b.state,'won');assert.equal(b.mistakes,0);assert.ok(b.clock>8,b.clock+' s left');for(let t=0;t<2;t+=1/60)g.update(1/60,p(0));assert.equal(g.status,'won');assert.equal(g.checkpoint.step,LAST);
+test('The codes open twelve cages, three at a time, and then the story goes on',()=>{
+    for(let n=1;n<30;n++){const g=new Defense(layout,{...readDefense(null),step:RELEASE},()=>{},seeded(n*991)),b=codes(g,.9);assert.equal(g.status,'won');assert.equal(b.free,12);assert.deepEqual([...b.opened].sort((x,y)=>x-y),Array.from({length:12},(_,i)=>i));assert.equal(b.mistakes,0);assert.ok(b.clock>12,b.clock+' s left at a slow pace');assert.equal(g.checkpoint.step,LAST);}
 });
 
-test('A mistake costs seconds, and whoever runs out of them gets more the next time',()=>{
-    const g=fresh(NINE),b=g.boss;b.state='play';b.n=2;b.enter();b.act.t=.9;assert.ok(b.press('dodge'));assert.equal(b.mistakes,1);assert.ok(Math.abs(b.clock-(CLOCK-COST))<.01);assert.equal(b.press('strike'),false);assert.ok(ARROWS.length===4);
-    for(let t=0;t<60&&g.status==='play';t+=1/60)g.update(1/60,p(0));assert.equal(g.status,'lost');assert.equal(g.why,'purge');const again=new Defense(layout,g.checkpoint);assert.equal(again.stage,'lives');assert.equal(again.boss.clock,CLOCK+GRACE);
+test('A row has the right length, never the same arrow three times, and only the last one lies',()=>{
+    for(let n=1;n<60;n++){const g=new Defense(layout,{...readDefense(null),step:RELEASE},()=>{},seeded(n*313)),b=g.boss;LOCKS.forEach((lock,i)=>{b.n=i;b.code();assert.equal(b.row.length,lock.need);assert.equal(b.row.filter(a=>a.lie).length,lock.lies);assert.equal(b.row[0].lie,false);b.row.forEach((a,k)=>{assert.ok(ARROWS.includes(a.way));assert.ok(!(k>1&&b.row[k-1].way===a.way&&b.row[k-2].way===a.way));});});
+        b.done=b.row.findIndex(a=>a.lie);assert.equal(b.wanted,OPPOSITE[b.row[b.done].way]);}
+});
+
+test('A wrong arrow starts the row again and costs seconds, and whoever runs out of them gets more the next time',()=>{
+    const g=fresh(RELEASE),b=g.boss;assert.equal(b.press('up'),false,'not before it begins');while(b.state!=='play')g.update(1/60,p(0));assert.equal(b.clock,CLOCK,'the clock waits');b.press(b.wanted);assert.equal(b.done,1);b.press(ARROWS.find(w=>w!==b.wanted));assert.equal(b.done,0);assert.equal(b.mistakes,1);assert.equal(b.clock,CLOCK-COST);
+    // A stick that is held counts once.
+    b.row[0]=b.row[1]={way:'right',lie:false};b.steer(1,0);b.steer(1,0);assert.equal(b.done,1);b.steer(0,0);b.steer(.9,.2);assert.equal(b.done,2);assert.equal(g.attack(),false);
+    for(let t=0;t<60&&g.status==='play';t+=1/60)g.update(1/60,p(0));assert.equal(g.status,'lost');assert.equal(g.why,'purge');const again=new Defense(layout,g.checkpoint);assert.equal(again.stage,'release');assert.equal(again.boss.clock,CLOCK+GRACE);assert.equal(EACH*LOCKS.length,12);
+});
+
+test('The clipper of the alien sounds is soft, even and never louder than one',()=>{
+    const c=softClip(2.2);assert.equal(c.length%2,1);assert.ok(Math.abs(c[(c.length-1)/2])<1e-6);assert.ok(Math.abs(c[0]+1)<1e-6&&Math.abs(c.at(-1)-1)<1e-6);for(let i=1;i<c.length;i++)assert.ok(c[i]>=c[i-1]);
 });
 
 /** Somebody who reads the signs, and misses one now and then. */
@@ -92,6 +98,6 @@ const fight=(g,miss=.15,limit=240)=>{
     }return t;
 };
 test('The Archive can be beaten, in a few minutes and not in a few seconds',()=>{
-    let won=0,total=0;for(let n=1;n<=10;n++){let g=new Defense(layout,{...readDefense(null),step:ARCHIVE},()=>{},seeded(n*77)),tries=0;while(g.stage==='archive'&&tries++<12){total+=fight(g);if(g.status!=='play')g=new Defense(layout,g.checkpoint,()=>{},seeded(n*77+tries));}if(g.stage==='lives')won++;}
+    let won=0,total=0;for(let n=1;n<=10;n++){let g=new Defense(layout,{...readDefense(null),step:ARCHIVE},()=>{},seeded(n*77)),tries=0;while(g.stage==='archive'&&tries++<12){total+=fight(g);if(g.status!=='play')g=new Defense(layout,g.checkpoint,()=>{},seeded(n*77+tries));}if(g.stage==='release')won++;}
     assert.equal(won,10);assert.ok(total/10>50&&total/10<330,Math.round(total/10)+' s');
 });

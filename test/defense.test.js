@@ -196,7 +196,7 @@ test('Old saves keep their place, previews skip real progress and damaged storag
     assert.equal(readDefense(store('{"v":2,"step":9,"started":true}')).step,SIEGE);
     assert.equal(readDefense(store('{"v":2,"step":12,"started":true}')).step,HARVEST,'whoever has beaten the Colossus goes on with the mothership');
     assert.equal(readDefense(store('{"v":2,"step":17,"started":true}')).step,ASCENT,'and then with the flight');
-    for(const [mode,n] of [['1',0],['cells',3],['home',6],['legs',9],['guns',10],['core',11],['ship',12],['storm',14],['gravity',15],['flip',16],['nana',17],['archive',18],['lives',21]])assert.equal(readDefense(store('{"step":9}'),mode).step,n);
+    for(const [mode,n] of [['1',0],['cells',3],['home',6],['legs',9],['guns',10],['core',11],['ship',12],['storm',14],['gravity',15],['flip',16],['nana',17],['archive',18],['release',21]])assert.equal(readDefense(store('{"step":9}'),mode).step,n);
     assert.equal(readDefense({getItem(){throw Error();}}).step,0);
 });
 

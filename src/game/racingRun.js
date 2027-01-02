@@ -28,12 +28,12 @@ export function createRacingRun({player,camera,look,onEnd}) {
         film = createRacingFilm({race,room,keys:() => ({drift:hud.key('drift'),boost:hud.key('boost'),item:hud.key('item')})});
     }
     /** `next`: circuit, vehicle, level, trial and the cup it belongs to. Without it the road only fills the screen behind the menu. */
-    function start(next = null) {
+    function start(next = null,again = false) {
         if (!active) { fov = camera.fov; near = camera.near; }
         active = true; document.body.classList.add('in-race'); camera.near = .08; hud.hide(); film?.stop(); release();
         setup = next ?? {circuit:'sewer',vehicle:'sardine',level:0,trial:true}; put(setup); cut = true;
         if (!next) { mode = 'over'; return; }
-        if (seen) { begin(); return; }
+        if (seen && !again) { begin(); return; }
         seen = true; mode = 'film'; film.start('intro',begin);
     }
     function begin() {

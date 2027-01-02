@@ -124,6 +124,7 @@ import { catNightLightIntensity } from '../src/systems/dayNight.js';
 import { dumbTrickChance, rollDumbTrick } from '../src/game/dumbTrickChance.js';
 import './royalMarket.test.js';
 import './chapterFive.test.js';
+import './story.test.js';
 import './defense.test.js';
 import './collector.test.js';
 import './finale.test.js';

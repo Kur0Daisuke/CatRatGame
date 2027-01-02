@@ -6,7 +6,11 @@ import ventUrl from '../sfx/vent.mp3';
 import tutorialSuccessUrl from '../sfx/tutorial_success.mp3';
 import tutorialFailUrl from '../sfx/tutorial_fail.mp3';
 import tutorialHintUrl from '../sfx/tutorial_clickhint.mp3';
-import alienTalkUrl from '../sfx/alien_talking.mp3';
+import {bassRoom,subDrop} from './alienBass.js';
+import alienInfo1 from '../sfx/alien info 1.mp3';
+import alienInfo2 from '../sfx/alien info 2.mp3';
+import alienInfo3 from '../sfx/alien info 3.mp3';
+import alienScared from '../sfx/alien scared.mp3';
 import creature1Url from '../sfx/creature_sound.mp3';
 import creature2Url from '../sfx/creature_sound2.mp3';
 import creatureWalkUrl from '../sfx/creature_walking.mp3';
@@ -108,7 +112,15 @@ const MAX_SNORES = 3;
 const HUNT_RANGE = 24;
 const MACHINE_NEAR = { refDistance: 1.2, maxDistance: 11, rolloff: 1 };
 /** Where each footstep and each phrase starts, in seconds. */
-const CREATURE_STEPS = [0.28, 1.52, 2.72, 3.98, 5.18, 6.4, 7.62], ALIEN_PHRASES = [0.1, 1.54, 2.2, 3.4];
+const CREATURE_STEPS = [0.28, 1.52, 2.72, 3.98, 5.18, 6.4, 7.62];
+const ALIEN_INFO = ['alien_info_1','alien_info_2','alien_info_3'];
+/** What the thing in the laboratory does with its throat and its feet. Doors and cans stay as they are. */
+const BEAST = new Set(['thud','roar','growl','scream','hiss']);
+/** The drop under every alien sound: from and to in hertz, seconds and level. */
+const SUBS = {
+    arrival: [72, 23, 2.3, .9], warning: [62, 40, .4, .5], beam: [58, 36, .6, .5], emp: [120, 27, 1.1, .85], scan: [50, 33, .9, .4],
+    shock: [95, 34, .4, .6], detected: [78, 44, .32, .5], lift: [38, 72, 1.1, .5], overload: [104, 24, 1.3, .85], boom: [122, 26, 1.2, 1]
+};
 
 function pickRandom(arr) {
     return arr[Math.floor(Math.random() * arr.length)];
@@ -143,7 +155,9 @@ function setListenerPose(listener, x, y, z, fx, fy, fz) {
 
 export function createGameSfx() {
     let ctx = null, noiseBuffer = null;
-    let masterGain = null, humLeft = 0;
+    let masterGain = null, voiceGain = null, humLeft = 0;
+    /** Three rooms with a lot of bass in them: for what the aliens do, for Pawl, and for everybody who is larger than Pawl. */
+    let alienGain = null, pawlGain = null, deepGain = null, lastSub = 0;
     let earFilter = null;
     let unlocked = false;
     const buffers = new Map();
@@ -161,12 +175,14 @@ export function createGameSfx() {
     let drinkLoop = null;
     let ufoMoveLoop = null;
     let ufoAbductLoop = null;
+    let voiceCue = '', lastInfo = '';
     let machineLoop = null, alienVoice = null, corridor = null, hearing = null, echoes = [];
     const listenerPos = { x: 0, y: 0, z: 0 };
 
     function applyMasterMute() {
         if (!masterGain) return;
         masterGain.gain.value = audioSettings.soundEnabled ? audioSettings.sfxVolume : 0;
+        voiceGain.gain.value = audioSettings.soundEnabled ? audioSettings.voiceVolume : 0;
     }
 
     function wireCtx() {
@@ -180,6 +196,11 @@ export function createGameSfx() {
         earFilter.frequency.value = 18000;
         earFilter.Q.value = 0.7;
         masterGain.connect(earFilter);
+        voiceGain = ctx.createGain();
+        voiceGain.connect(earFilter);
+        alienGain = bassRoom(ctx, masterGain);
+        pawlGain = bassRoom(ctx, voiceGain, { lift: 9, below: 190, drive: 1.7, cut: 0, level: .95 });
+        deepGain = bassRoom(ctx, voiceGain, { lift: 13, below: 150, drive: 3.2, cut: 2, level: .95 });
         earFilter.connect(ctx.destination);
         applyMasterMute();
     }
@@ -193,7 +214,8 @@ export function createGameSfx() {
         if (!loadPromise) {
             const entries = [
                 ['wood_creak',woodCreakUrl],
-                ['alien_talk',alienTalkUrl],['creature_1',creature1Url],['creature_2',creature2Url],['creature_walk',creatureWalkUrl],['machine',machineUrl],['can_drop',canDropUrl],['enter_box',enterBoxUrl],
+                ['alien_info_1',alienInfo1],['alien_info_2',alienInfo2],['alien_info_3',alienInfo3],['alien_scared',alienScared],
+                ['creature_1',creature1Url],['creature_2',creature2Url],['creature_walk',creatureWalkUrl],['machine',machineUrl],['can_drop',canDropUrl],['enter_box',enterBoxUrl],
                 ['door',doorUrl],['swipe',swipeUrl],['shatter',shatterUrl],['vent',ventUrl],
                 ['tutorial_success', tutorialSuccessUrl],
                 ['tutorial_fail', tutorialFailUrl],
@@ -265,7 +287,7 @@ export function createGameSfx() {
         return panner;
     }
 
-    function playBuffer(buffer, volume = 1, when = 0, playbackRate = 1, spatial = null, worldPos = null) {
+    function playBuffer(buffer, volume = 1, when = 0, playbackRate = 1, spatial = null, worldPos = null, output = masterGain) {
         if (!ctx || !masterGain || !buffer || !audioSettings.soundEnabled) return null;
         if (spatial && worldPos && distXZ(worldPos) > spatial.maxDistance) return null;
         const src = ctx.createBufferSource();
@@ -275,29 +297,37 @@ export function createGameSfx() {
         gain.gain.value = volume;
         if (spatial && worldPos) {
             const panner = makePanner(spatial, worldPos);
-            src.connect(gain).connect(panner).connect(masterGain);
+            src.connect(gain).connect(panner).connect(output);
             const t = when > 0 ? when : ctx.currentTime;
             src.start(t);
             return { source: src, gain, panner };
         }
-        src.connect(gain).connect(masterGain);
+        src.connect(gain).connect(output);
         const t = when > 0 ? when : ctx.currentTime;
         src.start(t);
         return { source: src, gain };
     }
 
-    function playNamed(name, spatial, worldPos) {
+    function playNamed(name, spatial, worldPos, output = masterGain) {
         const vol = VOLUMES[name] ?? 0.7;
         const buffer = buffers.get(name);
-        if (buffer) playBuffer(buffer, vol, 0, 1, spatial, worldPos);
+        if (buffer) playBuffer(buffer, vol, 0, 1, spatial, worldPos, output);
+    }
+    /** One drop at a time, or a volley would turn into mud. */
+    function sub(name) {
+        const drop = SUBS[name];
+        if (!drop || !ctx || !unlocked || !audioSettings.soundEnabled || ctx.currentTime - lastSub < .16) return;
+        lastSub = ctx.currentTime;
+        const [from, to, length, level] = drop;
+        subDrop(ctx, alienGain, { from, to, length, level });
     }
 
-    function playUrlVaried(url, volMin, volMax, rateMin, rateMax, spatial, worldPos) {
+    function playVoiceVaried(url, volMin, volMax, rateMin, rateMax, spatial, worldPos) {
         const buffer = buffers.get(url);
         if (!buffer) return;
         const vol = volMin + Math.random() * (volMax - volMin);
         const rate = rateMin + Math.random() * (rateMax - rateMin);
-        playBuffer(buffer, vol, 0, rate, spatial, worldPos);
+        playBuffer(buffer, vol, 0, rate, spatial, worldPos, voiceGain);
     }
 
     function updateListener(player, lookYaw) {
@@ -341,7 +371,7 @@ export function createGameSfx() {
         src.buffer = buffer;
         src.loop = true;
         gain.gain.value = VOLUMES[name] ?? 0.7;
-        src.connect(gain).connect(panner).connect(masterGain);
+        src.connect(gain).connect(panner).connect(name.startsWith('ufo_') ? alienGain : masterGain);
         // Keep the breaths between notes, skip the recording's quiet lead-in.
         if (name === 'whistle') {
             src.loopStart = 0.6;
@@ -473,7 +503,8 @@ export function createGameSfx() {
         harvesterCue(name) {
             if (!ctx || !masterGain || !unlocked) return;
             if (name === 'obstacleHit' || name === 'finalHit' || name === 'groundHit') {
-                if (buffers.has(name)) return playNamed(name);
+                sub('boom');
+                if (buffers.has(name)) return playNamed(name, null, null, alienGain);
                 name = name === 'groundHit' ? 'boom' : 'overload';
             }
             const tones = {
@@ -484,16 +515,43 @@ export function createGameSfx() {
             };
             if (!tones[name]) return;
             const [from, to, duration] = tones[name], now = ctx.currentTime;
-            const osc = ctx.createOscillator(), gain = ctx.createGain();
+            sub(name);
+            const osc = ctx.createOscillator(), low = ctx.createOscillator(), gain = ctx.createGain();
             osc.type = to < 60 ? 'triangle' : 'sine';
-            osc.frequency.setValueAtTime(from, now);
-            osc.frequency.exponentialRampToValueAtTime(to, now + duration);
+            // The same movement an octave further down, a little out of tune.
+            low.type = 'sawtooth';
+            for (const [tone, k] of [[osc, 1], [low, .497]]) {
+                tone.frequency.setValueAtTime(from * k, now);
+                tone.frequency.exponentialRampToValueAtTime(to * k, now + duration);
+            }
+            const body = ctx.createGain();
+            body.gain.value = .45;
+            low.connect(body).connect(gain);
+            low.start(now);
+            low.stop(now + duration);
             gain.gain.setValueAtTime(0, now);
             gain.gain.linearRampToValueAtTime(to < 60 ? 0.52 : 0.12, now + 0.02);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-            osc.connect(gain).connect(masterGain);
+            osc.connect(gain).connect(alienGain);
             osc.start(now);
             osc.stop(now + duration);
+        },
+        /** One arrow of a code. `k` runs from 0 to 1 along the row: higher every time, with a thump underneath. */
+        codeTone(k) {
+            if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
+            const now = ctx.currentTime, step = [0, 2, 4, 7, 9, 12, 14][Math.min(6, Math.floor(k * 6.99))], root = 330 * 2 ** (step / 12);
+            for (const [n, level, length] of [[1, .2, .3], [2, .09, .2], [3.01, .04, .12]]) {
+                const tone = ctx.createOscillator(), gain = ctx.createGain();
+                tone.type = n > 1 ? 'sine' : 'triangle';
+                tone.frequency.value = root * n;
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(level, now + .008);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + length);
+                tone.connect(gain).connect(masterGain);
+                tone.start(now);
+                tone.stop(now + length + .02);
+            }
+            subDrop(ctx, alienGain, { from: 130, to: 48, length: .2, level: .55 });
         },
 
         /** A few rough crow calls from somewhere in the yard. */
@@ -717,7 +775,8 @@ export function createGameSfx() {
         xeno(name, worldPos = null, strength = 1) {
             if (!ctx || !masterGain || !unlocked || !audioSettings.soundEnabled) return;
             const now = ctx.currentTime;
-            let out = masterGain;
+            const room = BEAST.has(name) ? alienGain : masterGain;
+            let out = room;
             if (worldPos) {
                 const path = () => hearing?.(worldPos) ?? { far: distXZ(worldPos), clear: true };
                 if (path().far > HUNT_RANGE) return;
@@ -737,7 +796,7 @@ export function createGameSfx() {
                 const dull = ctx.createBiquadFilter(), level = ctx.createGain(), send = ctx.createGain();
                 const panner = makePanner({ refDistance: 1, maxDistance: 100, rolloff: 0 }, { x: worldPos.x, y: 0.5, z: worldPos.z });
                 dull.type = 'lowpass';
-                out.connect(dull); dull.connect(level).connect(panner).connect(masterGain); dull.connect(send).connect(corridor);
+                out.connect(dull); dull.connect(level).connect(panner).connect(room); dull.connect(send).connect(corridor);
                 // Near is loud and sharp. Far, or round a corner, is quiet, dull and mostly echo.
                 const tune = (glide) => {
                     if (glide && worldPos.state === 'vent') return;
@@ -820,23 +879,35 @@ export function createGameSfx() {
             else if (name === 'skillWarn') { tone('sine', 1320, 1320, 0.12, 0.16); tone('sine', 1760, 1760, 0.18, 0.14, 0.12); }
             else if (name === 'skillMiss') { air(5200, 900, 0.35, 0.7, 0.7); tone('sawtooth', 240, 55, 0.4, 0.3); air(3000, 2400, 0.08, 0.4, 3, 0.4); air(3400, 2400, 0.06, 0.3, 3, 0.55); }
         },
-        /** Pawl talks for as long as his words are on screen. */
-        alienVoice(on) {
-            if (on && !alienVoice && ctx && unlocked && audioSettings.soundEnabled && buffers.has('alien_talk')) {
-                const source = ctx.createBufferSource(), gain = ctx.createGain();
-                source.buffer = buffers.get('alien_talk'); source.loop = true;
-                source.loopStart = 0.1; source.loopEnd = 3.85; source.playbackRate.value = 0.97 + Math.random() * 0.1;
-                gain.gain.value = 1.7;
-                source.connect(gain).connect(masterGain);
-                source.start(0, pickRandom(ALIEN_PHRASES));
-                alienVoice = { source, gain };
-            } else if (!on && alienVoice) {
-                const { source, gain } = alienVoice, end = ctx.currentTime + 0.12;
-                gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
-                gain.gain.linearRampToValueAtTime(0, end);
-                source.stop(end + 0.02);
+        get alienSpeaking() { return !!alienVoice; },
+        /** A line can stay visible for hundreds of frames. Play one clip per cue. `scared` may also be 'deep', for somebody who is not Pawl. */
+        alienVoice(cue, scared = false) {
+            const deep = scared === 'deep';
+            const next = cue ? (scared && !deep ? 'scared' : cue) : '';
+            if (next === voiceCue) return;
+            if (alienVoice) {
+                const end = ctx.currentTime + .06;
+                for (const {source,gain} of [alienVoice,...alienVoice.more ?? []]) {
+                    gain.gain.setValueAtTime(gain.gain.value,ctx.currentTime);
+                    gain.gain.linearRampToValueAtTime(0,end);
+                    source.stop(end + .01);
+                }
                 alienVoice = null;
             }
+            voiceCue = '';
+            if (!next || !ctx || !unlocked || !audioSettings.soundEnabled) return;
+            const ready = ALIEN_INFO.filter(key => buffers.has(key));
+            const key = scared && !deep ? 'alien_scared' : pickRandom(ready.length > 1 ? ready.filter(id => id !== lastInfo) : ready);
+            // A machine as old as that speaks at half the speed, twice at once, and the floor shakes when it begins.
+            const clip = playBuffer(buffers.get(key),deep ? .9 : scared ? .8 : 1,0,deep ? .54 : 1,null,null,deep ? deepGain : pawlGain);
+            if (!clip) return;
+            if (deep) { clip.more = [playBuffer(buffers.get(key),.6,0,.405,null,null,deepGain)].filter(Boolean); subDrop(ctx,deepGain,{from:84,to:29,length:1.5,level:.8}); }
+            // Pawl has a small voice. An octave below it there is a second one that hums along.
+            else clip.more = [playBuffer(buffers.get(key),scared ? .3 : .42,0,.5,null,null,pawlGain)].filter(Boolean);
+            if (!scared || deep) lastInfo = key;
+            voiceCue = next;
+            alienVoice = clip;
+            clip.source.onended = () => { if (!deep) for (const {source} of clip.more) source.stop(); if (alienVoice === clip) alienVoice = null; };
         },
         /** A console or the lift at work. Without a position it stops. */
         machine(worldPos, strength = 1) {
@@ -927,18 +998,18 @@ export function createGameSfx() {
         },
 
         playRatSqueak(worldPos) {
-            playUrlVaried(pickRandom(SQUEAK_URLS), 0.12, 0.24, 0.92, 1.14, RAT_VOICE, worldPos);
+            playVoiceVaried(pickRandom(SQUEAK_URLS), 0.12, 0.24, 0.92, 1.14, RAT_VOICE, worldPos);
         },
 
         /** The same rats, one very large. */
-        donVoice() { playUrlVaried(pickRandom(SQUEAK_URLS), 0.3, 0.4, 0.44, 0.54); },
+        donVoice() { playVoiceVaried(pickRandom(SQUEAK_URLS), 0.3, 0.4, 0.44, 0.54); },
 
         playDogSpeak(worldPos) {
-            playUrlVaried(pickRandom(DOG_SPEAK_URLS), 0.28, 0.55, 0.86, 1.14, DOG_NEAR, worldPos);
+            playVoiceVaried(pickRandom(DOG_SPEAK_URLS), 0.28, 0.55, 0.86, 1.14, DOG_NEAR, worldPos);
         },
 
         playMeow() {
-            playUrlVaried(pickRandom(MEOW_URLS), 0.2, 0.45, 0.9, 1.2);
+            playVoiceVaried(pickRandom(MEOW_URLS), 0.2, 0.45, 0.9, 1.2);
         },
 
         playBubblePop() {
@@ -985,16 +1056,18 @@ export function createGameSfx() {
         },
 
         playLaugh() {
-            playUrlVaried(pickRandom(LAUGH_URLS), 0.42, 0.68, 0.94, 1.08);
+            playVoiceVaried(pickRandom(LAUGH_URLS), 0.42, 0.68, 0.94, 1.08);
         },
 
         /** Arrival and departure, flat in the mix so the whole yard hears them. */
         playUfoEnter() {
-            playNamed('ufo_enter');
+            sub('arrival');
+            playNamed('ufo_enter', null, null, alienGain);
         },
 
         playUfoFlyaway() {
-            playNamed('ufo_flyaway');
+            sub('lift');
+            playNamed('ufo_flyaway', null, null, alienGain);
         },
 
         /** Engine hum and beam, both pinned to the saucer and quiet beyond a short walk. */

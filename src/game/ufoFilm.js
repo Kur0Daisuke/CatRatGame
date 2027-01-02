@@ -84,10 +84,10 @@ export function createUfoFilm({scene,camera,player,ufo,environment,house,isClear
 
     // --- the films ------------------------------------------------------------------------------------------------
     /** `chapter` tells its part of the story and `teach` how this visit works. `target` is something the cat has to go to. */
-    function arrival({kind,chapter,target,teach,known}){
+    function arrival({kind,chapter,target,teach,known,bare}){
         const p=target??place,list=[];
         if(chapter===0)list.push(quiet('quiet'),crowd('chant'),descend('notCheese'),face('yours'));
-        else if(chapter===1)list.push(flyby('steered'),close('beacon',p,4.4),face('driving'));
+        else if(chapter===1)list.push(flyby('steered'),...bare?[]:[close('beacon',p,4.4)],face('driving'));
         else if(chapter===2)list.push(quiet('lullaby'),descend('hanging'),face('door'));
         else if(chapter===3)list.push(crowd('spare'),descend('angry'),cores('red'));
         else list.push(flyby(known?'back':'stranger'));

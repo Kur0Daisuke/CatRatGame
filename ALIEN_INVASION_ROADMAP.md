@@ -19,7 +19,7 @@ Target a successful run of 15–20 minutes. Save before the invasion and between
 | III.1 — The Harvest | 2–3 min | Shoot out three harvesting modules. |
 | III.2 — Gravity Collapse | 2 min | Break two stabilizers with airborne debris. |
 | III.3 — Nana’s Return | 30–45 sec of flight | Pilot Nana through the rings and board the ship. |
-| III.4 — Heart of the Machine | 3–4 min | Beat the Archive and complete Nine Lives. |
+| III.4 — Heart of the Machine | 3–4 min | Beat the Archive and open the cages. |
 | Escape and epilogue | Cinematics | Watch the rats summon the cat home, then return to Zen. |
 
 ## Opening cinematic — The sky is falling
@@ -235,31 +235,23 @@ Enter a quiet corridor of flickering lights, unstable gravity and containment ch
 
 Between openings, project a Pouncer, the dog, the Iron Champion, the Xenorat and Reginald from the cat’s memories. Give each one or two recognizable attacks. A brief holographic distortion distinguishes the projections from allies.
 
-### Nine Lives — The final blow
+### The cages — The final code
 
-Save at the start of this sequence. Pawl begins releasing the specimens. The Archive announces “SYSTEM PURGE INITIATED. 30 SECONDS REMAINING.” Bring back Cheese Heist’s red edge glow, urgent ticking and shaking timer. Test whether all nine actions fit comfortably. Give Easy more time and pause the clock during forced camera cuts.
+*Nine Lives, a run of nine small tasks, was built and then cut. Its arrows were the best part, so they became the whole sequence.*
 
-| Life | Playable action | Callback |
-| ---: | --- | --- |
-| 1 | Sprint out of the chamber. | Tutorial |
-| 2 | Sneak under a scanner. | Cheese Heist |
-| 3 | Dodge a diving projection. | Pouncers |
-| 4 | Perfect-counter a strike. | Fight Club |
-| 5 | Shoot the power lock. | Rat Shot |
-| 6 | Hack the release console. | Project Pawl |
-| 7 | Boost across the collapsing bridge. | [Grand Prix](RACING_ROADMAP.md) |
-| 8 | Climb the central structure. | Zen exploration |
-| 9 | Pounce on the core. | The very first rat catch |
+Save at the start of this sequence. The Archive has lost its armour and announces “SYSTEM PURGE INITIATED.” Twelve specimens hang in glass around the hall, behind four locks. Pawl reads the codes aloud and the cat presses the arrows.
 
-Use familiar inputs with remapped key, controller and touch prompts. Supply any required equipment automatically. On timeout restart at Life 1. Track mistakes separately for the flawless achievement.
+- Four rows with 4, 5, 6 and 7 arrows. Every finished row opens three cages, and their guests float over the cat’s head and out through the light.
+- A wrong arrow starts the row again and costs two seconds. In the last row the Archive cheats: three arrows are red and mean the opposite.
+- Forty seconds. The clock stands still while the cat runs to the next desk. Every failed try gives ten more.
 
-For the last leap, slow time and drop the score. Pawl screams “NOW!” The marker crosses the green zone. Play the familiar tutorial success sound as the cat strikes.
+Then the Archive sits on the edge of its own well, and the cat walks up to it.
 
 > **Archive** — “THREAT CLASSIFICATION…”
 >
 > **Archive** — “…REVISED.”
 
-The core shatters.
+The cat looks the other way and pushes it over the edge with one paw.
 
 ## Escape — Bring Me Home
 
@@ -344,7 +336,7 @@ Silence. **GATO RATO.** Resume the existing Zen save with kingdom visits, friend
 | Old Friends | Witness Nana’s return. |
 | I Believe I Can Fly | Complete Nana’s flight. |
 | Negligible Threat | Defeat the Archive. |
-| Nine Lives | Complete the final sequence without a mistake. |
+| Perfect Paws | Open every cage without one wrong arrow. |
 | Bring Me Home | Experience the deliberate summoning ritual. |
 | Nobody Left Behind | Rescue every civilian. |
 | The Impossible Cat | Complete Nightmare difficulty. |
@@ -363,12 +355,12 @@ Silence. **GATO RATO.** Resume the existing Zen save with kingdom visits, friend
 - [ ] **6 — Rescues.** Stage the dog interception and Nana’s unannounced entrance. Verify both Pawl story branches and accessible audio captions.
 - [ ] **7 — Flight.** Build the 30–45 second ascent, flight prompts, shield hack, boarding and Nana’s landing.
 - [ ] **8 — Interior.** Prototype the Archive, breakable rings, projections and specimen release. Test camera orientation during gravity reversal.
-- [ ] **9 — Nine Lives and escape.** Tune the countdown, flawless tracking, retry and guaranteed eleven-rat ritual.
+- [ ] **9 — The cages and escape.** Tune the countdown, flawless tracking, retry and guaranteed eleven-rat ritual.
 - [ ] **10 — Homecoming.** Finish sunrise, credits, post-credits, ten rewards, fourteen achievements and return to Zen. Verify skips and replays never duplicate grants.
 
 ### Checkpoints, accessibility and performance
 
-- Save at the invasion start, Siege, each major mothership phase and Nine Lives. Preserve completed objectives, rescued civilians, eligible achievements and the selected Pawl branch. Restore required allies and usable equipment. Never require another palace victory for an invasion retry.
+- Save at the invasion start, Siege, each major mothership phase and the cages. Preserve completed objectives, rescued civilians, eligible achievements and the selected Pawl branch. Restore required allies and usable equipment. Never require another palace victory for an invasion retry.
 - Keep completion accessible on Easy. Offer Normal and an optional Nightmare challenge. Decide Nightmare tuning and whether higher difficulties also unlock Normal rewards before release.
 - Localize dialogue, command names, warnings and objectives in English, Japanese and Burmese. Test mapped controllers, keyboard and touch. Pair sounds with visible cues. Respect reduced motion for camera pulls, flashes and timer shake.
 - Fully simulate nearby fighters and essential actors. Use instanced soldiers and simplified distant battles for scale. Profile Royal Decree, gravity debris and the ritual on lower-end hardware. Retire offscreen effects between arenas.

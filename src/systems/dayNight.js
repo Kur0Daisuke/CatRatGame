@@ -314,6 +314,8 @@ export function createDayNight({ scene, sky, player }) {
             elapsed = at * CYCLE_SECONDS;
             applyCycle();
         },
+        /** The part of the day that has passed, for whoever turns the clock and wants to turn it back. */
+        get at() { return elapsed / CYCLE_SECONDS; },
         nightAmount() {
             return active ? nightMix : 0;
         },

@@ -1,3 +1,9 @@
+import raceUrl from '../music/hairpin_turn_sprint.mp3';
+import royalUrl from '../music/steel_against_stone.mp3';
+import cityUrl from '../music/midnight_asphalt.mp3';
+import knightUrl from '../music/siege_of_the_iron_titan.mp3';
+import overrunUrl from '../music/titan_overrun.mp3';
+import finaleUrl from '../music/beneath_the_collapsing_spire.mp3';
 import victoryUrl from '../music/Victory.mp3';
 import loseUrl from '../music/Lose.mp3';
 import ratshotUrl from '../music/piston_heart.mp3';
@@ -64,6 +70,11 @@ export function createGameMusic() {
     loseEl.loop = false;
     // The victory or defeat track that owns the speakers right now.
     let ending = null;
+    let victoryGain, loseGain, dialogueGain;
+    const retiring = new Map();
+    const targets = new WeakMap();
+    const fadeTime = .36; // About a second to reach 95% of a new level.
+    let ducked = false;
     const tutorialEl = makeLoopingAudio(tutorialUrl);
     let tutorialGain = null;
     const ritualEl = makeLoopingAudio(ritualUrl);
@@ -79,7 +90,12 @@ export function createGameMusic() {
     // The Don hears the house tune slowly, from behind a closed door.
     const donTrack = caveEls.length-1, slow = caveEls[donTrack];
     slow.preservesPitch = false; slow.defaultPlaybackRate = slow.playbackRate = .7;
-    const ratshotTrack = caveEls.push(makeLoopingAudio(ratshotUrl)) - 1;
+    // Reserve the named loops before the contiguous casino playlist.
+    const tracks = new Map([['fight',3],['hunt',4],['hunted',4],['don',donTrack]]);
+    for (const [name,url] of Object.entries({ratshot:ratshotUrl,race:raceUrl,royal:royalUrl,
+        city:cityUrl,knight:knightUrl,overrun:overrunUrl,finale:finaleUrl})) {
+        tracks.set(name,caveEls.push(makeLoopingAudio(url))-1);
+    }
     const bandStart = caveEls.length;
     const band = createBand([
         ['Don’t You Drop the Call', dropTheCall],
@@ -127,10 +143,11 @@ export function createGameMusic() {
         bgGain = ctx.createGain();
         nightGain = ctx.createGain();
         masterGain = ctx.createGain();
-        const victoryGain = ctx.createGain();
-        victoryGain.gain.value = BG_VOLUME;
+        victoryGain = ctx.createGain();
+        loseGain = ctx.createGain();
+        victoryGain.gain.value = loseGain.gain.value = 0;
         ctx.createMediaElementSource(victoryEl).connect(victoryGain).connect(masterGain);
-        ctx.createMediaElementSource(loseEl).connect(victoryGain);
+        ctx.createMediaElementSource(loseEl).connect(loseGain).connect(masterGain);
         tutorialGain = ctx.createGain();
         tutorialGain.gain.value = 0;
         ctx.createMediaElementSource(tutorialEl).connect(tutorialGain).connect(masterGain);
@@ -166,7 +183,8 @@ export function createGameMusic() {
         earFilter.type = 'lowpass';
         earFilter.frequency.value = 18000;
         earFilter.Q.value = 0.65;
-        masterGain.connect(earFilter);
+        dialogueGain = ctx.createGain();
+        masterGain.connect(dialogueGain).connect(earFilter);
         earFilter.connect(ctx.destination);
 
         menuGain.gain.value = 0;
@@ -180,6 +198,7 @@ export function createGameMusic() {
     function applyMasterMute() {
         if (!masterGain) return;
         masterGain.gain.value = audioSettings.soundEnabled ? audioSettings.musicVolume : 0;
+        mixDialogue();
     }
 
     onAudioChange(applyMasterMute);
@@ -202,10 +221,21 @@ export function createGameMusic() {
         if (p?.catch) p.catch(() => {});
     }
 
-    function rampGain(node, target, delta, rate = 6) {
-        if (!node) return;
-        const t = 1 - Math.exp(-rate * delta);
-        node.gain.value += (target - node.gain.value) * t;
+    // Audio-clock envelopes keep working under result cards and during slow frames.
+    function glide(node, target, seconds = fadeTime) {
+        if (!node || targets.get(node) === target) return;
+        targets.set(node, target);
+        node.gain.setTargetAtTime(target, ctx.currentTime, seconds);
+    }
+
+    function setSpeaking(speaking) {
+        if (!dialogueGain || speaking === ducked) return;
+        ducked = speaking;
+        mixDialogue();
+    }
+
+    function mixDialogue() {
+        glide(dialogueGain, ducked ? 1 - audioSettings.dialogueReduction : 1, ducked ? .065 : .38);
     }
 
     function rampFilter(freq, delta) {
@@ -231,46 +261,58 @@ export function createGameMusic() {
         rampRate(nightEl, target, delta);
     }
 
-    function stopBed(el, gain) {
-        if (gain) gain.gain.value = 0;
-        if (!el.paused) el.pause();
+    // Returning to a track mid-fade cancels its pending pause and keeps its position.
+    function fadeOut(el, gain, rewind = false, seconds = fadeTime) {
+        if (!gain || retiring.has(el)) return;
+        if (el.paused) {
+            if (el.ended) glide(gain, 0);
+            if (rewind && el.currentTime) el.currentTime = 0;
+            return;
+        }
+        glide(gain, 0, seconds);
+        const until = ctx.currentTime + seconds * 5;
+        function retire() {
+            const remaining = until - ctx.currentTime;
+            if (remaining > .01) {
+                retiring.set(el, setTimeout(retire, Math.max(100, remaining * 1000)));
+                return;
+            }
+            retiring.delete(el);
+            el.pause();
+            if (rewind) el.currentTime = 0;
+        }
+        retire();
+    }
+
+    function playBed(el, gain, target, seconds = fadeTime) {
+        if (!gain) return;
+        if (retiring.has(el)) {
+            clearTimeout(retiring.get(el));
+            retiring.delete(el);
+        }
+        playIfPaused(el);
+        glide(gain, target, seconds);
     }
 
     function stopCaves() {
+        if (!caveOn) return;
         band.clear();
-        caveEls.forEach((el, i) => stopBed(el, caveGains[i]));
+        caveEls.forEach((el, i) => fadeOut(el, caveGains[i]));
         caveOn = false;
     }
 
-    function mixCaves(delta, paused) {
+    function mixCaves(paused) {
         const target = CAVE_VOLUME * caveLevel * (paused ? 0.35 : 1);
         caveEls.forEach((el, i) => {
-            if (i === caveIndex) playBed(el, caveGains[i], target, delta);
-            else {
-                rampGain(caveGains[i], 0, delta, 8);
-                if (caveGains[i] && caveGains[i].gain.value < 0.02 && !el.paused) el.pause();
-            }
+            if (i === caveIndex) playBed(el, caveGains[i], target);
+            else fadeOut(el, caveGains[i]);
         });
     }
 
-    function playBed(el, gain, target, delta) {
-        playIfPaused(el);
-        rampGain(gain, target, delta, 2.4);
-    }
-
     // The music warns across the yard. The local hum still points to the circle.
-    function mixRitual(progress, paused, delta) {
-        if (!ritualGain) return;
-        if (progress > 0 && !paused) {
-            playIfPaused(ritualEl);
-            rampGain(ritualGain, lerp(0.18, 0.78, progress), delta, 4);
-        } else {
-            rampGain(ritualGain, 0, delta, 6);
-            if (ritualGain.gain.value < 0.005) {
-                stopBed(ritualEl, ritualGain);
-                if (!progress && ritualEl.currentTime > 0) ritualEl.currentTime = 0;
-            }
-        }
+    function mixRitual(progress, paused) {
+        if (progress > 0 && !paused) playBed(ritualEl, ritualGain, lerp(.18,.78,progress),.25);
+        else fadeOut(ritualEl, ritualGain, !progress, .18);
     }
 
     const playVictory = () => playEnding(victoryEl);
@@ -280,21 +322,20 @@ export function createGameMusic() {
         ending = el;
         stopCaves();
         stopSugar();
-        stopBed(bgEl, bgGain);
-        stopBed(nightEl, nightGain);
-        stopBed(menuEl, menuGain);
-        stopBed(chaseEl, chaseGain);
-        stopBed(bossEl, bossGain);
-        stopBed(ritualEl, ritualGain);
-        stopBed(tutorialEl, tutorialGain);
-        el.currentTime = 0;
-        playIfPaused(el);
+        fadeOut(bgEl, bgGain);
+        fadeOut(nightEl, nightGain);
+        fadeOut(menuEl, menuGain);
+        fadeOut(chaseEl, chaseGain);
+        fadeOut(bossEl, bossGain);
+        fadeOut(ritualEl, ritualGain);
+        fadeOut(tutorialEl, tutorialGain);
+        if (!retiring.has(el)) el.currentTime = 0;
+        playBed(el, el === victoryEl ? victoryGain : loseGain, BG_VOLUME);
     }
 
     function stopVictory() {
         if (!ending) return;
-        ending.pause();
-        ending.currentTime = 0;
+        fadeOut(ending, ending === victoryEl ? victoryGain : loseGain, true);
         ending = null;
     }
 
@@ -307,18 +348,14 @@ export function createGameMusic() {
         dogCatchWasActive = false;
         bgEl.playbackRate = 1;
         nightEl.playbackRate = 1;
-        stopBed(bgEl, bgGain);
-        stopBed(nightEl, nightGain);
+        fadeOut(bgEl, bgGain);
+        fadeOut(nightEl, nightGain);
         stopCaves();
     }
 
     function stopSugar() {
         menuParty = false;
-        if (sugarGain) sugarGain.gain.value = 0;
-        if (!sugarEl.paused) {
-            sugarEl.pause();
-            sugarEl.currentTime = 0;
-        }
+        fadeOut(sugarEl, sugarGain, true);
     }
 
     /** Menu easter egg: Sugar High Pursuit replaces the menu loop. */
@@ -329,11 +366,8 @@ export function createGameMusic() {
             return;
         }
         menuParty = true;
-        menuEl.pause();
-        if (menuGain) menuGain.gain.value = 0;
-        sugarEl.currentTime = 0;
-        if (sugarGain) sugarGain.gain.value = 0;
-        playIfPaused(sugarEl);
+        fadeOut(menuEl, menuGain);
+        playBed(sugarEl, sugarGain, MENU_VOLUME);
         void ensureRunning();
     }
 
@@ -355,17 +389,11 @@ export function createGameMusic() {
         bgEl.playbackRate = 1;
     }
 
-    /** Cat slipped the dog — cut chase stinger immediately (no tail). */
     function onCatFreed() {
-        wireGraph();
         chaseTail = 0;
         wasHunting = false;
         dogCatchWasActive = false;
-        if (chaseGain) chaseGain.gain.value = 0;
-        if (chaseEl && !chaseEl.paused) {
-            chaseEl.pause();
-            chaseEl.currentTime = 0;
-        }
+        fadeOut(chaseEl, chaseGain, true, .18);
     }
 
     /** Start chase BGM on the same beat as the opening bark. */
@@ -373,8 +401,7 @@ export function createGameMusic() {
         wireGraph();
         wasHunting = true;
         chaseTail = 0;
-        if (chaseGain) chaseGain.gain.value = CHASE_VOLUME;
-        playIfPaused(chaseEl);
+        playBed(chaseEl, chaseGain, CHASE_VOLUME, .12);
     }
 
     function updateChaseState(dog, dogCatch, delta) {
@@ -415,96 +442,54 @@ export function createGameMusic() {
         await ensureRunning();
 
         if (ending) return;
-        if (phase === 'training') {
-            playBed(tutorialEl, tutorialGain, paused ? TUTORIAL_VOLUME * 0.25 : TUTORIAL_VOLUME, delta);
-        } else if (!tutorialEl.paused) {
-            rampGain(tutorialGain, 0, delta, 10);
-            if (!tutorialGain || tutorialGain.gain.value < 0.005) {
-                stopBed(tutorialEl, tutorialGain);
-                tutorialEl.currentTime = 0;
-            }
-        }
+        if (phase === 'training') playBed(tutorialEl, tutorialGain, paused ? TUTORIAL_VOLUME * .25 : TUTORIAL_VOLUME);
+        else fadeOut(tutorialEl, tutorialGain);
         const inGame = phase === 'playing' || phase === 'dropping';
         if (phase === 'menu') mode = 'menu';
         else if (inGame && mode === 'menu') mode = 'game';
 
         const charge = inGame && !boss ? Math.min(1, Math.max(0, ritualProgress)) : 0;
-        mixRitual(charge, paused, delta);
+        mixRitual(charge, paused);
         const backgroundMix = charge && !paused ? lerp(0.8, 0.14, charge) : 1;
 
-        if (boss && inGame) {
-            playIfPaused(bossEl);
-            rampGain(bossGain, CHASE_VOLUME, delta, 2);
-        } else {
-            rampGain(bossGain, 0, delta, 4);
-            if (bossGain?.gain.value < 0.01 && !bossEl.paused) {
-                bossEl.pause();
-                bossEl.currentTime = 0;
-            }
-        }
+        if (boss && inGame) playBed(bossEl, bossGain, CHASE_VOLUME);
+        else fadeOut(bossEl, bossGain, true);
         const chaseOn = inGame && !boss && updateChaseState(dog, dogCatch, delta);
         const { volMul: bushVolMul, sneak } = inGame ? bushMix(player) : { volMul: 1, sneak: 0 };
 
-        if (mode === 'menu') {
-            rampBgRate(1, delta);
-            if (menuParty) {
-                playIfPaused(sugarEl);
-                rampGain(sugarGain, MENU_VOLUME, delta, 8);
-                rampGain(menuGain, 0, delta, 14);
-                if (menuGain && menuGain.gain.value < 0.02 && !menuEl.paused) menuEl.pause();
-            } else {
-                playIfPaused(menuEl);
-                rampGain(menuGain, MENU_VOLUME, delta);
-                rampGain(sugarGain, 0, delta, 12);
-                if (sugarGain && sugarGain.gain.value < 0.02 && !sugarEl.paused) {
-                    sugarEl.pause();
-                    sugarEl.currentTime = 0;
-                }
-            }
-            rampGain(bgGain, 0, delta, 8);
-            rampGain(nightGain, 0, delta, 8);
-            rampGain(chaseGain, 0, delta, 10);
-            if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
-            if (nightGain && nightGain.gain.value < 0.02 && !nightEl.paused) nightEl.pause();
-            if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
-            stopCaves();
-            return;
-        }
+        const menu = mode === 'menu' && phase !== 'training';
+        if (menu && menuParty) playBed(sugarEl, sugarGain, MENU_VOLUME);
+        else fadeOut(sugarEl, sugarGain, true);
+        if (menu && !menuParty) playBed(menuEl, menuGain, MENU_VOLUME);
+        else fadeOut(menuEl, menuGain);
 
-        if (!menuEl.paused) {
-            rampGain(menuGain, 0, delta, 10);
-            if (menuGain && menuGain.gain.value < 0.02) menuEl.pause();
-        }
-        if (!sugarEl.paused) {
-            rampGain(sugarGain, 0, delta, 10);
-            if (sugarGain && sugarGain.gain.value < 0.02) {
-                sugarEl.pause();
-                sugarEl.currentTime = 0;
-            }
+        if (!inGame || cave) {
+            fadeOut(bgEl, bgGain);
+            fadeOut(nightEl, nightGain);
+            fadeOut(chaseEl, chaseGain, true, .2);
         }
 
         if (inGame && cave) {
             // The band shares the cave mixer, including its pause and master volume controls.
             const casino = caveChase === 'casino';
-            const don = caveChase === 'don', track = don ? donTrack : casino ? bandStart : caveChase === 'ratshot' ? ratshotTrack : caveChase === 'fight' ? 3 : caveChase === 'hunt' || caveChase === 'hunted' ? 4 : caveChase ? 2 : 0;
+            const don = caveChase === 'don';
+            const track = casino ? bandStart : tracks.get(caveChase) ?? (caveChase ? 2 : 0);
             // The hunt is played by ear, so its music stays far in the background and only rises a little in a chase.
             caveLevel = quiet ? 0 : don ? .55 : casino ? bandLevel(player.container.position) : caveChase === 'hunt' ? 0.18 : caveChase === 'hunted' ? 0.4 : 1;
             // The Don's room temporarily takes over the mixer. A paid request
             // belongs to the end of the band's current song, even across that visit.
-            const advanceBand = casino && (!band.current || caveEls[band.current.index].ended);
+            const song = casino && band.current && caveEls[band.current.index];
+            const advanceBand = casino && (!song || song.ended || song.duration - song.currentTime <= 1.2);
             if (!caveOn || caveTrack !== track || advanceBand) {
                 caveTrack = track;
                 if (!casino && !don) band.clear();
                 if (casino) caveIndex = (advanceBand ? band.next() : band.current).index;
                 else caveIndex = track || pickCaveTrack();
-                if (!casino || advanceBand) caveEls[caveIndex].currentTime = 0;
+                const incoming = caveEls[caveIndex];
+                if (advanceBand || (!casino && incoming.paused)) incoming.currentTime = 0;
                 caveOn = true;
             }
-            stopBed(bgEl, bgGain);
-            stopBed(nightEl, nightGain);
-            rampGain(chaseGain, 0, delta, 10);
-            if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
-            mixCaves(delta, paused);
+            mixCaves(paused);
             return;
         }
         if (caveOn) stopCaves();
@@ -516,11 +501,11 @@ export function createGameMusic() {
             const bgTarget = quiet ? 0 : boss ? BG_VOLUME * 0.14 :
                 BG_VOLUME * bushVolMul * backgroundMix * (chaseOn ? BG_DUCK_DURING_CHASE : 1);
             if (nightBed) {
-                stopBed(bgEl, bgGain);
-                playBed(nightEl, nightGain, bgTarget, delta);
+                fadeOut(bgEl, bgGain);
+                playBed(nightEl, nightGain, bgTarget);
             } else {
-                stopBed(nightEl, nightGain);
-                playBed(bgEl, bgGain, bgTarget, delta);
+                fadeOut(nightEl, nightGain);
+                playBed(bgEl, bgGain, bgTarget);
             }
             rampFilter(
                 boss ? 420 + 250 * Math.sin(boss.time * 9) : sneak > 0.02 ? lerp(FILTER_OPEN_HZ, FILTER_BUSH_HZ, sneak) : FILTER_OPEN_HZ,
@@ -530,25 +515,9 @@ export function createGameMusic() {
             rampBgRate(boss ? 0.78 + 0.09 * Math.sin(boss.time * 4) : bgTempo(player) * (enraged ? 1.12 : 1), delta);
             rampRate(chaseEl, enraged ? 1.13 : 1, delta);
 
-            if (chaseOn) {
-                playIfPaused(chaseEl);
-                rampGain(chaseGain, CHASE_VOLUME * (paused ? 1 : 1 - charge * 0.45), delta);
-            } else {
-                rampGain(chaseGain, 0, delta, 10);
-                if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) {
-                    chaseEl.pause();
-                    chaseEl.currentTime = 0;
-                }
-            }
-        } else {
-            rampBgRate(1, delta);
-            rampGain(bgGain, 0, delta, 8);
-            rampGain(nightGain, 0, delta, 8);
-            rampGain(chaseGain, 0, delta, 10);
-            if (bgGain && bgGain.gain.value < 0.02 && !bgEl.paused) bgEl.pause();
-            if (nightGain && nightGain.gain.value < 0.02 && !nightEl.paused) nightEl.pause();
-            if (chaseGain && chaseGain.gain.value < 0.02 && !chaseEl.paused) chaseEl.pause();
-        }
+            if (chaseOn) playBed(chaseEl, chaseGain, CHASE_VOLUME * (paused ? 1 : 1 - charge * .45), .12);
+            else fadeOut(chaseEl, chaseGain, true, .18);
+        } else rampBgRate(1, delta);
     }
 
     return {
@@ -566,6 +535,7 @@ export function createGameMusic() {
         playVictory,
         playLose,
         stopVictory,
+        setSpeaking,
         stopCaves,
         onMenu,
         onGameplayStart,

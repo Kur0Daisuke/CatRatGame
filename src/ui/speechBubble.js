@@ -11,6 +11,15 @@ export const SPEECH_HEAR_RANGE = 8.5;
 /** Drawn after soap bubbles, puddle ripples, and the ghosted cat. */
 export const SPEECH_RENDER_ORDER = 12;
 
+// Shared guard sprites also display alert icons. Only rendered dialogue counts.
+let lastLine = -Infinity;
+export function markSpeech() {
+    if (this.renderOrder === SPEECH_RENDER_ORDER) lastLine = performance.now();
+}
+export function worldSpeechVisible() {
+    return performance.now() - lastLine < 120;
+}
+
 export function speakerNearCat(worldPos, range = SPEECH_HEAR_RANGE) {
     const cat = Entity.player?.entity?.container?.position;
     if (!cat || !worldPos) return false;
@@ -60,6 +69,7 @@ export class SpeechBubble {
         });
         this.sprite = new THREE.Sprite(material);
         this.sprite.renderOrder = SPEECH_RENDER_ORDER;
+        this.sprite.onBeforeRender = markSpeech;
         this.sprite.scale.set(1.7, 0.85, 1);
         this.sprite.position.set(0, this.y, 0);
         this.parent.add(this.sprite);

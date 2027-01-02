@@ -12,7 +12,7 @@ import {createInvasionFilm} from './invasionFilm.js';
 import {COLLECTOR_SILENT} from './collectorFilm.js';
 import {FINALE_SILENT} from './finaleFilm.js';
 import {createFinale} from './finale.js';
-import {commandPost,line} from './defenseHud.js';
+import {commandPost,line,pawlLine} from './defenseHud.js';
 import {catStride} from './catStride.js';
 import {dodgePose} from './fightMoves.js';
 
@@ -21,21 +21,26 @@ const LAWN = 13,PIT = 7;
 /** Where the head of a gunner is, seen from the middle of the barrels: up and back. `MID` is where the view rests meanwhile. */
 const EYE = {up:.86,back:1.95},MID = .685,ZOOM = .74;
 /** The film before each of the large opponents. */
-const INTRO = {siege:'held',harvest:'loom',gravity:'lift',ascent:'nana',archive:'board',lives:'purge'};
+const INTRO = {siege:'held',harvest:'loom',gravity:'lift',ascent:'nana',archive:'board',release:'purge'};
 /** After these films somebody may want a break: the film, the part it ends, the title and the words of the card. */
 const REST = {harvest:['siege','fallen',4,'scrap','fallen','on'],ascent:['gravity','rescue',6,'won','guarded','onward']};
 /** What lies beyond the lawn, and has a scene of its own. */
-const ALOFT = ['ascent','archive','lives'],PART = {evac:1,cells:2,home:3,siege:4,harvest:5,gravity:6,ascent:7,archive:8,lives:9};
+const ALOFT = ['ascent','archive','release'],PART = {evac:1,cells:2,home:3,siege:4,harvest:5,gravity:6,ascent:7,archive:8,release:9};
 const {damp,lerp,smoothstep} = T.MathUtils,{sin,cos,PI,max,min,abs,hypot,atan2} = Math;
 /** What is said when a step begins: the board, and a line underneath. */
-const BOARD = {evac:'part1',cells:'part2',home:'part3',siege:'part4',harvest:'part5',gravity:'part6',ascent:'part7',archive:'part8',lives:'part9'},WORD = {barrage:'barrage',twins:'twins',thief:'thief',leeches:'swarm',shields:'shieldman',last:'lastwave',legs:'boss.legs',guns:'boss.guns',core:'boss.core',first:'ship.first',searching:'ship.searching',storm:'ship.storm',tilt:'ship.tilt',upside:'ship.upside',ascent:'ship.ascent',eye:'ship.relay',arms:'ship.arms',reverse:'ship.reverse'};
+const BOARD = {evac:'part1',cells:'part2',home:'part3',siege:'part4',harvest:'part5',gravity:'part6',ascent:'part7',archive:'part8',release:'part9'},WORD = {barrage:'barrage',twins:'twins',thief:'thief',leeches:'swarm',shields:'shieldman',last:'lastwave',legs:'boss.legs',guns:'boss.guns',core:'boss.core',first:'ship.first',searching:'ship.searching',storm:'ship.storm',tilt:'ship.tilt',upside:'ship.upside',ascent:'ship.ascent',eye:'ship.relay',arms:'ship.arms',reverse:'ship.reverse'};
 
 /** The invasion, from the first family to the two machines under the mothership. The rules are in defenseRules.js; here they get a lawn, a camera and a sound. */
 export function createInvasion(ctx) {
     const {local,player,look,dog,rats,begin,end,card,saveActor,storage,preview,camera,move,portal,blue,scene,home,garden} = ctx,cat = player.container,still = matchMedia('(prefers-reduced-motion: reduce)');
     const lamps = yardLamps(scene),glow = lamps.add(0xc9e4ff,17,1.4),beacon = lamps.add(0xffd797,12,1.4),flash = lamps.add(0xffa05a,26,1.3),ui = commandPost(ctx),aim = new T.Vector3(),eye = new T.Vector3(),old = new T.Vector3();
     let layout = layoutFor(ctx),field = battlefield(ctx,layout),finale = createFinale({...ctx,camera,field,ui}),game = null,active = false,time = 0,restore = null,failed = false,shake = 0,freeze = 0,slow = 0,reach = 4.8,lift = 0,ended = false,told = new Set(),pending = '',met = new Set(),last = '',waiting = false,red = 0,gun = {yaw:0,up:.5},bar = null; const press = () => game?.boss?.press();
-    const films = createInvasionFilm({field,local,player,dog,camera,home,scene,finale,blue,portal,dawn() { night(false); ctx.dawn?.(); },layout:() => layout,text:id => ['quiet','impact','volley','tremble','foot','stagger','topple','boots',...COLLECTOR_SILENT,...FINALE_SILENT].includes(id) ? '' : line(['notours','nanaa','aboard'].includes(id) && films.mood.branch === 'together' ? id+'.t' : id)});
+    const dialogue = id => {
+        if (['notours','nanaa','aboard'].includes(id) && films.mood.branch === 'together') id += '.t';
+        pawlLine(id);
+        return ['quiet','impact','volley','tremble','foot','stagger','topple','boots',...COLLECTOR_SILENT,...FINALE_SILENT].includes(id) ? '' : line(id);
+    };
+    const films = createInvasionFilm({field,local,player,dog,camera,home,scene,finale,blue,portal,dawn() { night(false); ctx.dawn?.(); },layout:() => layout,text:dialogue});
     const fx = () => finale.fx(),inHall = () => game?.stage === 'archive' && finale.where === 'hall';
     let record = readDefense(storage,preview),finished = !preview && record.step === LAST;
     function save(next) { if (record.step === LAST) return; record = next; if (storage) try { storage.setItem(invasionKey,JSON.stringify(next)); failed = false; } catch { failed = true; } }
@@ -62,7 +67,7 @@ export function createInvasion(ctx) {
         films.start(rest[1],() => { end(); waiting = true; gameSfx.tutorialSound('success'); card({kicker:line('part',{n:rest[2]}),title:line(rest[3]),text:line(rest[4]),note:failed ? line('error') : line('kept'),buttons:[['on',line(rest[5]),'is-go'],['exit',line('return'),'is-plain']],away:'exit'},pick => { waiting = false; if (pick === 'on') { begin(); field.reset(); go(); } else { stop(); end(); } }); });
     }
     function play() {
-        if (INTRO[game.stage] && !met.has(game.stage)) { interlude(); return; } trample(!!game.boss); last = game.stage; if (ALOFT.includes(game.stage)) { field.reset(); finale.begin(game); chill(1); game.commit(); ended = false; shake = freeze = slow = 0; if (game.stage !== 'lives') EVENTS.step({stage:game.stage,twist:game.twist}); EVENTS.engage({twist:game.twist}); end(); return; } red = game.stage === 'gravity' ? 1 : 0;
+        if (INTRO[game.stage] && !met.has(game.stage)) { interlude(); return; } trample(!!game.boss); last = game.stage; if (ALOFT.includes(game.stage)) { field.reset(); finale.begin(game); chill(1); game.commit(); ended = false; shake = freeze = slow = 0; if (game.stage !== 'release') EVENTS.step({stage:game.stage,twist:game.twist}); EVENTS.engage({twist:game.twist}); end(); return; } red = game.stage === 'gravity' ? 1 : 0;
         const {goal} = game; let spawn = local(.15,0,7.4);
         if (game.boss && game.stage !== 'harvest') { const {arena,guns} = layout,ring = Array.from({length:16},(_,i) => ({x:arena.x+sin(i*PI/8)*9,z:arena.z+cos(i*PI/8)*9})),room = p => min(9,...guns.map(q => hypot(q.x-arena.x-(p.x-arena.x)*1.7,q.z-arena.z-(p.z-arena.z)*1.7)))-.25*max(0,hypot(p.x,p.z)-14); spawn = ring.reduce((a,b) => room(b) > room(a) ? b : a); }
         else if (game.step) { spawn = goal; const angle = atan2(-goal.x,-goal.z); for (let i = 0;i < 40;i++) { const a = angle+i*2.4,far = game.boss ? 5 : 7.5,p = {x:goal.x+far*sin(a),z:goal.z+far*cos(a)}; if (ctx.isClear(p)) { spawn = p; break; } } }
@@ -78,7 +83,18 @@ export function createInvasion(ctx) {
         game = new Defense(layout,cp,save); game.ease = aimAssistAmount(); if (!cp.started) met = new Set(); waiting = false; last = ''; red = 0; field.reset();
         if (cp.started) play(); else { begin(); place(local(-.4,0,4.35)); sweep(local(0,0,7)); films.start('opening',() => { sweep(); play(); }); }
     }
-    function stop() { if (!active) return; active = false; zoom(false); sweep(); trample(false); bar?.hide(); films.stop(); finale.stop(); ui.hide(); field.reset(); field.root.visible = false; for (const o of [glow,beacon,flash]) o.intensity = 0; night(false); restore(); document.body.classList.remove('defending'); if (morning) { morning = false; const {site} = home,p = site.localToWorld(new T.Vector3(0,0,4.6)); cat.position.set(p.x,floor(p.x,p.z),p.z); player.headingYaw = site.rotation.y; cat.rotation.set(0,player.headingYaw,0); look.yaw = player.headingYaw-PI; look.pitch = .4; } }
+    /** A film of this night again. The lawn gets ready as if somebody had fought over it, and nothing is saved. */
+    const REEL = {opening:0,held:9,fallen:9,loom:12,lift:15,rescue:15,nana:17,board:18,purge:21,home:21,morning:21,credits:21};
+    function replay(which,branch,done) {
+        if (active) return false; active = true; time = 0; told = new Set(); pending = ''; ui.hide(); layout = Object.assign(layout,layoutFor(ctx));
+        const undo = [cat,dog.container,...rats.map(r => r.ratContainer).filter(Boolean)].map(saveActor),heading = player.headingYaw,{yaw,pitch} = look,{walkSpeed,stamina} = player;
+        restore = () => { for (const f of undo) f(); player.headingYaw = heading; Object.assign(look,{yaw,pitch}); Object.assign(player,{walkSpeed,stamina,jumpLeft:0,runLocked:false}); cat.visible = true; blue.visible = false; blue.scale.setScalar(1); portal.light.intensity = 0; };
+        for (const r of rats) if (r.ratContainer) r.ratContainer.visible = false; night(true); field.ship.root.visible = true; films.last.again(); blue.scale.setScalar(.6); field.root.visible = true; document.body.classList.add('defending'); waiting = ended = false; red = 0;
+        game = new Defense(layout,{...readDefense(null,null),step:REEL[which],branch,started:true},() => {}); met = new Set(Object.keys(INTRO)); begin(); field.reset(); trample(!!game.boss); films.mood.branch = branch;
+        if (which === 'opening') { place(local(-.4,0,4.35)); sweep(local(0,0,7)); } else if (['held','morning'].includes(which)) sweep(home.site.localToWorld(new T.Vector3(0,0,which === 'held' ? 6 : 4))); else if (which === 'home') sweep(layout.arena);
+        films.start(which,() => { stop(); done(); }); return true;
+    }
+    function stop() { if (!active) return; gameSfx.alienVoice(false); active = false; zoom(false); sweep(); trample(false); bar?.hide(); films.stop(); finale.stop(); ui.hide(); field.reset(); field.root.visible = false; for (const o of [glow,beacon,flash]) o.intensity = 0; night(false); restore(); document.body.classList.remove('defending'); if (morning) { morning = false; const {site} = home,p = site.localToWorld(new T.Vector3(0,0,4.6)); cat.position.set(p.x,floor(p.x,p.z),p.z); player.headingYaw = site.rotation.y; cat.rotation.set(0,player.headingYaw,0); look.yaw = player.headingYaw-PI; look.pitch = .4; } }
     /** Flower pots, bushes and branches do not get to stand in front of a film. */
     let swept = [];
     function sweep(p) {
@@ -112,7 +128,7 @@ export function createInvasion(ctx) {
     window.addEventListener('mousedown',e => { if (e.button === 0 && active && !ui.open && document.body.dataset.phase === 'playing' && !document.body.classList.contains('touch-ui') && !document.body.classList.contains('settings-open') && !e.target.closest?.('button,a,input,dialog,.settings') && !films.film.active && !waiting && game.status === 'play') { game.attack(); if (game.boss?.seat >= 0 || game.stage === 'ascent') { trigger = 'mouse'; game.boss.firing = true; } } });
     // Letting go of a walking key does not take the paw off the mouse button.
     for (const type of ['mouseup','keyup','pointerup','pointercancel','blur']) window.addEventListener(type,() => { if (game?.boss && !(type === 'keyup' && trigger === 'mouse')) game.boss.firing = false; });
-    function pad(p) { if (ui.open || p.just.b) return ui.pad(p); if (p.just.x) input('pounce'); if (p.just.a) input('skill'); if (p.just.y) input('climb'); if (game.boss?.seat >= 0) game.boss.firing = !!(p.held.x || p.held.y); if (game.stage === 'ascent') game.boss.firing = !!p.held.x; }
+    function pad(p) { if (game.stage === 'release') { if (hypot(p.moveX,p.moveY) < .3) for (const way of ['up','right','down','left']) if (p.just[way]) game.boss.press(way); return; } if (ui.open || p.just.b) return ui.pad(p); if (p.just.x) input('pounce'); if (p.just.a) input('skill'); if (p.just.y) input('climb'); if (game.boss?.seat >= 0) game.boss.firing = !!(p.held.x || p.held.y); if (game.stage === 'ascent') game.boss.firing = !!p.held.x; }
 
     // --- what the player sees and hears of an event ---
     const y = p => finale.flat ? 0 : floor(p.x,p.z),jolt = v => { shake = max(shake,v); if (inHall()) finale.hall.jolt(v); },bang = (p,v = 60,color = 0xffa05a) => { if (inHall()) { finale.hall.flash(p,v,color); return; } flash.position.set(p.x,y(p)+1.6,p.z); flash.color.set(color); flash.intensity = v; };
@@ -290,11 +306,16 @@ export function createInvasion(ctx) {
         // The gate behind the player must not stand in the picture on the way back.
         const v = eye.subVectors(camera.position,p),u = aim.subVectors(blue.position,p); if (game.boss) { blue.visible = true; return; } blue.visible = u.dot(v) <= 0 || u.lengthSq() > v.lengthSq() || u.cross(v).lengthSq() > 9*v.lengthSq();
     }
-    return {start,stop,frame,pad,get scene() { return finale.scene; },ready:finale.ready,warm:finale.warm,input,release:ui.release,mouse:ui.mouse,skip:films.film.skip,root:field.root,
+    return {start,stop,replay,frame,pad,get scene() { return finale.scene; },ready:finale.ready,warm:finale.warm,input,release:ui.release,mouse:ui.mouse,skip:films.film.skip,root:field.root,
         label:() => record.step === LAST ? 'replay' : record.started ? 'resume' : 'begin',
         /** What the strike button of the touch controls says. */
-        get verb() { const seat = game?.boss?.seat >= 0 || game?.stage === 'ascent',use = game?.action; if (game?.stage === 'lives') return line('act.'+game.boss.life.id); return line(seat ? 'fire' : use === 'grab' || use === 'throw' ? use : use ? 'use' : 'attack'); },
+        get verb() { const seat = game?.boss?.seat >= 0 || game?.stage === 'ascent',use = game?.action; return line(seat ? 'fire' : use === 'grab' || use === 'throw' ? use : use ? 'use' : 'attack'); },
         /** And the button beside it, where that is not the pounce: in the flight it raises the shield. */
         get second() { return game?.stage === 'ascent' ? line('bubble') : ''; },
+        get music() {
+            const part = PART[game?.stage];
+            // The Archive and its cages are one continuous final encounter.
+            return part >= 8 ? 'finale' : part >= 5 ? 'overrun' : 'fight';
+        },
         get game() { return game; },get active() { return active; },get open() { return ui.open; },get filming() { return films.film.active; }};
 }

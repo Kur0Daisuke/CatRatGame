@@ -1,4 +1,4 @@
-import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
+import { audioControls, bindAudioControls } from './audioControls.js';
 import { mountAimAssistControls } from '../core/aimAssist.js';
 import { mountDisplaySettings } from './displaySettings.js';
 import { bindSettingsTabs, mountKeybindSettings } from './keybindSettings.js';
@@ -28,8 +28,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
         </div>
         <div class="settings-pane" data-settings-pane="general">
             <label class="wood-toggle"><input type="checkbox" id="sound-toggle"> <span data-i18n="menu.gameSound">Game sound</span></label>
-            <label class="wood-slider"><span data-i18n="menu.music">Music</span><input type="range" id="music-volume" min="0" max="100" step="1"></label>
-            <label class="wood-slider"><span data-i18n="menu.effects">Effects</span><input type="range" id="sfx-volume" min="0" max="100" step="1"></label>
+            ${audioControls('')}
             <label class="wood-toggle"><input type="checkbox" id="tutorial-toggle"> <span data-i18n="menu.tutorialTips">Tutorial tips</span> <span class="about-hint" data-i18n="menu.onceEach">(once each)</span></label>
             <label class="wood-toggle"><input type="checkbox" id="chatter-toggle"> <span data-i18n="menu.catLines">Random cat lines</span></label>
         </div>
@@ -55,7 +54,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
     mountLanguageSettings(root.querySelector('[data-settings-pane="general"]'), {
         after: root.querySelector('#chatter-toggle')?.closest('label')
     });
-    mountSkillControl(root.querySelector('[data-settings-pane="general"]'), { after: root.querySelector('#sfx-volume').closest('label') });
+    mountSkillControl(root.querySelector('[data-settings-pane="general"]'), { after: root.querySelector('#dialogue-reduction').closest('label') });
     mountAimAssistControls(controlsPane, { before: controlsPane.firstChild });
     mountControllerSetup(controlsPane);
     const controlsHost = root.querySelector('.settings-controls');
@@ -63,9 +62,6 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
     mountDisplaySettings(root);
     const settingsTabs = bindSettingsTabs(root);
     const resume = root.querySelector('.resume-game');
-    const soundToggle = root.querySelector('#sound-toggle');
-    const musicSlider = root.querySelector('#music-volume');
-    const sfxSlider = root.querySelector('#sfx-volume');
     let previousFocus;
     const settings = {
         get isOpen() { return !root.hidden; },
@@ -104,16 +100,7 @@ export function createSettings({ onChange, onRestart, onMenu, onJournal, canJour
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     });
 
-    function syncAudioUi() {
-        soundToggle.checked = audioSettings.soundEnabled;
-        musicSlider.value = String(Math.round(audioSettings.musicVolume * 100));
-        sfxSlider.value = String(Math.round(audioSettings.sfxVolume * 100));
-    }
-    syncAudioUi();
-    soundToggle.addEventListener('change', () => setSoundEnabled(soundToggle.checked));
-    musicSlider.addEventListener('input', () => setMusicVolume(Number(musicSlider.value) / 100));
-    sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
-    onAudioChange(syncAudioUi);
+    bindAudioControls(root, '');
 
     const achMount = root.querySelector('.achievements-mount');
     function refreshAchievements() {

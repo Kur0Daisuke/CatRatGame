@@ -169,7 +169,9 @@ export function createXenoFilm({game,room,player,camera,hud}) {
         if (time >= SHOTS[shot][1]) next();
         if (shot < 0) return false;
         cut();
-        gameSfx.alienVoice(!!rider.talk && dt > 0);
+        const [id,,hasLine] = SHOTS[shot];
+        const talking = rider.talk || (['consoles','hide','lift'].includes(id) && time > .3);
+        gameSfx.alienVoice(dt > 0 && hasLine && talking && id,id === 'scream');
         rider.tip.material.color.setHex(0xffa65c);
         rider.update(dt,room.time);
         // He looks up at the hatch, whatever his pose says.

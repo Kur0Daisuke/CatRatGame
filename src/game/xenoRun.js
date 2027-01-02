@@ -181,8 +181,10 @@ export function createXenoRun({player,camera,look,onEnd}) {
         if (!game.hidden) cat.y = 0;
         if (pressed > 0) pressed -= dt;
         react(); ears(dt); pulse(dt); talk(dt);
-        gameSfx.alienVoice(hud.talking > .6 && game.held <= 0);
-        hud.face(game.held > 0 || ['chase','lunge'].includes(game.xeno.state) ? 'scared' : game.cloaked ? 'hush' : '');
+        const scared = game.held > 0 || ['chase','lunge'].includes(game.xeno.state);
+        const cue = scared ? 'danger' : hud.talking > .6 && said;
+        gameSfx.alienVoice(cue,scared || ['vent','heard','seen','sniff','gasp'].includes(cue));
+        hud.face(scared ? 'scared' : game.cloaked ? 'hush' : '');
         player.container.visible = !game.hidden && game.held <= 0;
         player.applyInvulnLook(game.cloaked,.5+.5*Math.sin(room.time*17));
         room.ride(dt,moving,hud.talking > .6);

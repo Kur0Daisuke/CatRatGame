@@ -1045,6 +1045,10 @@ body.touch-ui .menu-item--mode:not([data-locked="true"]).is-active .menu-item-ar
     border: 1px solid rgba(224, 196, 154, 0.28);
     box-shadow: inset 0 2px 4px #0008, 0 1px 0 rgba(255, 220, 180, 0.08);
 }
+.audio-level { display: grid; grid-template-columns: minmax(0, 1fr) minmax(88px, 40%) 3.3em; gap: 8px; }
+.audio-level span { line-height: 1.35; overflow-wrap: anywhere; }
+.audio-level input[type="range"] { min-width: 0; width: 100%; margin: 0; }
+.audio-level b { text-align: right; font-size: 13px; color: var(--slab-accent); font-variant-numeric: tabular-nums; }
 .wood-slider input[type="range"]::-webkit-slider-thumb {
     appearance: none;
     width: 16px;

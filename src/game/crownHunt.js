@@ -209,10 +209,18 @@ export function createCrownHunt({ scene, renderer, camera, player, rats, world, 
         begin(); film.start('now', finish);
         return true;
     }
+    /** The film once more, long after the posters have come down. Answers false if the yard has no room for one. */
+    let encore = null;
+    function replay(done) {
+        if (film.active) return false; clearPosters(); photo = catPhoto(renderer, player.catModel);
+        for (let i = 0; i < 400 && !posters.length; i++) { const a = Math.random() * TAU, r = 6 + Math.random() * (PLAY_RADIUS - 14), p = { x: YARD_CENTER_X + Math.sin(a) * r, z: YARD_CENTER_Z + Math.cos(a) * r, yaw: a + Math.PI }; if (room(p, 1.4) && room({ x: p.x + Math.sin(p.yaw) * 2.6, z: p.z + Math.cos(p.yaw) * 2.6 }, 1)) hang(p, 0); }
+        encore = done; if (play()) return true; encore = null; return false;
+    }
     function finish() {
         if (!stage) return;
         cues.tear(); for (const r of stage.cast) dismiss(r, false);
         guards = []; stage = null; tool.visible = false; tool.removeFromParent();
+        if (encore) { const done = encore; encore = null; clearPosters(); done(); return; }
         bestiary.see('wanted'); watch.hurry(25); end();
     }
 
@@ -231,7 +239,7 @@ export function createCrownHunt({ scene, renderer, camera, player, rats, world, 
         if (guards.length || watch.marching) patrol(dt);
     }
     return {
-        update, use,
+        update, use, replay,
         recall(){ if(watch.marching&&!thief){watch.stop();goHome(false);} },
         /** The film has the camera while the rest of the yard holds its breath. */
         frame(dt) { if (!film.active) return; time += dt; film.frame(dt, eye, aim, camera.aspect); if (film.active) { camera.position.copy(eye); camera.lookAt(aim); } if (stage) { const far = ['march', 'fine'].includes(film.shot); lamp.position.set(...(far ? local(-2, 1.7, 3.6) : local(.7, 1.9, 2.1))); lamp.intensity = 9 * dark; } },
@@ -250,7 +258,7 @@ export function createCrownHunt({ scene, renderer, camera, player, rats, world, 
         caught(info) { if (info.loot) thief = null; earn(GUARD_MARKS); },
         /** Called when a run starts, after the house has been placed. */
         begin() { on = seals.count >= WANTED_SEALS; if (on) hangAll(); },
-        reset() { film.stop(); if (stage) { stage = null; tool?.removeFromParent(); } goHome(false); guards = []; thief = null; clearPosters(); watch.reset(); on = false; time = alarm = spare = lamp.intensity = 0; },
+        reset() { film.stop(); encore = null; if (stage) { stage = null; tool?.removeFromParent(); } goHome(false); guards = []; thief = null; clearPosters(); watch.reset(); on = false; time = alarm = spare = lamp.intensity = 0; },
         /** For the Vite server: `?crown=march` does not wait. */
         hurry() { bestiary.see('wanted'); watch.hurry(2); }
     };

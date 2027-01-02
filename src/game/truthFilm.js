@@ -48,7 +48,7 @@ export function createTruth({room,last,camera,player,yard,site,story,saga,blue,g
         portalCat(player.catModelId === 'blue' ? 'white' : 'blue').then(m => { guest.add(m); visitor = catStride(m); }).catch(() => { guest.add(player.catModel.clone(true)); })]);
     const silent = ['opening','silence','eclipse'],films = {},eye = new T.Vector3(),aim = new T.Vector3(),rows = SHOTS.map(([id,s]) => [id,s,[0,0,0],[0,0,0],[0,0,0],[0,0,0]]); films.full = rows; films.reunion = rows.slice(TWO);
     const film = createFilm({films,text:id => silent.includes(id) ? '' : t('five.'+(id === 'signal' ? branch : id)),cues:{
-        joke() { gameSfx.playMeow(); },heist() { gameSfx.playTeleport(); },casino() { gameSfx.playLand(); },fight() { gameSfx.playPounceLand(); },tank() { gameSfx.heistSound('groundHit'); },race() { gameSfx.playRatSqueak(); },lab() { gameSfx.heistSound('door'); },signal() { gameSfx.harvesterCue('emp'); },nana() { gameSfx.playUfoEnter(); },fleet() { gameSfx.harvesterCue('scan'); },
+        joke() { gameSfx.playMeow(); },heist() { gameSfx.playTeleport(); },casino() { gameSfx.playLand(); },fight() { gameSfx.playPounceLand(); },tank() { gameSfx.heistSound('groundHit'); },race() { gameSfx.playRatSqueak(); },lab() { gameSfx.heistSound('door'); },signal() { gameSfx.harvesterCue('emp'); if(branch==='together')gameSfx.alienVoice('signal'); },nana() { gameSfx.playUfoEnter(); gameSfx.alienVoice('nana'); },fleet() { gameSfx.harvesterCue('scan'); },
         opening() { story.reach('truth'); gameSfx.playTeleport(); },bowl() { gameSfx.playSkillHit(1); },scout() { gameSfx.heistSound('groundHit'); gameSfx.ratshotWhistle(); },deal() { gameSfx.playMeow(); },eclipse() { gameSfx.harvesterCue('arrival'); }
     },during:Object.fromEntries(SHOTS.map(([id]) => [id,(u,dt,clock) => pose(id,u,dt,clock ?? 0)]))});
 
@@ -77,7 +77,7 @@ export function createTruth({room,last,camera,player,yard,site,story,saga,blue,g
         if (scout) { scout.root.visible = alarm; const run = id === 'scout' ? ease(clock,0,1.7) : 1; scout.root.position.set(lerp(0,-.85,run),0,lerp(-10,-3.3,run)); scout.root.rotation.y = lerp(0,.35,run); scout.play(run < 1 ? 'trot' : id === 'scout' ? 'talk' : 'listen'); if (alarm) scout.update(dt,time); }
         light(open ? [-.05,.9,-4.4] : ['sealed','know'].includes(id) ? [.5,.9,-1.9] : id === 'bowl' ? [.7,.8,-1.7] : id === 'cheese' ? [-.1,.9,-.8] : id === 'scout' ? [0,1.7,-3.4] : [-.8,1.5,-1.9+(id === 'deal' ? 1.9 : 0)],open ? 9 : 6);
     }
-    function clean() { stage.visible = ship.root.visible = false; room.glow.intensity = bright; recall.end(); own?.rest(); own = null; visitor?.rest(); last.rested(); }
+    function clean() { gameSfx.alienVoice(false); stage.visible = ship.root.visible = false; room.glow.intensity = bright; recall.end(); own?.rest(); own = null; visitor?.rest(); last.rested(); }
     return {
         film,ready,get scene() { return scene; },
         start(done,replay = false) { branch = story.branch(saga()); time = 0; scene = room.scene; bright = room.glow.intensity; recall.begin(); own = catStride(player.catModel); film.start(!replay && story.has('truth') ? 'reunion' : 'full',() => { clean(); done(); }); },

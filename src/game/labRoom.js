@@ -11,7 +11,7 @@ import {ARM_LENGTH,HOLD_SECONDS,TRACTOR_RADIUS,WORK_SECONDS,labLayout} from './l
 import {COLORS,MARKS,breaker,chamber,controlDesk,deck,folder,glow,jarRack,labGear,labWall,laser,machine,partition,
     pressurePlate,reactor,reactorGate,scope,securityCamera,trestles,turbine} from './labProps.js';
 import {t} from '../i18n/index.js';
-import {SPEECH_RENDER_ORDER} from '../ui/speechBubble.js';
+import {SPEECH_RENDER_ORDER,markSpeech} from '../ui/speechBubble.js';
 import {ratChatColors,paintSpeechTexture,rememberSpeechTexture,speechCacheKey} from '../ui/speechCache.js';
 
 const KINDS = ['scout','pouncer','dumb'];
@@ -370,7 +370,7 @@ export function createLabRoom(game) {
         if (r.line && elapsed < r.until) {
             const text = t(r.line), color = ratChatColors[[3,5,6][i]], id = speechCacheKey(text,color);
             tag.material.map = speech.get(id) || rememberSpeechTexture(speech,id,paintSpeechTexture(text,color,{compact:true}));
-            tag.scale.set(1.95,.975,1); tag.renderOrder = SPEECH_RENDER_ORDER;
+            tag.scale.set(1.95,.975,1); tag.renderOrder = SPEECH_RENDER_ORDER; tag.onBeforeRender = markSpeech;
             tag.position.set(g.x,1.02,g.z); tag.visible = true;
             return;
         }

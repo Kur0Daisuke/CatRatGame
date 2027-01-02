@@ -89,8 +89,9 @@ export function createCasino({player,camera,look,hooks,useLabel,load}) {
     function saved() { try { return JSON.parse(localStorage.getItem(PURSE)); } catch { return null; } }
 
     // --- arriving and leaving ---------------------------------------------------
-    function start(isZen) {
-        active = true; zen = isZen;
+    /** With `reel` the cat only watches the film. No marks change hands. */
+    function start(isZen,reel = false) {
+        active = true; zen = isZen || reel;
         visit = new Visit(); lessons = new Set(); wager = 50;
         ({chips:cash,safe,gift} = isZen ? {chips:BUY_IN,safe:0,gift:0} : openPurse(saved())); entered = cash+safe; wins = meals = 0; wanted = false; thief = null; slap = null; after = null; escort = null; met = ''; prowl = 55; chatter = 6;
         best = Math.max(BUY_IN,Number(localStorage.getItem(BEST)) || 0);
@@ -99,7 +100,7 @@ export function createCasino({player,camera,look,hooks,useLabel,load}) {
         look.yaw = 0; look.pitch = .4; pos.set(0,0,5.7); player.headingYaw = Math.PI; player.container.rotation.set(0,Math.PI,0);
         time = last = 0; near = view = null; fresh = true;
         ui.hud.hidden = false; document.body.classList.add('in-casino'); paint(); keys();
-        if (!zen) opening();
+        if (reel) { cash = 0; roll('intro'); } else if (!zen) opening();
         else {
             const decline = () => { ui.close(); hooks.finish(null); };
             ui.card({title:t('lw.invite.title'),lines:[t('lw.invite.text',{n:money(BUY_IN)})],actions:[{label:t('lw.invite.yes',{n:money(BUY_IN)}),run() { hooks.exchange(-BUY_IN); ui.close(); opening(); }}],quit:{label:t('lw.invite.no'),run:decline}});
@@ -425,5 +426,5 @@ export function createCasino({player,camera,look,hooks,useLabel,load}) {
     return {start,stop,frame,use,house,games,cast,scene,ready:cast.ready,get lair() { return theLair(); },
         /** Which music fits. */
         get mood() { return lair?.active ? 'don' : 'casino'; },
-        get balance() { return cash-visit.owed(cash); },get active() { return active; },get near() { return !!film || !!near || !!lair?.filming; }};
+        get filming() { return !!film; },get balance() { return cash-visit.owed(cash); },get active() { return active; },get near() { return !!film || !!near || !!lair?.filming; }};
 }

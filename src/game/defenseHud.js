@@ -1,4 +1,5 @@
 import '../styles/invasion.css';
+import {gameSfx} from '../systems/gameSfx.js';
 import * as T from 'three';
 import {calls,gap,LIFE,STAMINA} from './defenseRules.js';
 import {PERFECT_WINDOW} from './fightRules.js';
@@ -21,6 +22,19 @@ const ICONS = {
     decree:draw('M3 7l4.500 4L12 4l4.500 7L21 7l-1.800 10H4.800zM5 18.500h14V21H5z')
 };
 /** Hearts, energy, orders, the wheel of the alliance and an arrow at the edge of the screen. The boards are those of the arena. */
+// Use dialogue IDs so every language gets the same speaker and delivery.
+const info = new Set(['boss.core','ship.searching','ship.storm','ship.pulse','ship.bare','hitit','tokill',
+    'ship.relay','ship.arms','ship.missed','ship.bolt','ship.turn','notours','nanaa','nanaa.t','aboard',
+    'aboard.t','upthere','glass','orders0','thought','howto','cages0','codes','mend','together']);
+const alarm = new Set(['ship.reverse','ship.mem.xenorat','jump','youcat','wayout']);
+/** The Archive, and whoever sits in the last ship of the film. */
+const deep = new Set(['specimen','threat','purge0','threat2','revised','space','what0','housecat']);
+export function pawlLine(id) {
+    // Each HUD message or shot is a new line, even if a warning repeats.
+    gameSfx.alienVoice(false);
+    if (deep.has(id)) gameSfx.alienVoice(id,'deep'); else if (info.has(id) || alarm.has(id)) gameSfx.alienVoice(id,alarm.has(id));
+}
+
 export function commandPost({keys,key,camera}) {
     const hud = document.createElement('div'); hud.className = 'fight-hud defense'; hud.hidden = true;
     hud.innerHTML = `<div class="fight-top"><p class="yard-event fight-name"></p><div class="df-pips"></div><div class="df-bar"><i></i></div><p class="fight-event"></p></div>
@@ -53,7 +67,7 @@ export function commandPost({keys,key,camera}) {
     center.onclick = () => release(true); ally.onclick = () => open() ? release(true) : start('touch');
     function pad(p) { if (p.just.b) start('pad'); if (method !== 'pad') return; if (p.just.a) return release(true); if (!p.held.b) return release(); if (Math.hypot(p.moveX,p.moveY) > .32) direct(p.moveX,p.moveY); }
     /** A sentence somebody says, or one that explains something. */
-    function show(id,seconds = 3.4) { set(news,line(id)); newsLeft = seconds; }
+    function show(id,seconds = 3.4) { pawlLine(id); set(news,line(id)); newsLeft = seconds; }
     function shout(id,tone = '') { set(call,CLUB.includes(id) ? t('fight.'+id) : line(id)); if (id === 'tired') { breath.classList.remove('is-empty'); void breath.offsetWidth; breath.classList.add('is-empty'); } call.className = 'fight-call '+tone; void call.offsetWidth; call.classList.add('is-live'); callLeft = .95; }
     /** The sight jumps when something is hit. */
     function aimed(good) { if (!good) return; cross.classList.remove('is-hit'); void cross.offsetWidth; cross.classList.add('is-hit'); }

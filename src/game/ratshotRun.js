@@ -20,13 +20,13 @@ export function createRatshotRun({player,camera,look,onOffer,onEnd}) {
     const cat = player.container.position, eye = new T.Vector3(), aim = new T.Vector3(), mark = new T.Vector3();
     let active = false, mode = '', paused = false, body = Math.PI, zoom = DISTANCE, rise = 0, fov = 60, mouse = false, padFire = false, shotTime = 9, seen = false, near = .1, speeds = null, onTarget = 0, tip = 0, posed = '';
 
-    function start(withFilm = true) {
+    function start(withFilm = true,again = false) {
         active = true; mouse = padFire = false; game.reset(); room.scene.add(player.container); if (!speeds) { speeds = [player.walkSpeed,player.runSpeed]; fov = camera.fov; near = camera.near; }
         player.walkSpeed = player.runSpeed = SPEED; document.body.classList.add('in-ratshot'); camera.near = .06; player.container.visible = true; tip = 0;
         place(); hud.hide();
         const jump = import.meta.env.DEV ? new URLSearchParams(location.search).get('ratshot') : null;
         if (jump) { game.choose(game.starter === 'launcher' ? 'shotgun' : 'launcher'); for (const id of new URLSearchParams(location.search).get('perks')?.split(',') ?? []) game.choose(id); const params = new URLSearchParams(location.search), wanted = params.get('room'); if (wanted) game.route.fill(wanted); game.floor=Math.min(20,Math.max(1,parseInt(params.get('floor'),10)||1)); game.enter(Math.min(BOSS,Number(jump))); place(); }
-        if (withFilm && !seen && !jump) { mode = 'film'; seen = true; game.rats = []; film.intro(() => { game.enter(0); begin(); }); } else begin();
+        if (withFilm && (again || !seen && !jump)) { mode = 'film'; seen = true; game.rats = []; film.intro(() => { game.enter(0); begin(); }); } else begin();
     }
     /** One floor further down with everything the cat has picked up. */
     function deeper() { game.deeper(); mode = 'run'; place(); hud.hide(); offer(); }

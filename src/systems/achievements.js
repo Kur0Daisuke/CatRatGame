@@ -81,7 +81,7 @@ export const ACHIEVEMENTS = [
     {id:'race-ufo',name:'Road Closed',detail:'Win a race after a UFO has taken the road.'},
     {id:'race-cup',name:'Cat Class Hero',detail:'Win a Grand Prix cup.'},
     {id:'inv-archive',name:'Negligible Threat',detail:'Defeat the Archive inside the mothership.'},
-    {id:'inv-lives',name:'Nine for Nine',detail:'Use all nine lives without one mistake.'},
+    {id:'inv-lives',name:'Perfect Paws',detail:'Open every cage without one wrong arrow.'},
     {id:'inv-dawn',name:'Just Another Morning',detail:'See the sun come up over the backyard.'},
 ];
 

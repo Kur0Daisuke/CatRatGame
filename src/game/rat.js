@@ -24,7 +24,7 @@ import { debugSettings } from '../core/debugSettings.js';
 import { gameSfx } from '../systems/gameSfx.js';
 import { dlg } from '../i18n/say.js';
 import { ratChatColors, paintSpeechTexture, rememberSpeechTexture, speechCacheKey } from '../ui/speechCache.js';
-import { speakerNearCat, SPEECH_RENDER_ORDER } from '../ui/speechBubble.js';
+import { speakerNearCat, SPEECH_RENDER_ORDER, markSpeech } from '../ui/speechBubble.js';
 import {
     createFleeBolts,
     DUMB_BOLT_MUL,
@@ -851,6 +851,7 @@ export class Rat {
         });
         this.chatBubbleSprite = new THREE.Sprite(spriteMaterial);
         this.chatBubbleSprite.renderOrder = SPEECH_RENDER_ORDER;
+        if (!warning) this.chatBubbleSprite.onBeforeRender = markSpeech;
         this.chatBubbleSprite.scale.set(1.5, 0.75, 1);
         this.chatBubbleSprite.position.set(0, 0.8, 0);
         this.ratContainer.add(this.chatBubbleSprite);

@@ -6,17 +6,17 @@ import {Colossus} from './colossusRules.js';
 import {Gravity,Harvest} from './collectorRules.js';
 import {Ascent} from './ascentRules.js';
 import {Archive,ARM,TURN} from './archiveRules.js';
-import {Lives} from './livesRules.js';
+import {Release} from './releaseRules.js';
 import {catcher,crew,meet,rival,squad} from './squadRules.js';
 export {STAMINA};
 export const calls={medic:20,pounce:25,recon:25,dog:35,artillery:50,shield:60,decree:100};
 /** The step at which the King hands out each command. Seven at once would be a manual and not a battle. */
 export const granted={medic:0,pounce:0,dog:0,recon:3,artillery:3,shield:6,decree:6};
 export const invasionKey='catrat-defense-v1';
-export const LIFE=6,INSTALL=13,SIEGE=9,HARVEST=12,GRAVITY=15,ASCENT=17,ARCHIVE=18,LIVES=21,LAST=22,POUNCE_RANGE=4.8;
+export const LIFE=6,INSTALL=13,SIEGE=9,HARVEST=12,GRAVITY=15,ASCENT=17,ARCHIVE=18,RELEASE=21,LAST=22,POUNCE_RANGE=4.8;
 /** Every step has a twist of its own. Three families' runs, three cannons, three waves at home, three parts of the Colossus,
- * three modules of the mothership, the two machines that lift the yard, the flight, three rings of the Archive, and nine lives. */
-export const STEPS=['scout','barrage','twins','power','thief','leeches','pack','shields','last','legs','guns','core','first','searching','storm','tilt','upside','ascent','eye','arms','reverse','nine'];
+ * three modules of the mothership, the two machines that lift the yard, the flight, three rings of the Archive, and its cages. */
+export const STEPS=['scout','barrage','twins','power','thief','leeches','pack','shields','last','legs','guns','core','first','searching','storm','tilt','upside','ascent','eye','arms','reverse','code'];
 /** `tell` is the warning before a blow and `open` how long it is helpless after one. */
 export const FOES={
     crawler:{hp:6,speed:2.9,tell:.72,open:1.3,size:.55},
@@ -29,7 +29,7 @@ export const FOES={
     bolt:{hp:TURN.hp,speed:0,tell:0,open:9,size:1}
 };
 /** Everything from the Colossus on has one large opponent. */
-const BOSSES={siege:[SIEGE,Colossus],harvest:[HARVEST,Harvest],gravity:[GRAVITY,Gravity],ascent:[ASCENT,Ascent],archive:[ARCHIVE,Archive],lives:[LIVES,Lives]};
+const BOSSES={siege:[SIEGE,Colossus],harvest:[HARVEST,Harvest],gravity:[GRAVITY,Gravity],ascent:[ASCENT,Ascent],archive:[ARCHIVE,Archive],release:[RELEASE,Release]};
 export const SLAM=2.1,BLAST=2.2;
 const REACH=3.7,DIVE=8;
 /** Seconds a blow needs from the end of its warning until it is there, and what the cat gets and gives. */
@@ -52,7 +52,7 @@ export function readDefense(storage,preview){
     // Before there were nine steps, a save counted four families and three of everything else.
     let step=Number.isInteger(raw.step)?clamp(raw.step,0,raw.v===2?LAST:SIEGE+1):0;
     if(raw.v!==2&&step>2)step--;
-    if(preview)step={home:6,cells:3,legs:9,guns:10,core:11,ship:12,ray:13,storm:14,gravity:15,flip:16,nana:17,archive:18,arms:19,reverse:20,lives:21,end:21}[preview]??0;
+    if(preview)step={home:6,cells:3,legs:9,guns:10,core:11,ship:12,ray:13,storm:14,gravity:15,flip:16,nana:17,archive:18,arms:19,reverse:20,release:21,end:21}[preview]??0;
     return {v:2,step,energy:!preview&&Number.isFinite(raw.energy)?clamp(raw.energy,0,100):40,
         started:preview?step>0:raw.started===true,flawless:!!preview||raw.flawless!==false,
         branch:['together','apart'].includes(raw.branch)?raw.branch:'footage'};
@@ -68,7 +68,7 @@ export class Defense {
             status:'play',cat:point(layout.gate),face:0,speed:0,squad:[]});
         this.next();
     }
-    get stage(){return this.step<3?'evac':this.step<6?'cells':this.step<SIEGE?'home':this.step<HARVEST?'siege':this.step<GRAVITY?'harvest':this.step<ASCENT?'gravity':this.step<ARCHIVE?'ascent':this.step<LIVES?'archive':'lives';}
+    get stage(){return this.step<3?'evac':this.step<6?'cells':this.step<SIEGE?'home':this.step<HARVEST?'siege':this.step<GRAVITY?'harvest':this.step<ASCENT?'gravity':this.step<ARCHIVE?'ascent':this.step<RELEASE?'archive':'release';}
     /** Far away from the lawn, where nobody comes when they are called. */
     get aloft(){return this.step>=ASCENT;}
     get twist(){return STEPS[this.step]??'';}
@@ -187,7 +187,7 @@ export class Defense {
         if(this.boss?.seat>=0)return this.boss.pull();
         if(this.cool>0||this.act||this.status!=='play')return false;
         if(this.boss?.cage){this.cool=.24;this.chain=this.chain%3+1;this.emit('swing',{yaw:this.face,chain:this.chain,high:false,hit:true});return this.boss.claw();}
-        if(['ascent','lives'].includes(this.boss?.kind))return this.boss.attack();
+        if(['ascent','release'].includes(this.boss?.kind))return this.boss.attack();
         // Whatever floats can be taken, and whatever has been taken can be thrown. Somebody close by comes first.
         if(this.boss?.held&&this.boss.kind==='gravity')return this.boss.hurl();
         if(this.boss?.kind==='gravity'&&!(this.prey&&gap(this.prey,this.cat)<1.9)&&this.boss.grab()){this.cool=.2;return true;}

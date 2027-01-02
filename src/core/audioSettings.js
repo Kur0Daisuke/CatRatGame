@@ -1,6 +1,8 @@
 const STORAGE_SOUND = 'catrat-sound-enabled';
 const STORAGE_MUSIC = 'catrat-music-volume';
 const STORAGE_SFX = 'catrat-sfx-volume';
+const STORAGE_VOICE = 'catrat-voice-volume';
+const STORAGE_DUCKING = 'catrat-dialogue-reduction';
 const listeners = new Set();
 
 function readStoredBool(key, fallback) {
@@ -43,7 +45,9 @@ function notify() {
 export const audioSettings = {
     soundEnabled: readStoredBool(STORAGE_SOUND, true),
     musicVolume: readStoredVolume(STORAGE_MUSIC, 1),
-    sfxVolume: readStoredVolume(STORAGE_SFX, 1)
+    sfxVolume: readStoredVolume(STORAGE_SFX, 1),
+    voiceVolume: readStoredVolume(STORAGE_VOICE, 1),
+    dialogueReduction: readStoredVolume(STORAGE_DUCKING, .62)
 };
 
 export function isSoundEnabled() {
@@ -58,21 +62,18 @@ export function setSoundEnabled(enabled) {
     notify();
 }
 
-export function setMusicVolume(value) {
+function setLevel(field, key, value) {
     const next = clampVolume(value);
-    if (next === audioSettings.musicVolume) return;
-    audioSettings.musicVolume = next;
-    write(STORAGE_MUSIC, String(next));
+    if (next === audioSettings[field]) return;
+    audioSettings[field] = next;
+    write(key, String(next));
     notify();
 }
 
-export function setSfxVolume(value) {
-    const next = clampVolume(value);
-    if (next === audioSettings.sfxVolume) return;
-    audioSettings.sfxVolume = next;
-    write(STORAGE_SFX, String(next));
-    notify();
-}
+export const setMusicVolume = value => setLevel('musicVolume', STORAGE_MUSIC, value);
+export const setSfxVolume = value => setLevel('sfxVolume', STORAGE_SFX, value);
+export const setVoiceVolume = value => setLevel('voiceVolume', STORAGE_VOICE, value);
+export const setDialogueReduction = value => setLevel('dialogueReduction', STORAGE_DUCKING, value);
 
 export function onAudioChange(fn) {
     listeners.add(fn);

@@ -83,31 +83,35 @@ body.touch-ui .defense .fight-banner{top:30%;padding:8px 24px 12px}
 
 /* Far from the lawn there is nobody to call. */
 .defense.is-aloft :is(.df-energy,.df-ally,.df-active){display:none!important}
-/* Nine lives: a clock, nine cats, and one thing to do. */
-.nine-hud{position:fixed;inset:0;z-index:16;pointer-events:none;color:#fff2cf;font-family:Oswald,sans-serif}
-.nine-hud[hidden],.nine-hud [hidden],body.heist-film .nine-hud,body.settings-open .nine-hud,body:not([data-phase=playing]) .nine-hud{display:none!important}
-.nine-edge{position:absolute;inset:0;box-shadow:inset 0 0 14vmin #b3170c70}.nine-hud.is-late .nine-edge{animation:heist-pulse .55s infinite;box-shadow:inset 0 0 20vmin #d0200fb0}
-.nine-top{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);display:grid;justify-items:center;gap:4px}
-.nine-clock{font:400 clamp(44px,7vw,84px)/1 "Bebas Neue",Impact,sans-serif;color:#ffdf9c;text-shadow:0 4px 0 #3a1408,0 0 18px #ff5a34a0;font-variant-numeric:tabular-nums;min-width:3ch;text-align:center}
-.nine-hud.is-late .nine-clock{color:#ff7a54;animation:nine-shake .12s infinite}.nine-hud.is-still .nine-clock{opacity:.65;animation:none}
-.nine-row{display:flex;gap:7px;padding:5px 12px;background:#140e0bd0;border-radius:6px}
-.nine-row i{width:clamp(16px,2.2vw,24px);aspect-ratio:1}.nine-row svg{width:100%;height:100%;fill:#ffcf5a;filter:drop-shadow(0 1px 1px #000)}
-.nine-row .is-used svg{fill:#5a4636}.nine-row .is-next{animation:heist-pulse .6s infinite;transform:scale(1.28)}
-.nine-call{position:absolute;left:50%;top:31%;margin:0;transform:translateX(-50%);opacity:0;white-space:nowrap;font:400 clamp(38px,6.5vw,82px)/1 "Bebas Neue",Impact,sans-serif;letter-spacing:.03em;text-shadow:0 4px 0 #3a1408,0 0 20px #000}
-.nine-call.is-live{opacity:1;animation:fight-pop .16s ease-out}.nine-call.is-good{color:#b9ff9a;font-size:clamp(26px,4vw,50px)}.nine-call.is-bad{color:#ff7a54;font-size:clamp(26px,4vw,50px)}
-.nine-job{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 9%);transform:translateX(-50%);display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:8px 12px;padding:10px 22px 12px;background:#140e0bdc;border-radius:8px;box-shadow:inset 0 0 0 2px #d9a85680;max-width:88vw}
-.nine-job kbd{min-width:1.6em;padding:3px 10px 5px;text-align:center;font:700 clamp(18px,2vw,26px)/1.2 Oswald,sans-serif;color:#2a1c12;background:#ffe2a0;border-radius:6px;box-shadow:0 3px 0 #a8752c}
-.nine-job b{font:500 clamp(16px,1.9vw,24px)/1.3 Oswald,sans-serif}.nine-job kbd[hidden]+b{grid-column:1/-1;text-align:center}
-.nine-job.is-stop{background:#8c2416f0}.nine-job.is-stop b{font-weight:700;font-size:clamp(22px,2.8vw,36px)}
-.nine-bar{grid-column:1/-1;height:8px;background:#0009;border-radius:4px;overflow:hidden}.nine-bar i{display:block;height:100%;width:calc(var(--done,0)*100%);background:linear-gradient(90deg,#c98a2f,#ffd77a);transition:width .1s}
-.nine-keys{grid-column:1/-1;display:flex;justify-content:center;gap:12px}
-.nine-keys i{width:clamp(38px,4.4vw,56px);aspect-ratio:1;border-radius:8px;background:#3a2a1e;display:grid;place-items:center}.nine-keys i::before{content:'';width:58%;height:58%;background:#9a8468;clip-path:polygon(50% 0,100% 55%,68% 55%,68% 100%,32% 100%,32% 55%,0 55%);transform:rotate(var(--way))}
-.nine-keys .is-next{background:#ffe2a0;transform:scale(1.15)}.nine-keys .is-next::before{background:#2a1c12}.nine-keys .is-on{background:#3f7a34}.nine-keys .is-on::before{background:#d8ffc8}
-.nine-hud.is-hit .nine-clock{animation:nine-shake .1s 5}
-@keyframes nine-shake{25%{transform:translate(-3px,1px)}75%{transform:translate(3px,-1px)}}
-body.touch-ui .nine-job{bottom:5%}body.touch-ui .nine-call{top:34%}
-@media(orientation:portrait){.nine-call{font-size:12vw}.nine-call:is(.is-good,.is-bad){font-size:7vw}body.touch-ui .nine-job{bottom:24%}}
-.nine-hud:lang(my) :is(.nine-call,.nine-job b){font-family:"Noto Sans Myanmar",sans-serif;letter-spacing:0;line-height:1.5}
+/* The cages: a clock, twelve cages, and a row of arrows. */
+.code-hud{position:fixed;inset:0;z-index:16;pointer-events:none;color:#fff2cf;font-family:Oswald,sans-serif}
+.code-hud[hidden],.code-hud [hidden],body.heist-film .code-hud,body.settings-open .code-hud,body:not([data-phase=playing]) .code-hud{display:none!important}
+.code-edge{position:absolute;inset:0;box-shadow:inset 0 0 14vmin #b3170c70}.code-hud.is-late .code-edge{animation:heist-pulse .55s infinite;box-shadow:inset 0 0 20vmin #d0200fb0}
+.code-top{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);display:grid;justify-items:center;gap:4px}
+.code-clock{font:400 clamp(44px,7vw,84px)/1 "Bebas Neue",Impact,sans-serif;color:#ffdf9c;text-shadow:0 4px 0 #3a1408,0 0 18px #ff5a34a0;font-variant-numeric:tabular-nums;min-width:3ch;text-align:center}
+.code-hud.is-late .code-clock{color:#ff7a54;animation:code-shake .12s infinite}.code-hud.is-still .code-clock{opacity:.6;animation:none}
+.code-cages{display:flex;gap:14px;padding:5px 12px;background:#140e0bd0;border-radius:6px}.code-cages span{display:flex;gap:3px}
+.code-cages i{width:clamp(15px,2vw,24px);aspect-ratio:1;transition:transform .2s}.code-cages svg{width:100%;height:100%;fill:#7fd8ff}.code-cages .cage{fill:#8a7460}
+.code-cages .is-next{transform:scale(1.2)}.code-cages .is-next .cage{fill:#ffcf5a}.code-cages .is-open svg{fill:#9dff7a}.code-cages .is-open .cage{display:none}
+.code-call{position:absolute;left:50%;top:22%;margin:0;transform:translateX(-50%);opacity:0;width:max-content;max-width:92vw;text-align:center;font:400 clamp(36px,6vw,76px)/1.05 "Bebas Neue",Impact,sans-serif;letter-spacing:.03em;text-shadow:0 4px 0 #3a1408,0 0 20px #000}
+.code-call.is-live{opacity:1;animation:fight-pop .16s ease-out}.code-call.is-good{color:#b9ff9a}.code-call.is-bad{color:#ff7a54;font-size:clamp(28px,4.4vw,56px)}
+.code-job{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 3%);transform:translateX(-50%);display:grid;justify-items:center;gap:8px;padding:10px 22px 15px;width:max-content;max-width:94vw;background:#140e0bdc;border-radius:8px;box-shadow:inset 0 0 0 2px #d9a85680}
+.code-job b{font:500 clamp(15px,1.7vw,22px)/1.3 Oswald,sans-serif;text-align:center}
+.code-keys{display:flex;justify-content:center;gap:clamp(5px,1vw,13px)}
+.code-keys i{width:clamp(34px,5vw,64px);aspect-ratio:1;border-radius:8px;background:#3a2a1e;display:grid;place-items:center}
+.code-keys i::before,.code-pad button::before{content:'';width:58%;height:58%;background:#b89c78;clip-path:polygon(50% 0,100% 55%,68% 55%,68% 100%,32% 100%,32% 55%,0 55%);transform:rotate(var(--way))}
+.code-keys .is-lie{background:#7c1a10;box-shadow:inset 0 0 0 2px #ff6a4a}.code-keys .is-lie::before{background:#ff8a6a}
+.code-keys .is-next{background:#ffe2a0;transform:scale(1.18)}.code-keys .is-next::before{background:#2a1c12}.code-keys .is-next.is-lie{background:#ff5a3a}.code-keys .is-next.is-lie::before{background:#fff}
+.code-keys .is-on{background:#3f7a34;box-shadow:none}.code-keys .is-on::before{background:#d8ffc8}.code-keys .is-new{animation:code-push .16s ease-out}
+.code-pad{position:absolute;display:none;right:calc(env(safe-area-inset-right) + 24px);bottom:calc(env(safe-area-inset-bottom) + 20px);grid-template:repeat(2,min(21vw,84px))/repeat(3,min(21vw,84px));gap:8px;pointer-events:auto;touch-action:none}
+.code-hud.has-pad .code-pad{display:grid}.code-pad button{display:grid;place-items:center;padding:0;border:0;border-radius:14px;background:#ffe2a0;box-shadow:0 4px 0 #a8752c;touch-action:none}.code-pad button::before{background:#2a1c12;width:46%;height:46%}.code-pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #a8752c}
+.code-pad .is-up{grid-area:1/2}.code-pad .is-left{grid-area:2/1}.code-pad .is-down{grid-area:2/2}.code-pad .is-right{grid-area:2/3}
+.code-hud.is-hit .code-clock{animation:code-shake .1s 5}.code-hud.is-hit .code-keys{animation:code-miss .09s 4}
+@keyframes code-shake{25%{transform:translate(-3px,1px)}75%{transform:translate(3px,-1px)}}@keyframes code-miss{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}@keyframes code-push{from{transform:scale(1.5)}}
+/* On a phone there are four arrows to tap, and everything else makes room for them. */
+body.opening-cages:not(.heist-film) .touch-controls{visibility:hidden}.code-hud.has-pad .code-job{left:24px;transform:none;max-width:calc(100vw - 340px);bottom:calc(env(safe-area-inset-bottom) + 24px)}
+@media(orientation:portrait){.code-hud.has-pad .code-job{left:50%;transform:translateX(-50%);max-width:96vw;padding:8px 12px 12px;bottom:calc(env(safe-area-inset-bottom) + min(42vw,168px) + 48px)}.code-hud.has-pad .code-pad{right:50%;transform:translateX(50%)}.code-keys i{width:clamp(30px,10.5vw,52px)}.code-call{font-size:11vw}.code-call.is-bad{font-size:8vw}}
+.code-hud:lang(my) :is(.code-call,.code-job b){font-family:"Noto Sans Myanmar",sans-serif;letter-spacing:0;line-height:1.5}
 /* The black and the white between two places, and the names at the end. They lie inside the cinema bars. */
 .finale-wash{position:fixed;inset:0;z-index:20;pointer-events:none}.finale-wash[hidden],.finale-credits[hidden]{display:none}
 .finale-credits{position:fixed;inset:var(--film-y,0) 0;z-index:21;overflow:hidden;pointer-events:none;text-align:center;color:#ffe7ac}
@@ -118,5 +122,4 @@ body.touch-ui .nine-job{bottom:5%}body.touch-ui .nine-call{top:34%}
 .finale-credits .is-logo{position:absolute;inset:0;margin:0;display:grid;place-items:center;animation:fight-pop-in .35s ease-out}
 @keyframes fight-pop-in{from{transform:scale(1.5);opacity:0}}
 .finale-credits:lang(my){font-family:"Noto Sans Myanmar",sans-serif}
-@media(prefers-reduced-motion:reduce){.nine-hud *{animation:none!important}}
-.nine-job kbd{white-space:nowrap}@media(orientation:portrait){.nine-job{width:max-content}}
+@media(prefers-reduced-motion:reduce){.code-hud *{animation:none!important}}

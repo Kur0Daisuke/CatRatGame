@@ -4,7 +4,7 @@ import { LEADERBOARD_ON, loadLeaderboard } from '../systems/highScores.js';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CAT_SWATCHES, getCatLabel } from '../game/player.js';
-import { audioSettings, onAudioChange, setMusicVolume, setSfxVolume, setSoundEnabled } from '../core/audioSettings.js';
+import { audioControls, bindAudioControls } from './audioControls.js';
 import { mountAimAssistControls } from '../core/aimAssist.js';
 import { mountSkillControl, refreshSkillControls } from './skillControl.js';
 import { matchesBind } from '../core/keybinds.js';
@@ -93,8 +93,7 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
                 </div>
                 <div class="settings-pane" data-settings-pane="general">
                     <label class="wood-toggle"><input type="checkbox" id="menu-sound-toggle"> <span data-i18n="menu.gameSound">Game sound</span></label>
-                    <label class="wood-slider"><span data-i18n="menu.music">Music</span><input type="range" id="menu-music-volume" min="0" max="100" step="1"></label>
-                    <label class="wood-slider"><span data-i18n="menu.effects">Effects</span><input type="range" id="menu-sfx-volume" min="0" max="100" step="1"></label>
+                    ${audioControls('menu-')}
                     <label class="wood-toggle"><input type="checkbox" id="menu-tutorial-toggle"> <span data-i18n="menu.tutorialTips">Tutorial tips</span> <span class="about-hint" data-i18n="menu.onceEach">(once each)</span></label>
                     <label class="wood-toggle"><input type="checkbox" id="menu-chatter-toggle"> <span data-i18n="menu.catLines">Random cat lines</span></label>
                 </div>
@@ -186,9 +185,6 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
         playtest?.showPage(1);
         openPopup('feedback');
     });
-    const soundToggle = root.querySelector('#menu-sound-toggle');
-    const musicSlider = root.querySelector('#menu-music-volume');
-    const sfxSlider = root.querySelector('#menu-sfx-volume');
     const tutorialToggle = root.querySelector('#menu-tutorial-toggle');
     const chatterToggle = root.querySelector('#menu-chatter-toggle');
 
@@ -652,21 +648,12 @@ export function createMenu({ player, onHome, homeNews = () => [], onHeist, onFig
             if (event.target === popup) closePopups();
         });
     });
-    function syncAudioUi() {
-        soundToggle.checked = audioSettings.soundEnabled;
-        musicSlider.value = String(Math.round(audioSettings.musicVolume * 100));
-        sfxSlider.value = String(Math.round(audioSettings.sfxVolume * 100));
-    }
-    syncAudioUi();
-    soundToggle.addEventListener('change', () => setSoundEnabled(soundToggle.checked));
-    musicSlider.addEventListener('input', () => setMusicVolume(Number(musicSlider.value) / 100));
-    sfxSlider.addEventListener('input', () => setSfxVolume(Number(sfxSlider.value) / 100));
-    onAudioChange(syncAudioUi);
+    bindAudioControls(root, 'menu-');
 
     mountLanguageSettings(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'), {
         after: root.querySelector('#menu-chatter-toggle')?.closest('label')
     });
-    mountSkillControl(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'), { after: sfxSlider.closest('label') });
+    mountSkillControl(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'), { after: root.querySelector('#menu-dialogue-reduction').closest('label') });
     mountResetDataControl(root.querySelector('[data-popup="settings"] [data-settings-pane="general"]'));
     function refreshLanguage() {
         applyI18n(root);

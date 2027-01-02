@@ -62,6 +62,16 @@ export function createPalace({player,camera,look,prompt,begin,end,key,keys,card,
         // Whoever has been here before simply walks in.
         put(0,9.9,Math.PI); walking = WALK_IN; stride = catStride(player.catModel); gameSfx.heistSound('door');
     }
+    /** Films again, one after the other, in an empty hall. */
+    const REELS = {audience:[['audience']],king:[['royal','fall']],machine:[['royal','end'],['last','wake']],rescued:[['last','fall'],['last','saved']],truth:[['truth']]};
+    function replay(id,done) {
+        inside = true; room.scene.add(cat); document.body.classList.add('in-palace'); calmDown(); mood = 0; prompt.hidden = true; put(0,1.2,Math.PI); const list = [...REELS[id]];
+        const next = () => {
+            const [who,part] = list.shift() ?? []; if (!who) { done(); return; } const ready = (broken,hole) => { calmDown(); if (broken) { room.shatter(1); room.cloak(1); } if (hole) { room.crack(1); room.sink(1); ruin.hole.visible = true; ruin.hole.scale.setScalar(1); } };
+            if (who === 'audience') audience.start(next); else if (who === 'truth') truth.start(next,true); else if (who === 'royal') { ready(part === 'end'); royal.start(part,next); } else if (part === 'saved') last.start(part,next); else { ready(true,part === 'fall'); last.start(part,next,part === 'fall' ? {x:0,z:-2.4,yaw:0} : undefined); }
+        };
+        next();
+    }
     const meet = () => show('audience',audience,done => audience.start(done),() => fight('captain'));
     /** The throne remembers how far the cat came. */
     function council(){
@@ -302,10 +312,11 @@ export function createPalace({player,camera,look,prompt,begin,end,key,keys,card,
     });
 
     return {
-        scene:room.scene,ready:Promise.all([room.ready,truth.ready]),warm:room.warm,enter,pounce,giveUp,
+        scene:room.scene,ready:Promise.all([room.ready,truth.ready]),warm:room.warm,enter,replay,pounce,giveUp,
         get canGiveUp() { return canGiveUp(); },
         get filming() { return !!showing(); },
         get hushed() { return truth.film.active&&['first','sealed','breakfast','know','bowl','silence'].includes(truth.film.shot); },
+        get music() { return duel?.who === 'knight' ? 'knight' : duel ? 'royal' : rescue ? 'fight' : undefined; },
         get fighting() { return (!!duel || !!rescue) && !asking; },
         get canPounce() { return checking() || fighting() && !!duel.pounceTarget(cat.position); },
         get near() { return !!action(); },

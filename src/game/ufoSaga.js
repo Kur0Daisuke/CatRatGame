@@ -135,8 +135,17 @@ export function createUfoSaga({scene,renderer,camera,player,look,ufo,wallet,envi
     }
     function lost(line){visit=null;say(t(line),4.5);}
 
+    /** One of the films again, a few metres in front of the cat. */
+    async function replay(name,options,done){
+        if(visit||film.active||run)return false;
+        if(name==='crash'){const known=saga().reunited;options={ending:known?'home':'open',known:false};await fetchPawl();}
+        if(name==='boarding'){if(!await load('saucer'))return false;run=new DeckRun({});deck.reset(run);}
+        const a=player.headingYaw,p={x:cat.x+Math.sin(a)*8,z:cat.z+Math.cos(a)*8};
+        begin();film.play(name,p,{twist:null,...options},()=>{run=null;done();});return true;
+    }
+
     return {
-        room,film,
+        room,film,replay,
         get filming(){return film.active;},
         /** The deck stays in the picture behind a card. */
         get set(){return run&&view&&!film.active?deck.scene:null;},

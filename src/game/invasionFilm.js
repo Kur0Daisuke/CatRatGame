@@ -150,7 +150,7 @@ export function createInvasionFilm({field,local,player,dog,camera,text,home,layo
     return {
         film,eye,aim,mood,last,
         start(which,done) { seen = shake = 0; time = 0; now.dt = 0; mood.red = mood.low = ['rescue','nana'].includes(which) ? 1 : 0; field.root.visible = true; stride ??= catStride(player.catModel); films.now = SHOTS[which].map(([id,s]) => [id,s,[0,0,0],[0,0,0],[0,0,0],[0,0,0]]); film.start('now',() => { this.calm(); done(); }); },
-        calm() { more.settle(); last.settle(); stride?.rest(); stride = null; cat.visible = true; tank.body.rotation.x = tank.body.position.y = tank.hatch.rotation.x = 0; for (const a of squad) a.root.rotation.x = 0; colossus.root.visible = false; field.hide(); },
+        calm() { gameSfx.alienVoice(false); more.settle(); last.settle(); stride?.rest(); stride = null; cat.visible = true; tank.body.rotation.x = tank.body.position.y = tank.hatch.rotation.x = 0; for (const a of squad) a.root.rotation.x = 0; colossus.root.visible = false; field.hide(); },
         stop() { if (film.active) { film.stop(); this.calm(); } },
         frame(dt) {
             time += dt; now.dt = dt; const id = film.shot; film.frame(dt,eye,aim,camera.aspect); if (!film.active) return false; if (film.shot !== id) { now.dt = 0; during[film.shot](0,0,0); }

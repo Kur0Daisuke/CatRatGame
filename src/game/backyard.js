@@ -287,7 +287,7 @@ export function createBackyard({kingdom,palace,invasion,scene,renderer,player,ra
             subtitle.textContent=t('heist.dilemma');
         }
     }
-    let warehouse,director,heistActive=false,introPending=false;
+    let reel=null,warehouse,director,heistActive=false,introPending=false;
     const BURROWS=['heist','lab','fight','ratshot','race'],CASINO=BURROWS.length;
     let club=null,xeno=null,shooter=null,racer=null,lastBurrow=-1,filmSeen=false;
     let casino,casinoDoor=false,chosen=null;
@@ -399,7 +399,7 @@ export function createBackyard({kingdom,palace,invasion,scene,renderer,player,ra
         return true;
     }
     function reset(){
-        safe=false;
+        safe=false;reel=null;
         if(launching)player.endPounce();
         launching=false;sinking=0;
         leave(false,false);clearGold();header.hidden=marker.hidden=true;
@@ -467,7 +467,26 @@ export function createBackyard({kingdom,palace,invasion,scene,renderer,player,ra
             stopShot();
         }
     }
+    /** One of the opening films again, without the game behind it. `done` is called when it is over, and the cat is back where it was. */
+    const REELS={
+        heist:{go:()=>startHeist(1),on:()=>introPending||!!director?.active},fight:{go:()=>startFight(),on:()=>club.filming},casino:{go(){theCasino();goUnder();casino.start(false,true);},on:()=>casino.filming},
+        lab:{go(){theHunt();goUnder();xeno.start(0,true);},on:()=>xeno.film.active},ratshot:{go(){theArmory();goUnder();shooter.start(true,true);},on:()=>shooter.film.active},
+        race:{go(){theCircuit();goUnder();racer.start({circuit:'sewer',vehicle:raceCareer().vehicle,level:1},true);},on:()=>racer.filming}
+    };
+    async function playReel(name,done){
+        if(!await load(name==='race'?'race-sewer':name)||player.underground)return false;
+        REELS[name].go();reel={...REELS[name],done,seen:false};return true;
+    }
+    function watchReel(){
+        if(!reel||!player.underground)return;
+        if(reel.on()){reel.seen=true;return;}
+        if(!reel.seen)return;
+        const {done}=reel;reel=null;leave(false,false);done();
+    }
     function cellarFrame(dt,renderer){
+        drawCellar(dt,renderer);watchReel();
+    }
+    function drawCellar(dt,renderer){
         if(casino?.active)casino.frame(dt,renderer);
         else if(club?.active)club.frame(dt,renderer);
         else if(xeno?.active)xeno.frame(dt,renderer);
@@ -628,7 +647,7 @@ export function createBackyard({kingdom,palace,invasion,scene,renderer,player,ra
         const offer=notes.find(n=>n.prompt);
         if(offer){marker.hidden=false;marker.textContent=(offer.key??useLabel())+'  '+offer.prompt;}
     }
-    return {marks,reset,update,caught,summon:digBurrow,burrowNames:Object.fromEntries(BURROWS.map(id=>[id,TITLES[id]])),enter,load,get loading(){return loader.busy;},pullDown,startCasino,startHeist,startFight,startXeno,startRatshot,startRace,leave,cellarFrame,renderYard,
+    return {marks,reset,update,playReel,caught,summon:digBurrow,burrowNames:Object.fromEntries(BURROWS.map(id=>[id,TITLES[id]])),enter,load,get loading(){return loader.busy;},pullDown,startCasino,startHeist,startFight,startXeno,startRatshot,startRace,leave,cellarFrame,renderYard,
         get xeno(){return xeno?.active ? xeno : null;},
         get ratshot(){return shooter?.active ? shooter : null;},
         get race(){return racer?.active ? racer : null;},
@@ -640,7 +659,7 @@ export function createBackyard({kingdom,palace,invasion,scene,renderer,player,ra
             const blend=launching ? 1 : T.MathUtils.smoothstep(sinking,0,.65);
             return exitFocus.set(hole.position.x,groundY,hole.position.z).lerp(cat,1-.48*blend);
         },
-        get caveChase(){return casino?.active ? casino.mood : shooter?.active && !shooter.film.active ? 'ratshot' : club?.active && club.loud ? 'fight' : xeno?.active ? xeno.loud ? 'hunted' : 'hunt' : racer?.active ? !racer.filming : heistActive && warehouse.game.lockdown;},
+        get caveChase(){return casino?.active ? casino.mood : shooter?.active && !shooter.film.active ? 'ratshot' : club?.active && club.loud ? 'fight' : xeno?.active ? xeno.loud ? 'hunted' : 'hunt' : racer?.active ? 'race' : heistActive && warehouse.game.lockdown;},
         get burrowPosition(){return hole.visible ? hole.position : null;},
         get near(){return player.underground?(casino?.active?casino.near:xeno?.active?xeno.near:shooter?.active?shooter.canSwap||shooter.film.active:racer?.active?racer.stuck:exitReady):available()&&distance(cat,hole.position)<1.8;}};
 }

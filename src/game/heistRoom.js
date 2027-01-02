@@ -11,7 +11,7 @@ import {ratTemplate} from './rat.js';
 import {entry,rayRange,dist,layout} from './heistRules.js';
 import {gameSfx} from '../systems/gameSfx.js';
 import {t} from '../i18n/index.js';
-import {SPEECH_HEAR_RANGE,SPEECH_RENDER_ORDER} from '../ui/speechBubble.js';
+import {SPEECH_HEAR_RANGE,SPEECH_RENDER_ORDER,markSpeech} from '../ui/speechBubble.js';
 import {ratChatColors,paintSpeechTexture,rememberSpeechTexture,speechCacheKey} from '../ui/speechCache.js';
 
 export function createHeistRoom(){
@@ -186,7 +186,7 @@ export function createHeistRoom(){
             transparent:true,opacity:.27,depthWrite:false}),0,.049,0);
         cone.frustumCulled=false;
         const tag=new T.Sprite(new T.SpriteMaterial({depthTest:false,transparent:true}));
-        tag.renderOrder=5;scene.add(tag);
+        tag.renderOrder=5;tag.onBeforeRender=markSpeech;scene.add(tag);
         return {body,cone,tag,sleepZs:null,ratContainer:body,get isSleeping(){return game.guards[i]?.sleep;}};
     });
     const speech=new Map();

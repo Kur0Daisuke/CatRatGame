@@ -1,29 +1,30 @@
 import * as T from 'three';
 import {gameSfx} from '../systems/gameSfx.js';
 import {usingGamepad} from '../core/gamepad.js';
-import {createCheckBar} from '../ui/checkBar.js';
-import {t} from '../i18n/index.js';
 import {pawl as createPawl} from './xenoCast.js';
 import {createSky} from './skyStage.js';
 import {createHall} from './hallStage.js';
-import {createLives} from './livesStage.js';
-import {livesBoard} from './livesHud.js';
-import {line} from './defenseHud.js';
-import {LIVES} from './livesRules.js';
+import {createRelease} from './releaseStage.js';
+import {releaseBoard} from './releaseHud.js';
+import {LOCKS} from './releaseRules.js';
+import {matchesBind} from '../core/keybinds.js';
 
 const {min,max} = Math,LOOK = {yaw:0,pitch:.6};
 /**
- * Everything after the lawn: the flight on Nana's back, the hall of the Archive, and nine lives. Each of them is a scene of its
+ * Everything after the lawn: the flight on Nana's back, the hall of the Archive, and its cages. The sky and the hall are scenes of their
  * own. `invasion.js` runs the fight in the hall with the same paws as on the lawn, and hands the other two over completely.
  */
 export function createFinale({scene:yard,player,look,camera,field,ui,library,dog,keys}) {
-    const cat = player.container,pawl = createPawl(),sky = createSky({player,pawl,ship:field.ship}),hall = createHall({player,pawl,library,dog,own:field}),lives = createLives({player,pawl,library}),scenes = {yard,sky:sky.scene,hall:hall.scene,lives:lives.scene},board = livesBoard(),still = matchMedia('(prefers-reduced-motion: reduce)'); pawl.group.visible = false;
-    let where = 'yard',bar = null,slow = 0,freeze = 0,told = new Set(),game = null; const even = {sky:true,hall:true,lives:true};
+    const cat = player.container,pawl = createPawl(),sky = createSky({player,pawl,ship:field.ship}),hall = createHall({player,pawl,library,dog,own:field}),release = createRelease({hall,player,pawl}),scenes = {yard,sky:sky.scene,hall:hall.scene},board = releaseBoard(way => key(way)),still = matchMedia('(prefers-reduced-motion: reduce)'); pawl.group.visible = false;
+    let where = 'yard',slow = 0,freeze = 0,told = new Set(),game = null; const even = {sky:true,hall:true};
+    /** One arrow, from a key, a finger or the controller. */
+    const key = way => game?.stage === 'release' && where === 'hall' && game.status === 'play' && document.body.dataset.phase === 'playing' && !document.body.classList.contains('settings-open') && game.boss.press(way),WAYS = {moveForward:'up',moveLeft:'left',moveBack:'down',moveRight:'right'};
+    window.addEventListener('keydown',e => { if (e.repeat || document.body.classList.contains('heist-film')) return; const way = {ArrowUp:'up',ArrowLeft:'left',ArrowDown:'down',ArrowRight:'right'}[e.code] ?? WAYS[Object.keys(WAYS).find(id => matchesBind(id,e))]; if (way && key(way)) e.preventDefault(); });
     /** Takes the cat, Pawl and Nana along to another scene. */
     function enter(next) {
         if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); } if (next === where) return; where = next; const to = scenes[next]; to.add(cat,pawl.group); pawl.group.visible = false; if (next === 'sky' || next === 'yard') { (next === 'sky' ? to : field.root).add(sky.nana.root); (next === 'sky' ? to : field.root).add(field.ship.root); } if (next === 'yard') { field.ship.root.rotation.set(0,0,0); field.ship.root.scale.setScalar(1); sky.nana.root.visible = false; cat.scale.setScalar(1); } else sky.nana.root.visible = true; player.underground = next !== 'yard';
     }
-    const fx = () => where === 'sky' ? sky.fx : where === 'hall' ? hall.fx : where === 'lives' ? lives.fx : field.fx;
+    const fx = () => where === 'sky' ? sky.fx : where === 'hall' ? hall.fx : field.fx;
     const tell = (id,key = id,seconds = 4.4) => { if (told.has(id)) return; told.add(id); ui.show('ship.'+key,seconds); };
     /** What the walking keys, a finger or the stick say: x is right, z is back. */
     const stick = () => player.padStick ? {x:player.padMoveX,z:player.padMoveZ} : {x:player.walkDirectionX,z:player.walkDirectionZ};
@@ -40,11 +41,12 @@ export function createFinale({scene:yard,player,look,camera,field,ui,library,dog
         hurt() {},dodge() { gameSfx.playJump(); gameSfx.heistSound('swipe'); },tired() { ui.shout('tired','is-tired'); gameSfx.playStun(); },perfect() { slow = .7; ui.shout('perfect','is-perfect'); gameSfx.playSkillHit(3); },
         breach() { sky.jolt(.5); slow = .5; ui.shout('through','is-big'); gameSfx.playShieldBreak(); gameSfx.harvesterCue('boom'); for (let i = 0;i < 6;i++) sky.fx.flare(Math.sin(i)*5,Math.cos(i)*5,-12,0x8be9ff,10,.5); }
     };
+    /** Every right arrow is a step higher than the last, so that a whole row sounds like a little tune. */
     const INSIDE = {
-        go({id}) { board.go(id); gameSfx.fightBell?.(); },tick({id}) { if (id === 'climb') gameSfx.playClimb(); else if (id === 'hack') gameSfx.xeno('open'); else if (id === 'counter') { lives.hit(); lives.fx.flare(0,1,1,0xfff0c0,3,.2); lives.fx.chips(0,1,1,0x8be9ff,26,6); lives.jolt(.3); gameSfx.playSkillHit(3); gameSfx.heistSound('swipe'); } },
-        hop() { gameSfx.playJump(); },bang({ok}) { lives.fire(ok); gameSfx.heistSound('groundHit'); if (ok) gameSfx.playShieldBreak(); },scan0({phase}) { if (phase === 'warn') gameSfx.harvesterCue('scan'); },
-        oops({why}) { board.oops(why); lives.jolt(.3); gameSfx.playStun(); },life({n}) { board.life(n); gameSfx.playSkillHit(min(6,1+n*.5)); if (n < 9) gameSfx.playMeow?.(); },scene0() { gameSfx.heistSound('door'); },
-        ninth({flawless}) { const p = lives.core.root.position; slow = 1.4; lives.jolt(.6); gameSfx.tutorialSound('success'); gameSfx.heistSound('finalHit'); for (let i = 0;i < 7;i++) lives.fx.boom(p.x+Math.sin(i*2.4),p.y+Math.cos(i*1.9),p.z-.6,1.5,0xffd58a); lives.fx.flare(p.x,p.y,p.z-1,0xffffff,18,.7); if (flawless) board.flawless(); }
+        ready0({n}) { board.ready(!!LOCKS[n].lies); gameSfx.harvesterCue('detected'); },arrow({way,n,of}) { board.hit(n); release.tap(way,game.boss); gameSfx.codeTone(n/of); },
+        wrong({lie}) { board.wrong(lie); release.slip(game.boss); gameSfx.harvesterCue('shock'); gameSfx.playStun(); },
+        unlock({n,free}) { board.free(free,free === LOCKS.length*3); release.burst(n); slow = .35; gameSfx.playShieldBreak(); gameSfx.harvesterCue('lift'); gameSfx.playSkillHit(min(6,2+n)); },walk0() { gameSfx.heistSound('door'); gameSfx.harvesterCue('warning'); },
+        allfree() { slow = 1; release.jolt(.6); gameSfx.tutorialSound('success'); gameSfx.harvesterCue('overload'); gameSfx.playMeow(); }
     };
     const HALL = {
         gaze() { gameSfx.harvesterCue('detected'); },locked0() { gameSfx.harvesterCue('scan'); tell('locked0','eye'); },burn({end}) { gameSfx.harvesterCue('shock'); gameSfx.heistSound('groundHit'); hall.jolt(.3); hall.flash(end,70,0xff6a3a); hall.fx.boom(end.x*.96,.1,end.z*.96,1,0xff6a34); },
@@ -59,7 +61,7 @@ export function createFinale({scene:yard,player,look,camera,field,ui,library,dog
     const say = map => { for (const e of game.events.splice(0)) map[e.type]?.(e); };
 
     // --- the two parts in which the cat does not walk ---
-    /** One frame of the flight or of the nine lives. Time stretches here as it does on the lawn. */
+    /** One frame of the flight or of the cages. Time stretches here as it does on the lawn. */
     function ride(g,real,time) {
         game = g; const b = g.boss; let dt = real; if (freeze > 0) { freeze -= real; dt *= .05; } else if (slow > 0) dt *= .4; slow = max(0,slow-real); g.auto = document.body.classList.contains('touch-ui') && !usingGamepad(); const s = stick(); player.stamina = 100;
         if (g.stage === 'ascent') {
@@ -67,27 +69,27 @@ export function createFinale({scene:yard,player,look,camera,field,ui,library,dog
             if (real > 0) { const dx = Math.atan2(Math.sin(look.yaw-LOOK.yaw),Math.cos(look.yaw-LOOK.yaw)),dy = look.pitch-LOOK.pitch; shove.x = T.MathUtils.clamp(shove.x*Math.exp(-7*real)-dx*9,-1.4,1.4); shove.y = T.MathUtils.clamp(shove.y*Math.exp(-7*real)-dy*9,-1.4,1.4); } look.yaw = LOOK.yaw; look.pitch = LOOK.pitch;
             b.steer = {x:s.x+shove.x,y:-s.z+shove.y}; b.boost = player.shiftHeld || player.touchRun || player.padRun; g.update(dt,{x:0,z:0},0,0); say(AIR); if (g.stage !== 'ascent' || g.status !== 'play') return dt; sky.draw(g,time,dt); sky.camera(camera,b,time,real,still.matches); ui.update(g,real,{slow:slow > 0}); return dt;
         }
-        b.steer(s.x,s.z); g.update(dt,{x:0,z:0},0,0); say(INSIDE); if (g.stage !== 'lives' || g.status === 'won') { bar?.hide(); return dt; } lives.draw(g,time,dt); lives.camera(camera,time,real,still.matches); ui.hide(); board.update(b,real,{key:b.verb === 'dodge' ? touch() ? t('touch.dodge') : keys().jump : touch() ? line('act.'+b.life.id) : keys().pounce,touch:touch(),run:b.life.id === 'run' ? 'move' : ''});
-        if (b.life.id === 'pounce' && b.state === 'play') { bar ??= createCheckBar(() => { b.press('strike'); }); bar.show(b.bar,line('life.pounce'),'palace.climb.key',touch() ? t('touch.pounce') : keys().pounce); } else bar?.hide(); return dt;
+        // The keys come in on their own. A stick has to be let go between two arrows.
+        if (player.padStick) b.steer(s.x,s.z); else b.was = ''; g.update(dt,{x:0,z:0},0,0); say(INSIDE); if (g.stage !== 'release' || g.status !== 'play') return dt; release.draw(b,time,dt,camera); release.camera(camera,b,time,real,still.matches); ui.hide(); if (board.update(b,real,touch())) gameSfx.playBubblePop(); return dt;
     }
     const shove = {x:0,y:0},touch = () => document.body.classList.contains('touch-ui') && !usingGamepad();
 
     return {
-        sky,hall,lives,pawl,enter,fx,HALL,board,scenes,get where() { return where; },get scene() { return scenes[where]; },get flat() { return !!even[where]; },get slow() { const s = slow; slow = 0; return s; },
-        rides:stage => stage === 'ascent' || stage === 'lives',ride,
+        sky,hall,release,pawl,enter,fx,HALL,board,scenes,get where() { return where; },get scene() { return scenes[where]; },get flat() { return !!even[where]; },get slow() { const s = slow; slow = 0; return s; },
+        rides:stage => stage === 'ascent' || stage === 'release',ride,
         /** Gets a part ready and puts the cat into it. */
         begin(g) {
-            game = g; slow = freeze = 0; shove.x = shove.y = 0; g.events.length = 0; board.hide(); bar?.hide(); bar = null; const {stage} = g; cat.visible = true; cat.scale.setScalar(1);
+            game = g; slow = freeze = 0; shove.x = shove.y = 0; g.events.length = 0; board.hide(); release.reset(); const {stage} = g; document.body.classList.toggle('opening-cages',stage === 'release'); cat.visible = true; cat.scale.setScalar(1);
             if (stage === 'ascent') { enter('sky'); sky.reset(); look.yaw = LOOK.yaw; look.pitch = LOOK.pitch; }
             else if (stage === 'archive') { enter('hall'); hall.reset(); cat.position.set(0,0,6); player.headingYaw = Math.PI; cat.rotation.set(0,Math.PI,0); look.yaw = 0; look.pitch = .3; g.cat = {x:0,z:6}; g.boss.relays.forEach((r,i) => { hall.relays[i].position.set(r.x,0,r.z); }); }
-            else { enter('lives'); lives.reset(); board.show(LIVES.length); }
+            else { enter('hall'); hall.reset(); release.reset(); board.show(); }
         },
         /** The cat walks in the hall with the legs it has on the lawn. */
         walk(dt) { player.update(dt,[],look.yaw,[],[],[],[]); cat.rotation.set(0,player.headingYaw,0); },
-        input(g,code) { if (g.stage === 'lives') g.boss.press(code === 'skill' ? 'dodge' : 'strike'); else if (code === 'skill') g.dodge(0); else if (code === (touch() ? 'pounce' : 'climb')) g.use(); else g.attack(); },
+        input(g,code) { if (g.stage === 'release') return; if (code === 'skill') g.dodge(0); else if (code === (touch() ? 'pounce' : 'climb')) g.use(); else g.attack(); },
         /** Draws every room once, so that the first look at one does not stop the picture. */
-        async warm(renderer,view) { for (const id of ['sky','hall','lives']) { enter(id); cat.visible = pawl.group.visible = true; await renderer.compileAsync(scenes[id],view).catch(() => {}); } enter('yard'); },
+        async warm(renderer,view) { for (const id of ['sky','hall']) { enter(id); cat.visible = pawl.group.visible = true; await renderer.compileAsync(scenes[id],view).catch(() => {}); } enter('yard'); },
         ready:Promise.all([sky.ready,new Promise(done => { const from = Date.now(),look_ = () => pawl.ready && hall.ready() || Date.now()-from > 9000 ? done() : setTimeout(look_,80); look_(); })]),
-        stop() { board.hide(); bar?.hide(); sky.reset(); hall.reset(); lives.reset(); enter('yard'); if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); } pawl.group.visible = false; sky.nana.root.visible = false; told.clear(); cat.scale.setScalar(1); }
+        stop() { board.hide(); document.body.classList.remove('opening-cages'); sky.reset(); hall.reset(); release.reset(); enter('yard'); if (camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); } pawl.group.visible = false; sky.nana.root.visible = false; told.clear(); cat.scale.setScalar(1); }
     };
 }
